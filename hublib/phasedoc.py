@@ -30,6 +30,8 @@ PROPOSED_HEADING = "### Proposed, not applied"
 NOT_CARRIED_HEADING = "### Not carried from"                      # C8: followed by the name of the superseded document
 SHOWN_RESERVED = ("ID", "Kind", "What", "State", "Why", "Concerns")          # `Concerns` is the column of an item's `concerns` (C12)
 NOT_ARGUMENTS = ("case", "made_at", "out", "json", "context")           # C15: what is never in `arguments`
+CONCERN_REF = re.compile(r"[a-z][a-z0-9]{1,15}:[^\s]+")             # D12: split at the FIRST colon; the ID may hold colons
+CONCERN_WORD = re.compile(r"[A-Za-z0-9-]+")                          # D12: a subject word: letters, digits and hyphens
 ARGUMENT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
 SHOWN_LABEL_CAP = 40
 INPUT_KINDS = ("phase-document", "record", "folder", "catalogue", "answer", "text", "unusable")
@@ -61,8 +63,8 @@ _ROW = {
     "built_from": {"name": (str, 1), "kind": (str, 1), "sha256": (str, 1), "members": (int, 0), "view_of": (str, 0)},
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
               "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
-              "measure": (dict, 0), "beside": (list, 0), "concerns": (list, 0), "under": (list, 0), "sha256": (str, 1),
-              "carried": (bool, 0)},
+              "measure": (dict, 0), "beside": (list, 0), "concerns": (list, 0), "under": (list, 0), "lane": (str, 0), "for": (str, 0),
+              "sha256": (str, 1), "carried": (bool, 0)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
     "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "carried": (bool, 0)},
     "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "carried": (bool, 0)},
@@ -78,7 +80,7 @@ _ROW = {
 _CAUSE = {"kind": (str, 1), "input": (str, 0), "id": (str, 0), "name": (str, 0)}      # `input` is needed for every kind but `argument` (C15)
 _NOT_CARRIED = {"item": (str, 1), "text": (str, 1), "why": (str, 1), "by": (str, 0)}
 _REVISED = {"name": (str, 1), "sha256": (str, 1)}
-_REST = {"input": (str, 1), "id": (str, 1)}
+_REST = {"input": (str, 1), "id": (str, 1), "member": (str, 0)}      # D8: `member` is the hash of the folder member the item rests on
 _SHOWN = {"label": (str, 1), "text": (str, 1)}
 _BESIDE = {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)}
 BESIDE_CUT = 200                                      # C1: a `beside` text is printed cut at this many characters, with a counted note
@@ -110,7 +112,9 @@ def item_sha256(item):
     for key in ("concerns", "under"):                       # C12, C13: in the preimage, sorted, only where the item has them
         if isinstance(item.get(key), list) and all(isinstance(x, str) for x in item[key]):
             pre[key] = sorted(item[key])
-    return sha256(pre)
+    if isinstance(item.get("for"), str):                    # D7: the module the item is addressed to, in the preimage only where present
+        pre["for"] = item["for"]
+    return sha256(pre)                                      # `lane` (D6), `beside` (C1) and `state` are not in it
 
 
 def data_hash(data):
@@ -124,7 +128,7 @@ def text_hash(text):
 
 
 def new_item(id, kind, text, state="current", rests_on=(), recommended=False, because=None, detail=None, group=None,
-             carried=False, legend=False, shown=None, measure=None, beside=None, concerns=None, under=None):
+             carried=False, legend=False, shown=None, measure=None, beside=None, concerns=None, under=None, lane=None, for_=None):
     """An item as a module builds it; `prepare` fills its sha256."""
     item = {"id": id, "kind": kind, "text": text, "state": state, "rests_on": [dict(row) for row in rests_on]}
     if recommended:
@@ -145,6 +149,10 @@ def new_item(id, kind, text, state="current", rests_on=(), recommended=False, be
         item["concerns"] = list(concerns)
     if under:
         item["under"] = list(under)
+    if lane:
+        item["lane"] = lane
+    if for_:
+        item["for"] = for_
     if carried:
         item["carried"] = True
     return item
@@ -420,14 +428,30 @@ def beside_shown(text):
     return text if len(text) <= BESIDE_CUT else f"{text[:BESIDE_CUT]} [{len(text) - BESIDE_CUT} more characters]"
 
 
+COLUMNS = 4                                           # D11: at most this many `shown` labels become columns of a table
+
+
+def item_line(item, columns=()):
+    """The one line printed under the tables of a group for an item (C1, D11): `<ID>: <label>: <text>; <label>: <text>`, the item's ID,
+    then the rows in this order, joined by `; `: each `shown` row whose label is not a column of its table, then `Why: <because>` for a
+    recommendation, then each `beside` row (its text cut, `beside_shown`). Empty when the item has none of these."""
+    parts = [f"{r.get('label', '')}: {r.get('text', '')}" for r in item.get("shown") or []
+             if isinstance(r, dict) and r.get("label") not in columns]
+    if item.get("recommended") is True:
+        parts.append(f"Why: {item.get('because', '')}")
+    parts += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
+    return f"{item.get('id', '')}: " + "; ".join(parts) if parts else ""
+
+
 def beside_line(item):
-    """The one line printed under the tables of a group for an item that has `beside` rows (C1): `<ID>: <label>: <text>; <label>: <text>`."""
+    """The line of an item's `beside` rows alone (C1): `<ID>: <label>: <text>; <label>: <text>`."""
     rows = [r for r in item.get("beside") or [] if isinstance(r, dict)]
     return f"{item.get('id', '')}: " + "; ".join(f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in rows)
 
 
 def _tables(items):
-    """The lines of one part of section 3 (the work, or the legend): group by group, table by table per kind, a child under its parent."""
+    """The lines of one part of section 3 (the work, or the legend): group by group; in a group the items with no lane first, then each
+    lane under its heading (D6); table by table per kind, a child under its parent."""
     out = []
     order = display_order(items)
     by_heading, heads = {}, []
@@ -440,50 +464,66 @@ def _tables(items):
         entries = by_heading[heading]
         if heading is not None:
             out += ["", f"**{_cell(heading)}**"]
-        tables, kinds = {}, []
-        owner = None
-        for entry in entries:                                   # a table is a kind of a top-level item, with what is under it
+        owner, lane_of = None, {}
+        for entry in entries:                                   # a child is listed in the lane of its parent
             if entry[1] == 0:
-                owner = entry[0].get("kind", "")
-                if owner not in tables:
-                    tables[owner] = []
-                    kinds.append(owner)
-            tables[owner].append(entry)
-        for kind in kinds:
-            rows = tables[kind]
-            states = sorted({e[0].get("state", "") for e in rows})
-            held = sorted({e[0].get("kind", "") for e in rows}, key=lambda k: (k != kind, k))
-            why = any(e[0].get("recommended") for e in rows)
-            labels = []
-            for e in rows:
-                for row in e[0].get("shown") or []:
-                    if isinstance(row, dict) and row.get("label") not in labels:
-                        labels.append(row.get("label"))
-            note = [f"every row below is {states[0]}" if len(states) == 1 else "the state of each row is shown"]
-            if why:
-                note.append("R marks a recommendation and gives its reason")
-            if any(e[1] for e in rows):
-                note.append("an arrow marks an item grouped under the one above it")
-            out += ["", f"**{', '.join(_cell(k) for k in held)}** (" + "; ".join(note) + ")", ""]
-            concerned = any(e[0].get("concerns") for e in rows)
-            head = ["ID", "What"] + (["Kind"] if len(held) > 1 else []) + (["State"] if states != ["current"] else []) \
-                + (["Why"] if why else []) + (["Concerns"] if concerned else []) + [_cell(label) for label in labels]
-            body = []
-            for item, depth, _ in rows:
-                line = ["\u21b3 " * depth + item.get("id", ""), item.get("text", "")]
-                if len(held) > 1:
-                    line.append(item.get("kind", ""))
-                if states != ["current"]:
-                    line.append(item.get("state", ""))
+                owner = entry[0]
+            lane_of[id(entry)] = owner.get("lane") if isinstance(owner, dict) and isinstance(owner.get("lane"), str) else None
+        lanes = [None]
+        for entry in entries:
+            if lane_of[id(entry)] not in lanes:
+                lanes.append(lane_of[id(entry)])
+        lines = []
+        for lane in lanes:
+            part = [e for e in entries if lane_of[id(e)] == lane]
+            if not part:
+                continue
+            if lane is not None:
+                out += ["", f"*{_cell(lane)}*"]
+            tables, kinds = {}, []
+            owner = None
+            for entry in part:                                  # a table is a kind of a top-level item, with what is under it
+                if entry[1] == 0:
+                    owner = entry[0].get("kind", "")
+                    if owner not in tables:
+                        tables[owner] = []
+                        kinds.append(owner)
+                tables[owner].append(entry)
+            for kind in kinds:
+                rows = tables[kind]
+                states = sorted({e[0].get("state", "") for e in rows})
+                held = sorted({e[0].get("kind", "") for e in rows}, key=lambda k: (k != kind, k))
+                why = any(e[0].get("recommended") for e in rows)
+                labels = []
+                for e in rows:
+                    for row in e[0].get("shown") or []:
+                        if isinstance(row, dict) and row.get("label") not in labels:
+                            labels.append(row.get("label"))
+                labels = labels[:COLUMNS]
+                note = [f"every row below is {states[0]}" if len(states) == 1 else "the state of each row is shown"]
                 if why:
-                    line.append("R: " + item.get("because", "") if item.get("recommended") else "")
-                if concerned:
-                    line.append(", ".join(str(c) for c in item.get("concerns") or []))
-                mine = {r.get("label"): r.get("text") for r in item.get("shown") or [] if isinstance(r, dict)}
-                line += [mine.get(label, "") for label in labels]
-                body.append(line)
-            out += _table(head, body)
-        lines = [beside_line(e[0]) for e in entries if e[0].get("beside")]
+                    note.append("a recommendation gives its reason on the line under the table")
+                if any(e[1] for e in rows):
+                    note.append("an arrow marks an item grouped under the one above it")
+                out += ["", f"**{', '.join(_cell(k) for k in held)}** (" + "; ".join(note) + ")", ""]
+                concerned = any(e[0].get("concerns") for e in rows)
+                head = ["ID", "What"] + (["Kind"] if len(held) > 1 else []) + (["State"] if states != ["current"] else []) \
+                    + (["Concerns"] if concerned else []) + [_cell(label) for label in labels]
+                body = []
+                for item, depth, _ in rows:
+                    line = ["\u21b3 " * depth + item.get("id", ""), item.get("text", "")]
+                    if len(held) > 1:
+                        line.append(item.get("kind", ""))
+                    if states != ["current"]:
+                        line.append(item.get("state", ""))
+                    if concerned:
+                        line.append(", ".join(str(c) for c in item.get("concerns") or []))
+                    mine = {r.get("label"): r.get("text") for r in item.get("shown") or [] if isinstance(r, dict)}
+                    line += [mine.get(label, "") for label in labels]
+                    body.append(line)
+                    lines.append(item_line(item, labels))
+                out += _table(head, body)
+        lines = [x for x in lines if x]
         if lines:
             out += [""] + lines
     return out[1:] if out and out[0] == "" else out
@@ -1025,8 +1065,8 @@ def _concerns_under_problems(item, label, add, ids):
         if not concerns:
             add(f"{label}: concerns is present only with at least one entry")
         for entry in concerns:
-            if not (isinstance(entry, str) and _token(entry) and (":" not in entry or re.fullmatch(r"[a-z][a-z0-9]{1,15}:.+", entry))):
-                add(f"{label}: a concern is a `<token>:<id>` reference or a plain word, one line")
+            if not (isinstance(entry, str) and _token(entry) and (CONCERN_WORD.fullmatch(entry) or CONCERN_REF.fullmatch(entry))):
+                add(f"{label}: a concern is one token: a `<token>:<id>` reference or a subject word of letters, digits and hyphens")
         if len(set(map(str, concerns))) != len(concerns):
             add(f"{label}: concerns repeats an entry")
     under = item.get("under")
@@ -1192,6 +1232,13 @@ def _data_problems(data, registry, file=None):
                 add(f"{label}: group is a short heading or the ID of another item")
             if item["group"] == ident:
                 add(f"{label} is grouped under itself")
+        if "lane" in item:                                   # D6: where the item is listed in its group; not in the hash
+            if not _oneline(item["lane"]) or len(item["lane"]) > GROUP_CAP:
+                add(f"{label}: lane is a short heading, one line of at most {GROUP_CAP} characters")
+            if isinstance(item.get("group"), str) and item["group"] != ident and item["group"] in {i.get("id") for i in data.get("items", [])}:
+                add(f"{label}: an item grouped under another item takes that item's lane and carries none of its own")
+        if "for" in item:                                    # D7: the module the item is addressed to
+            _module_ok(registry, item["for"], f"{label}: for", problems)
         shape = registry.id_shape(data.get("library"), item.get("kind"))
         if shape is not None and not shape.fullmatch(ident):
             add(f"{label} is not of the shape of a {item.get('kind')} ID")
@@ -1199,9 +1246,11 @@ def _data_problems(data, registry, file=None):
         for rest in item.get("rests_on", []):
             if not HEX.fullmatch(rest.get("input", "")) or not _oneline(rest.get("id")) or rest.get("id") == "":
                 add(f"{label}: rests_on rows are the data hash of an input and an item in it")
-            if (rest.get("input"), rest.get("id")) in rows:
+            if "member" in rest and not HEX.fullmatch(rest["member"]):
+                add(f"{label}: a rests_on member is the 64-digit hash of the folder member the item rests on")
+            if (rest.get("input"), rest.get("id"), rest.get("member")) in rows:
                 add(f"{label}: rests_on names a row twice")
-            rows.add((rest.get("input"), rest.get("id")))
+            rows.add((rest.get("input"), rest.get("id"), rest.get("member")))
         ids.add(ident)
     _mode_problems(data, items, sha_in, folders, add)
     _argument_problems(data, add)
@@ -1405,9 +1454,8 @@ def _text_problems(data, above, skip=()):
         found += _not_carried_problems(data, changed)
         found += _proposal_problems(data, work, _without_not_carried(changed))
         found += _gap_problems(data, lines[at[3] + 1:at[4]])
-        for item in data.get("items", []):
-            if item.get("beside") and item.get("beside") is not None and beside_line(item) not in work:
-                found.append(f"the beside rows of {_short(item.get('id'))} are not printed as the line `ID: label: text; ...` of `What to do`")
+        found += _line_problems(data.get("items", []), work)
+        found += _lane_problems(data.get("items", []), work)
         flat = _norm("\n".join(work))
         for item in data.get("items", []):
             for row in item.get("shown") or []:
@@ -1430,6 +1478,95 @@ def _text_problems(data, above, skip=()):
             if len(token) >= 32 or any(h.startswith(token.lower()) for h in hashes):
                 found.append("a hash or a hash prefix is printed above section 8")
                 break
+    return found
+
+
+FIXED_COLUMNS = ("ID", "What", "Kind", "State", "Concerns")
+
+
+def _header_of(work, row):
+    """The cells of the header of the table that the row at index `row` of `work` is in, or None."""
+    for n in range(row, -1, -1):
+        cells = _cells(work[n])
+        if cells[:2] == ["ID", "What"]:
+            return cells
+        if not cells and not work[n].strip():
+            continue
+    return None
+
+
+def _line_problems(items, work):
+    """C1, D11: a table has at most four columns of `shown` labels; every `shown` row of an item is a cell of its row or a part of the line
+    `<ID>: ...` under the table; the line of an item that has `beside` rows or is a recommendation ends with `Why: <because>` and the
+    beside rows exactly as `item_line` prints them, and what comes before is `shown` rows of the item."""
+    found = []
+    for line in work:
+        cells = _cells(line)
+        if cells[:2] == ["ID", "What"] and len([c for c in cells if c not in FIXED_COLUMNS]) > COLUMNS:
+            found.append(f"a table has more than {COLUMNS} columns of `shown` labels: the rest go on the line under the table")
+    for item in items:
+        ident = item.get("id")
+        tail = []
+        if item.get("recommended") is True:
+            tail.append(f"Why: {item.get('because', '')}")
+        tail += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
+        shown = [f"{r.get('label', '')}: {r.get('text', '')}" for r in item.get("shown") or [] if isinstance(r, dict)]
+        lines = [x for x in work if x.startswith(f"{ident}: ") and not x.startswith("|")]
+        if tail:
+            end = "; ".join(tail)
+            good = [x for x in lines if x.endswith(end) and _is_run(x[len(f"{ident}: "):len(x) - len(end)], shown)]
+            if not good:
+                found.append(f"{_short(ident)} has beside rows or is a recommendation and `What to do` has no line `ID: label: text; ...` for it")
+            else:
+                lines = good
+        row = _row_at(work, ident)
+        header = _header_of(work, row) if row is not None else None
+        for entry in item.get("shown") or []:
+            if not isinstance(entry, dict) or row is None:
+                continue
+            cells = _cells(work[row])
+            col = header.index(entry.get("label")) if header and entry.get("label") in header else None
+            if col is not None and col < len(cells) and cells[col] == entry.get("text"):
+                continue
+            if header is None and entry.get("text") in cells:      # a table whose header is not `| ID | What |`: the layout is the module's own
+                continue
+            if not any(f"{entry.get('label', '')}: {entry.get('text', '')}" in x for x in lines):
+                found.append(f"the shown row {_short(entry.get('label'))} of {_short(ident)} is neither a column of its table nor on the line under it")
+    return found
+
+
+def _is_run(prefix, shown):
+    """Whether `prefix` (the text between `<ID>: ` and the tail of a line) is some of `shown`, in order, joined by `; ` and ending with `; `."""
+    rest = prefix
+    for piece in shown:
+        if rest and rest.startswith(piece + "; "):
+            rest = rest[len(piece) + 2:]
+    return rest == ""
+
+
+def _lane_problems(items, work):
+    """D6: each lane is printed as a line `*<lane>*`, and an item with a lane is under the last such line before it (an item with no lane is
+    not under one); the markers of a group (`**heading**`) and of the legend end a lane."""
+    found = []
+    lanes = {i["lane"] for i in items if isinstance(i.get("lane"), str)}
+    heads = {i["group"] for i in items if isinstance(i.get("group"), str) and i["group"] not in {x.get("id") for x in items}}
+    marks = [(n, line) for n, line in enumerate(work) if (line.startswith("*") and line.endswith("*") and line[1:-1] in lanes and not line.startswith("**"))
+             or (line.startswith("**") and line.endswith("**") and line[2:-2] in heads) or line == LEGEND_HEADING]
+    for item in items:
+        group = item.get("group")
+        if isinstance(group, str) and group in {x.get("id") for x in items}:
+            continue                                         # a child is in the lane of its parent
+        row = _row_at(work, item.get("id"))
+        if row is None:
+            continue
+        before = [m for m in marks if m[0] < row]
+        mark = before[-1][1] if before else None
+        is_lane = mark is not None and mark.startswith("*") and not mark.startswith("**")
+        if isinstance(item.get("lane"), str):
+            if not (is_lane and mark[1:-1] == item["lane"]):
+                found.append(f"the item {_short(item.get('id'))} is not listed under its lane, the line `*{_short(item['lane'])}*`")
+        elif is_lane:
+            found.append(f"the item {_short(item.get('id'))} has no lane and is listed under one")
     return found
 
 
@@ -1671,6 +1808,13 @@ def _input_problems(data, loaded, registry):
     for item in data.get("items", []):
         for rest in item.get("rests_on", []):
             key, ident = rest.get("input"), rest.get("id")
+            member = rest.get("member")
+            if member is not None and key in held:           # D8: `input` is the folder, `member` a record of it that holds the ID
+                folder = by_hash.get(key)
+                if folder is None or folder.kind != "folder" or member not in {c.sha256 for c in folder.children}:
+                    add(f"item {_short(item.get('id'))} rests on a member that is not a record of the folder its input names")
+                elif ident not in held.get(member, set()):
+                    add(f"item {_short(item.get('id'))} rests on {_short(ident)}, which the member it names does not hold")
             if key in held:
                 if ident not in held[key]:
                     add(f"item {_short(item.get('id'))} rests on {_short(ident)}, which its input does not hold")

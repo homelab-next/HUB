@@ -54,6 +54,14 @@ def generate(seed):
         if rng.random() < 0.3:
             item["shown"] = [{"label": "For", "text": rng.choice(["plans", "path", "the owner"])}] + \
                 ([{"label": "Success", "text": "five reports"}] if rng.random() < 0.3 else [])
+        if rng.random() < 0.15 and item.get("group") not in {i["id"] for i in items}:            # D6: a lane, on an item that is not a child
+            item["lane"] = rng.choice(["Already done by record", "Waiting"])
+        if rng.random() < 0.15:                                                                  # D7: addressed to a module
+            item["for"] = rng.choice(["plans", "path", "learn"])
+        if rng.random() < 0.2:                                                                   # D12: one-token concerns
+            item["concerns"] = rng.sample(["hunt:T1059", "scheduled-tasks", "assess:detect:T1053.005", "reporting"], rng.randint(1, 3))
+        if rng.random() < 0.1:                                                                   # D11: more than four labels: the rest go on the line
+            item["shown"] = [{"label": f"Label {k}", "text": f"text {k}"} for k in range(rng.randint(3, 7))]
         if rng.random() < 0.2:
             item["measure"] = {"id": "M-01", "kind": rng.choice(["mop", "moe"]), "indicator": "reports sent",
                                "target": rng.choice([None, 5, True, {"op": "at-least", "value": 3}]), "target_in_words": rng.choice([None, "about five"])}
@@ -223,6 +231,21 @@ def one_break(rng, d):
 
     @add("a changes row of a proposed item")
     def _(): d["proposed"] and d["changes"].append({"item": d["proposed"][0]["id"], "change": "added", "cause": d["proposed"][0]["cause"]})
+
+    @add("a lane on a child")
+    def _(): len(items) > 1 and (items[1].update(group=items[0]["id"], lane="Done") or items[0].pop("legend", None) or items[1].pop("legend", None))
+
+    @add("a lane too long")
+    def _(): items and items[0].update(lane="x" * 61)
+
+    @add("a bad for")
+    def _(): items and items[0].update({"for": "Plans"})
+
+    @add("a concern with a space")
+    def _(): items and items[0].update(concerns=["two words"])
+
+    @add("a concern with an underscore")
+    def _(): items and items[0].update(concerns=["a_b"])
 
     @add("nothing")
     def _(): None

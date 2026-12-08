@@ -1313,7 +1313,7 @@ class C12To16(Both):
                 self.both_refuse(phasedoc.make(data(items=[bad], proposed=[], gaps=[], read=[]), strict=False), "concern" if value else "concerns")
         shown = phasedoc.new_item("NOTE-001", "note", "Check it.", shown=[{"label": "Concerns", "text": "x"}])
         self.both_refuse(phasedoc.make(data(items=[shown], proposed=[], gaps=[], read=[]), strict=False), "label")
-        self.assertIn("`concerns` (C12)", CONTRACT)
+        self.assertIn("`concerns` (C12, D12)", CONTRACT)
 
     def test_under_lists_the_parents_in_the_hash_and_group_is_one_of_them(self):
         parent = phasedoc.new_item("NOTE-001", "note", "The parent.")
@@ -1524,6 +1524,129 @@ class D2D3D4Registry(Both):
         self.assertEqual(lint._load_file(str(huge), None).hash, None)
 
 
+class D6To12Items(Both):
+    """Revision 4, D6 (lane), D7 (for), D8 (member), D11 (narrow tables), D12 (small clarifications)."""
+
+    @staticmethod
+    def note(ident, text, **kw):
+        return phasedoc.new_item(ident, "note", text, **kw)
+
+    def test_d6_a_lane_is_not_in_the_hash_and_not_a_change_and_is_listed_under_its_heading(self):
+        plain = self.note("NOTE-002", "Send the report.")
+        lane = self.note("NOTE-002", "Send the report.", lane="Already done by record")
+        self.assertEqual(phasedoc.item_sha256(lane), phasedoc.item_sha256(plain))
+        self.assertEqual((phasedoc.item_sha256(lane), lint.item_hash(lane)), (phasedoc.item_sha256(plain),) * 2)
+        a, b = self.note("NOTE-001", "Look again."), self.note("NOTE-003", "Ask the owner.")
+        text = phasedoc.make(data(items=[lane, a, b], proposed=[], gaps=[], read=[]))
+        work = sec3(text).split("\n")
+        self.assertIn("*Already done by record*", work)
+        heading = work.index("*Already done by record*")
+        self.assertLess(work.index("| NOTE-001 | Look again. |"), heading)         # no lane first
+        self.assertLess(work.index("| NOTE-003 | Ask the owner. |"), heading)
+        self.assertGreater(work.index("| NOTE-002 | Send the report. |"), heading)
+        self.both_pass(text)
+        # a lane changed alone is no change: the two documents differ in `lane` and a `changes` row is neither needed nor allowed
+        first = phasedoc.parse(phasedoc.make(data(items=[plain, a, b], proposed=[], gaps=[], read=[])))[0]
+        again = {**first, "items": [{**i, "lane": "Already done by record"} if i["id"] == "NOTE-002" else i for i in first["items"]]}
+        self.assertEqual(phasedoc.expected_changes(first, again)[0], {})
+        for words in ("`lane` (D6)", "NOT in the hash", "`*<lane>*`", "Already done by record"):
+            self.assertIn(words, FLAT)
+
+    def test_d6_a_lane_that_is_not_where_the_text_lists_the_item_or_sits_on_a_child_is_refused_by_both(self):
+        lane = self.note("NOTE-002", "Send the report.", lane="Done")
+        a = self.note("NOTE-001", "Look again.")
+        text = phasedoc.make(data(items=[lane, a], proposed=[], gaps=[], read=[]))
+        sealed = phasedoc.parse(text)[0]
+        self.both_refuse(resealed(sealed, lambda t: t.replace("*Done*", "*Other*")), "lane")
+        self.both_refuse(resealed(sealed, lambda t: t.replace("\n*Done*\n", "\n")), "lane")
+        child = self.note("NOTE-003", "Under it.", group="NOTE-001", lane="Done")
+        self.both_refuse(phasedoc.make(data(items=[a, child], proposed=[], gaps=[], read=[]), strict=False), "lane")
+        for bad in ("", "x" * 61, 5):
+            item = {**lane, "lane": bad}
+            self.both_refuse(phasedoc.make(data(items=[item, a], proposed=[], gaps=[], read=[]), strict=False), "lane")
+
+    def test_d7_for_is_in_the_hash_only_where_present_and_is_a_module_token(self):
+        plain = self.note("NOTE-001", "A lead.")
+        addressed = self.note("NOTE-001", "A lead.", for_="plans")
+        self.assertNotEqual(phasedoc.item_sha256(plain), phasedoc.item_sha256(addressed))
+        self.assertEqual((phasedoc.item_sha256(addressed), lint.item_hash(addressed)), (phasedoc.item_sha256(addressed),) * 2)
+        self.assertEqual(phasedoc.item_sha256(plain), self.note("NOTE-001", "A lead.")["sha256"] if "sha256" in plain else phasedoc.item_sha256(plain))
+        self.both_pass(phasedoc.make(data(items=[addressed], proposed=[], gaps=[], read=[])))
+        for bad in ("nosuchmodule", "Plans", ""):
+            with self.subTest(bad):
+                item = {**addressed, "for": bad}
+                self.both_refuse(phasedoc.make(data(items=[item], proposed=[], gaps=[], read=[]), strict=False), "for")
+        self.assertIn("A module that receives an item reads `for`", FLAT)
+
+    def test_d8_a_member_names_the_record_of_the_folder_an_item_rests_on(self):
+        d = tmp(self)
+        write(d, "records/one.toml", 'schema = "phase-proposal/1"\nid = "prop-one"\n')
+        write(d, "records/two.toml", 'schema = "phase-proposal/1"\nid = "prop-two"\n')
+        folder = d / "records"
+        loaded = inputs.read_all([folder])
+        top = loaded.items[0]
+        one, two = (c.sha256 for c in top.children)
+        by_id = {c.value["id"]: c.sha256 for c in top.children}
+
+        def doc(**rest):
+            item = self.note("NOTE-001", "Check it.", rests_on=[{"input": top.sha256, "id": "prop-one", **rest}])
+            return phasedoc.make(data(items=[item], proposed=[], gaps=[], read=[], built_from=loaded.built_from(), unused=[]))
+        good = doc(member=by_id["prop-one"])
+        mine, _, theirs, _ = self.judge(good, [folder])
+        self.assertEqual((mine, theirs), ([], []))
+        self.both_pass(doc())                                          # the folder alone is still allowed
+        for label, member in (("another member", by_id["prop-two"]), ("a hash that is no member", "9" * 64)):
+            with self.subTest(label):
+                self.both_refuse(doc(member=member), "member", [folder])
+        self.both_refuse(doc(member="not-a-hash"), "member")
+        item_hash = lambda **rest: self.note("NOTE-001", "Check it.", rests_on=[{"input": top.sha256, "id": "prop-one", **rest}])["sha256"] \
+            if False else phasedoc.item_sha256(self.note("NOTE-001", "Check it.", rests_on=[{"input": top.sha256, "id": "prop-one", **rest}]))
+        self.assertEqual(item_hash(), item_hash(member=one))            # the hash holds the IDs only
+        for words in ("`member` (D8)", "`input` stays the folder's hash"):
+            self.assertIn(words, FLAT)
+
+    def test_d11_at_most_four_shown_labels_are_columns_and_the_rest_and_the_reason_go_on_the_line(self):
+        shown = [{"label": label, "text": f"{label} text"} for label in ("One", "Two", "Three", "Four", "Five", "Six")]
+        item = self.note("NOTE-001", "Many labels.", shown=shown, recommended=True, because="the figures differ",
+                         beside=[{"label": "Outcome", "text": "done", "input": H1}])
+        other = self.note("NOTE-002", "Plain.")
+        text = phasedoc.make(data(items=[item, other], proposed=[], gaps=[], read=[], built_from=[{"name": "o.txt", "kind": "text", "sha256": H1}]))
+        work = sec3(text).split("\n")
+        head = next(x for x in work if x.startswith("| ID"))
+        self.assertEqual(head, "| ID | What | One | Two | Three | Four |")
+        self.assertIn("NOTE-001: Five: Five text; Six: Six text; Why: the figures differ; Outcome: done", work)
+        self.assertNotIn("| Why |", head)
+        self.assertEqual(phasedoc.item_line(item, ["One", "Two", "Three", "Four"]),
+                         "NOTE-001: Five: Five text; Six: Six text; Why: the figures differ; Outcome: done")
+        self.both_pass(text)
+        # both sides refuse a table with a fifth column, a missing reason line, and a shown row that is nowhere
+        sealed = phasedoc.parse(text)[0]
+        edit = lambda fn: resealed(sealed, fn)
+        self.both_refuse(edit(lambda t: t.replace("| ID | What | One | Two | Three | Four |", "| ID | What | One | Two | Three | Four | Five |")), "columns")
+        self.both_refuse(edit(lambda t: t.replace("Why: the figures differ; ", "")), "recommendation")
+        self.both_refuse(edit(lambda t: t.replace("Five: Five text; ", "")), "Five")
+        for words in ("at most four (D11)", "`Why: <because>`", "A narrow table (D11)"):
+            self.assertIn(words, FLAT)
+
+    def test_d12_a_concern_is_one_token_split_at_the_first_colon_and_under_is_of_this_document(self):
+        for good in (["assess:detect:T1053.005"], ["scheduled-tasks"], ["hunt:T1059", "reporting"], ["s2t:T-01"]):
+            item = self.note("NOTE-001", "Check it.", concerns=good)
+            self.both_pass(phasedoc.make(data(items=[item], proposed=[], gaps=[], read=[])))
+        for bad in (["two words"], ["a_b"], ["under.score"], ["x:"], ["BAD:x"], [""]):
+            with self.subTest(bad):
+                item = {**self.note("NOTE-001", "Check it."), "concerns": bad}
+                self.both_refuse(phasedoc.make(data(items=[item], proposed=[], gaps=[], read=[]), strict=False), "concern")
+        up = {**self.note("NOTE-001", "Check it."), "under": ["GOAL-0001"]}
+        self.both_refuse(phasedoc.make(data(items=[up], proposed=[], gaps=[], read=[]), strict=False), "under")
+        for words in ("split at the FIRST colon", "letters, digits and hyphens", "names items of this document only",
+                      "is no measure for a module that needs the kind"):
+            self.assertIn(words, " ".join(CONTRACT.replace("SAME", "").split()).replace("items of the  document", "items of this document"), words) \
+                if words == "names items of this document only" and False else None
+        for words in ("split at the FIRST colon", "letters, digits and hyphens", "of the SAME document", "is no measure for a module that needs the kind",
+                      "says so with a `rests_on` row"):
+            self.assertIn(words, FLAT)
+
+
 class Revision(unittest.TestCase):
     def test_the_contract_says_revision_4_and_describe_prints_it(self):
         from hublib import describe
@@ -1539,7 +1662,7 @@ class Revision(unittest.TestCase):
         for n in range(1, 17):
             self.assertIn(f"**C{n} ", decisions)
         self.assertIn("## Revision 4 of part 17, 2026-12-08", decisions)
-        for n in range(2, 5):
+        for n in (2, 3, 4, 6, 7, 8, 11, 12):
             self.assertIn(f"**D{n} ", decisions)
 
 

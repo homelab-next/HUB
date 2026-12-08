@@ -99,21 +99,34 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
   of the group's top-level items in the order the kinds first appear. An item whose `group` is the ID of another item is printed in the
   table of that item, directly under it (its ID cell starts with `↳ `), never in a separate table far away: a lead is printed with its
   steps beneath it. A table has the columns ID and What; Kind only when the table holds more than one kind; State only when not every row is
-  `current`; Why only when a row is recommended; Concerns only when any item of the table has `concerns` (its entries joined by `, `; C12: `Concerns` is
-  never a `shown` label, and a module does not hide `concerns` in `detail` as a string); then one column for each distinct `shown` label of its rows (below).
+  `current`; Concerns only when any item of the table has `concerns` (its entries joined by `, `; C12: `Concerns` is
+  never a `shown` label, and a module does not hide `concerns` in `detail` as a string); then one column for each distinct `shown` label of its rows,
+  **at most four (D11)**: the first four, in the order the module gives them (below).
+- **Lanes (D6).** An item may carry `lane` (Rows). Within a group the items with no lane are printed first; then each lane, in the order of its first
+  item, under its heading, a line of its own, `*<lane>*` (the lane's text between two asterisks), and under it the tables of the lane's items, table by table
+  as above. An item grouped under another item (its `group` is that item's ID) is printed with that item, in its lane; it carries no `lane` of its own.
+  `lane` says where an item is listed, not what it is: it is not in the item hash and a change in `lane` alone is not a `changes` row (like `beside`).
+  A module that sets a lane from a handed-in record (for example `Already done by record` for a step that an outcome says was done) names that
+  record in the item's `beside` (17.3, C1), so that a reader sees why. It lets what was done decide where an item is listed and never what the item says.
+- **A narrow table (D11).** In a table at most FOUR `shown` labels become columns. When a table's rows hold more than four distinct labels, the first
+  four, in the order of the rows and of the module's own order within a row, are the columns; every other `shown` row is printed on the line under the
+  table with the `beside` rows (next rule). A recommendation's `because` is never a column either: it is printed on that line, with the label `Why`.
 - **What is printed from an item (A3).** `detail` is data for programs and is never printed. An item may carry `shown`: a list of `label` and
   `text` pairs that the module wants a reader to see beside the item (for example label `For`, text `plans`). The renderer prints `shown`
-  as extra table columns, one column for each distinct label within a table, and nothing else of the item but its ID, text, state and
-  reason. The checker looks for each `shown` text and label in "What to do".
+  as extra table columns, one column for each distinct label within a table, at most four (D11), the rest on the line under the table, and nothing
+  else of the item but its ID, text, state, `concerns`, reason (on that line) and `lane`. The checker looks for each `shown` text and label in "What to do".
 - **Success is stated only where there is something to state (A6).** A "what success would look like" text is printed only for an item that
   carries a `measure` or a `shown` row labelled `Success`. A constant such as "as worded" on every row is not printed. The renderer prints
   what `shown` holds and nothing more: this rule is for the module that composes the `shown` rows (EVAL's guide, or any module that
   states success).
-- **What was handed in about an item (C1).** `beside` rows are not table columns, so that the tables stay narrow. Under the last table of a
-  group, one line for each item of that group that has any `beside` row, in the order the items are printed, each exactly
-  `<ID>: <label>: <text>; <label>: <text>`: the item's ID, then each row's label and text in the order of the rows, joined by `; `. Each
-  text is cut at 200 characters; a cut text ends with a counted note ` [N more characters]`, N being the number of characters left out.
+- **What was handed in about an item (C1, D11).** `beside` rows are not table columns, so that the tables stay narrow. Under the last table of a
+  group, one line for each item of that group that has any of these, in the order the items are printed, each exactly
+  `<ID>: <label>: <text>; <label>: <text>`: the item's ID, then, joined by `; `, in this order: each `shown` row of the item whose label is not a
+  column of its table (D11), as `<label>: <text>`; for a recommendation `Why: <because>`; each `beside` row in the order of the rows. A
+  `beside` text is cut at 200 characters; a cut text ends with a counted note ` [N more characters]`, N being the number of characters left out; a `shown` text and a `because` are never cut.
   `shown` stays for what the MODULE says about its own item (it is in the hash); `beside` is what the inputs say about it (it is not).
+  The checker looks for each `shown` row as a cell of its item's row, under the column of its label, or as a part of the line, and for the end of the
+  line (`Why: ...` and the `beside` rows) exactly.
   Every `beside` row is carried text: exempt from the hash rule and from the scan for a path, a name or a clock time, like a `carried`
   row (17.8), and so is its text as printed, cut or not. The checker looks for the line.
 - **A gap is printed once (C5).** Section 2 lists the gaps whose `for` is `person`, with what closes each (derived: below). Section 5
@@ -174,13 +187,13 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 |---|---|---|
 | `built_from` | `{name, kind, sha256, members?, view_of?}` | `name`: the input's name as given, no folder path. `kind`: one of `phase-document`, `record`, `folder`, `catalogue`, `answer`, `text`, `unusable`. `sha256`: the input's hash (17.4). `members`: for a folder, and only a folder, the count of members read. `view_of`: for a `phase-document` that is a view (below), and only then, the data hash of the full document it views |
 | `revised_from` | `{name, sha256}` | the name of the earlier document and its data hash |
-| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, concerns?, under?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: one line of data for programs, never printed (17.3, A3). `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `legend`: `true` or absent: the item explains how to read or act on the others (17.3, A1). `shown`: a list of `shown` rows, what a reader sees beside the item. `measure`: a `measure` row. `beside`: a list of `beside` rows, what a handed-in record says about this item, outside its hash (C1, below). `concerns` (C12): a list of one-line texts, each a `<token>:<id>` reference (the token of a module of the registry, a colon, an ID) or a plain subject word, what the item is about in the terms other libraries use; present only with at least one entry, none twice; in the hash (sorted). `under` (C13): a list of the IDs of other items of the SAME document that this item sits under (its parents: an effect under its objective, a task under its effect and its objective); present only with at least one ID, none twice; in the hash (sorted); `group` stays the one rendering parent and, when it is the ID of an item, is one of `under`. `sha256`: the item hash (below) |
+| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, concerns?, under?, lane?, for?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: one line of data for programs, never printed (17.3, A3). `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `legend`: `true` or absent: the item explains how to read or act on the others (17.3, A1). `shown`: a list of `shown` rows, what a reader sees beside the item. `measure`: a `measure` row. `beside`: a list of `beside` rows, what a handed-in record says about this item, outside its hash (C1, below). `concerns` (C12, D12): a list of entries, each ONE token (no space): a `<token>:<id>` reference (the token of a module of the registry, a colon, an ID; the ID may itself hold colons, so it is split at the FIRST colon) or a subject word of letters, digits and hyphens, what the item is about in the terms other libraries use; present only with at least one entry, none twice; in the hash (sorted). `under` (C13, D12): a list of the IDs of other items of the SAME document that this item sits under (its parents: an effect under its objective, a task under its effect and its objective); present only with at least one ID, none twice; in the hash (sorted); `group` stays the one rendering parent and, when it is the ID of an item, is one of `under`. An item that sits under an item of an UPSTREAM document says so with a `rests_on` row (never with `under`, which names items of this document only) and may use `group` as a heading text. `lane` (D6): a short heading text (one line, at most 60 characters) under which the item is listed within its group, for example `Already done by record`; NOT in the hash and not a `changes` row; an item grouped under another item carries none (17.3, "Lanes"). `for` (D7): the token of the module the item is addressed to (a lead for `plans`); a module token of the registry, never an alias; in the hash only where present. A module that receives an item reads `for`, never a shown label. `sha256`: the item hash (below) |
 | `shown` row | `{label, text}` | `label`: one line of 1 to 40 characters, not `ID`, `Kind`, `What`, `State` or `Why`, and used once in the item. `text`: one line, not empty. In an item that is not `carried`, a `text` holds no hash-like run (7 or more hex digits in a row, at least one of them a digit): a hash or an ID of a line is shown only in a `carried` row |
 | `beside` row | `{label, text, input, id?}` | something a handed-in record or document says about the item: an outcome, an issue, an earlier score, an answer (C1). `label`: one line of 1 to 40 characters (it may repeat within an item). `text`: one line, not empty. `input`: the hash of the input it came from, as in `built_from` (a folder member's hash is allowed). `id`: where the record has one, its ID in that input (one line, not empty) |
 | `supersedes` row, `incorporates` row | `{name, sha256}` | the name and the data hash of the earlier document (as `revised_from`) |
 | `not_carried` row | `{item, text, why, by?}` | C8. `item`: the ID of an item of the superseded document. `text`: that item's text, carried. `why`: `no-longer-serves-a-goal`, `done-by-record`, `replaced`, `superseded-by-decision` or `not-re-derived`. `by`: for `replaced` the ID of the new item; for `done-by-record` and `superseded-by-decision` the ID of the record or decision (it is among the inputs); for the other two it may be left out. The row is carried text (like a `beside` row) |
-| `measure` row | `{id, kind, indicator, target, target_in_words}` | a measure an item carries, so that any module hands EVAL one. `id`: a plain token. `kind`: `mop`, `moe` or null (C6): a measure with no kind is not read as `mop`, and a module that needs the kind lists a gap worded `measure <id> does not say whether it measures performance or effectiveness`. `indicator`: one line, not empty. `target`: a whole number, `true` or `false`, an object of the keys `op` (`at-least`, `at-most` or `equals`) and `value` (a whole number), or null. `target_in_words`: one line or null. A decimal target is null, with `target_in_words` saying it; the family has no floating-point number. The renderer does not print a `measure`: a module that wants one read puts it in `shown` |
-| `rests_on` row | `{input, id}` | `input`: the input's hash as in `built_from` (a folder member's hash is allowed); `id`: the item, catalogue entry, line (`ln-` ID) or record in that input |
+| `measure` row | `{id, kind, indicator, target, target_in_words}` | a measure an item carries, so that any module hands EVAL one. `id`: a plain token. `kind`: `mop`, `moe` or null (C6, D12): a measure whose `kind` is null is no measure for a module that needs the kind (it is not read as `mop`, nor as `moe`), and that module says so in a gap worded `measure <id> does not say whether it measures performance or effectiveness`. `indicator`: one line, not empty. `target`: a whole number, `true` or `false`, an object of the keys `op` (`at-least`, `at-most` or `equals`) and `value` (a whole number), or null. `target_in_words`: one line or null. A decimal target is null, with `target_in_words` saying it; the family has no floating-point number. The renderer does not print a `measure`: a module that wants one read puts it in `shown` |
+| `rests_on` row | `{input, id, member?}` | `input`: the input's hash as in `built_from` (a folder member's hash is allowed); `id`: the item, catalogue entry, line (`ln-` ID) or record in that input. `member` (D8): where `input` is a folder, the hash of the member (the record) the item rests on, so that a change to that one record is visible; `input` stays the folder's hash; the checker, given the inputs, verifies that `member` is the hash of a record of that folder and that the record holds `id` |
 | assumption | `{id, text, stands_for}` | `stands_for`: what the assumption stands in for |
 | gap | `{id, text, closes, for, question?}` | `for`: `person`, `hub`, or a module token of the registry (not an alias). `question`: the `id` of an unanswered question in `asked` that this gap is about |
 | `for_a_person` row | `{kind, id, text}` | `kind`: `gap` (`id` is a gap's ID), `proposal` (`id` is the ID of a `proposed` row whose `item` is null: a new item to take or leave), `decision` (`id` is the ID of a `proposed` row whose `item` is not null, or the ID of a `read` row whose effect is `stale`) |
@@ -197,13 +210,13 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 row (`proposal` when its `item` is null, `decision` when not); one `decision` row for each `read` row whose effect is `stale`, whose
 `text` is exactly `a decision no longer matches what it was made about`. No other rows, none twice. Each row's `text` is shown in section 2.
 
-**an item's hash and what it rests on.** The item's `sha256` is the SHA-256 of the canonical JSON of exactly these eleven keys (and `concerns` and `under`, each only where the item has it, as the sorted list: C12, C13), with
+**an item's hash and what it rests on.** The item's `sha256` is the SHA-256 of the canonical JSON of exactly these eleven keys (and `concerns` and `under`, each only where the item has it, as the sorted list: C12, C13; and `for`, only where the item has it, as the module token: D7), with
 `rests_on` the sorted list of the IDs only (no input hashes), `recommended` `false` when it is absent, `legend` `false` when it is absent,
 and any other absent key `null` (`shown` is the list as given, in order; `measure` the object as given):
 
     {"id", "kind", "text", "detail", "group", "rests_on", "recommended", "because", "legend", "shown", "measure"}
 
-It does NOT cover `state`: a retirement is a `changes` row, not a content change; and it does not cover `carried` or `beside`. It does not cover the
+It does NOT cover `state`: a retirement is a `changes` row, not a content change; and it does not cover `carried`, `beside` or `lane`. It does not cover the
 input hashes: otherwise a new upstream document would change every downstream item, and carry-forward would fail. A worked example. The
 item `NOTE-002`, kind `note`, text `Ask the owner of the source list to confirm it.`, state `current`, recommended with reason `the list
 has two owners`, resting on the lines `ln-9c1e04a7b3d2` and `ln-1a2b3c4d5e6f` of some inputs, no legend, no `shown`, no `measure`, has the
@@ -468,7 +481,8 @@ or `detail` text may hold any word (`done`, `applied`, `accepted`) and no workar
   equal to its state, `proposed`.
 - "Outcomes never appear as item state": the `state` key is one of the three words and that is all; `detail` and every text are not read for
   words.
-- A recommendation is shown when its `because` is in the same table row as its ID; a suggested timing when its `text` is in section 8.
+- A recommendation is shown when its `because` is on the line under the table, `<ID>: ... Why: <because>` (17.3, D11); a suggested timing when its
+  `text` is in section 8.
 
 **what must not appear.** An absolute path. The name of the machine or the account the checker runs as. A clock time other than
 `made_at`. These MAY appear: `made_at`; the family's file names; the `name` of an input (in `built_from`, `revised_from`, `unused` and a
@@ -669,6 +683,12 @@ of the ruling is given (docs/decisions.md).
     into `concerns`.
 34. **`input` of a cause (C15).** It is needed for every kind but `argument`, whose cause names an argument and no input.
 
+35. **A text is read as bytes, never as a name (D3).** A file whose suffix is not `.json` or `.toml` and that holds no labelled phase-document
+    block is the owner's text, whether or not it ends with a line feed, and whether it holds one line or many: both the library and the
+    independent checker call it text. A text of one line with no final line feed is never taken for the name of a file, even when a file of that
+    name exists: what is read is the bytes of the file handed in and nothing else (the library's `inputs.read_file` hands the bytes, not the text, to
+    the reader of documents).
+
 ## 17.13 The rulings of 2026-12-08, where they sit
 
 R1 named row shapes: 17.3 Rows. R2 `text_sha256`: 17.3. R3 the item hash: 17.3. R4 items, changes, proposed: 17.5. R5 input hashes: 17.4.
@@ -687,9 +707,3 @@ rows: 17.4. C3 IDs on outcomes and issues, `also`: 17.9, 17.3 Rows. C4 registry:
 no kind: 17.3 Rows. C7 the kit samples views: 17.8. C8 one plan replacing or taking in another: 17.3, 17.5. C9 no network library: 17.12.27. C10
 two disagreements: 17.3, 17.12.28. C11 the rest of the notes: 17.12.29 to 17.12.34. C12 `concerns`: 17.3 Rows. C13 `under`: 17.3 Rows. C14 a retired
 upstream item is a cause: 17.5. C15 `arguments` and the cause `argument`: 17.3 Rows, 17.6. C16 the `goal` kind: the registry.
-
-35. **A text is read as bytes, never as a name (D3).** A file whose suffix is not `.json` or `.toml` and that holds no labelled phase-document
-    block is the owner's text, whether or not it ends with a line feed, and whether it holds one line or many: both the library and the
-    independent checker call it text. A text of one line with no final line feed is never taken for the name of a file, even when a file of that
-    name exists: what is read is the bytes of the file handed in and nothing else (the library's `inputs.read_file` hands the bytes, not the text, to
-    the reader of documents).

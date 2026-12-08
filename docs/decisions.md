@@ -177,3 +177,23 @@ library only, changed from the contract text) both follow; `tests/test_rulings.p
 - **D4 Size limits by kind.** A catalogue up to 16 MiB (real catalogues here are 300 to 400 KB), a phase document 4 MiB, a record 200,000
   bytes, the owner's text 1 MiB. One table in the contract (17.4); the library reads it from `phasedoc.SIZE_LIMITS`, the checker keeps
   `lint.SIZE_LIMITS`, and a test holds the two equal.
+- **D6 `lane`: where an item is listed, without editing it.** An item may carry `lane`, a short heading (one line, at most 60 characters)
+  under which it is listed within its group (for example `Already done by record`). It is not in the item hash and not a `changes` row,
+  like `beside`. The renderer lists the items with no lane first, then each lane in the order of its first item under a line `*<lane>*`. An
+  item grouped under another item takes its parent's lane and carries none (the cautious reading: a lane of its own would put a child away
+  from its parent, which 17.3 forbids). A module that sets a lane from a handed-in record names that record in the item's `beside`. Both
+  checkers verify the shape, that each lane is printed, and that each item is under its own lane and no other.
+- **D7 `for` on an item.** The token of the module the item is addressed to (a lead for `plans`): a module token of the registry, never an
+  alias. It is in the hash where present, so an item that has none keeps its revision 3 hash. A receiving module reads `for`, not a label.
+- **D8 What an item rests on inside a folder.** A `rests_on` row may carry `member`, the hash of the record of the folder the item rests on;
+  `input` stays the folder's hash. Given the inputs both checkers verify that `member` is a record of that folder and holds `id`. The item
+  hash still holds the IDs only. A row repeated is the same `input`, `id` and `member`.
+- **D11 Narrow tables.** At most four `shown` labels are columns of a table (the first four, in the order the module gives); the further
+  `shown` rows and a recommendation's `because` (label `Why`; the `Why` column is gone) are printed on the line under the table, before the
+  `beside` rows, as `<ID>: <label>: <text>; ...`. Both checkers hold: at most four label columns; each `shown` row is a cell of its row under
+  its label's column or part of the line; the end of the line is `Why: ...` and the `beside` rows exactly. A table whose header is not
+  `ID`, `What` is the module's own layout and is read leniently.
+- **D12 Small clarifications.** A `concerns` entry is one token: `<token>:<id>` split at the FIRST colon (the ID may hold colons) or a
+  subject word of letters, digits and hyphens (underscores, dots and `@` are no longer allowed in a word); a measure whose `kind` is null is
+  no measure for a module that needs the kind, and that module says so in a gap; `under` names items of the same document only, and an item
+  under an upstream item says so with `rests_on` and may use `group` as heading text.

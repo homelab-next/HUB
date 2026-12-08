@@ -328,8 +328,8 @@ class TheText(Base):
         self.fires(lint.check_text(a, t.replace("PATH answers question Q-1", "ask")), "the closes of gap")
 
     def test_a_recommendation_is_marked(self):
-        t = self.w["a_text"].replace("(recommended: the catalogue already holds a plan for it)", "")
-        self.fires(lint.check_text(self.w["a"], t), "recommendation 'P-3'")
+        t = self.w["a_text"].replace("Why: the catalogue already holds a plan for it", "")        # D11: the reason is on the line under the table
+        self.fires(lint.check_text(self.w["a"], t), "item 'P-3' has beside rows or is a recommendation")
 
     def test_a_proposed_item_is_marked_as_such(self):
         def fn(d):

@@ -96,8 +96,8 @@ class Shape(unittest.TestCase):
 
     def test_state_and_reason_columns_only_where_they_differ(self):
         text = made()
-        self.assertIn("| ID | What | State | Why |", text)       # the notes differ in state and one is recommended
-        self.assertIn("R: the figures differ", text)
+        self.assertIn("| ID | What | State |", text)             # the notes differ in state; D11: a reason is on the line under the table, not a column
+        self.assertIn("\nNOTE-002: Why: the figures differ\n", text)
         text = made(items=[phasedoc.new_item("TASK-001", "task", "Only one.")])
         self.assertIn("| ID | What |\n", text)
         self.assertNotIn("State", text.split("## 4.")[0])

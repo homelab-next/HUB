@@ -75,9 +75,10 @@ def render(d):
     L += ["", "## 3. What to do", "", "Legend: every row is a step. A recommendation says why. State is current unless shown.", ""]
     rows = []
     for it in d["items"]:
-        text = it["text"] + (f" (recommended: {it['because']})" if it.get("recommended") else "")
-        rows.append([it["id"], it["kind"], text, it["state"]])
+        rows.append([it["id"], it["kind"], it["text"], it["state"]])
     L += table(["Id", "Kind", "Step", "State"], rows)
+    lines = [f"{it['id']}: Why: {it['because']}" for it in d["items"] if it.get("recommended")]      # D11: the reason is on the line under the table
+    L += ([""] + lines) if lines else []
     L += ["", "## 4. Assumptions", ""]
     L += table(["Id", "Assumed", "Stands for"], [[a["id"], a["text"], a["stands_for"]] for a in d["assumptions"]]) \
         if d["assumptions"] else ["None."]
