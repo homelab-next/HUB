@@ -280,6 +280,8 @@ def problems(record, registry=None):
             if module is None:
                 found.append("becomes.library is a module of the registry")
             else:
+                if "id" in becomes and not (isinstance(becomes["id"], str) and TOKEN.fullmatch(becomes["id"])):
+                    found.append("becomes.id is a plain token")
                 if module["kinds"] and not (isinstance(becomes.get("kind"), str) and becomes["kind"] in module["kinds"]):
                     found.append(f"becomes.kind is an item kind of {module['token']}: {', '.join(module['kinds'])}")
                 shape = registry.id_shape(module["token"], becomes.get("kind")) if becomes.get("id") and isinstance(becomes.get("kind"), str) else None

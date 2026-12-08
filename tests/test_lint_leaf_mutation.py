@@ -12,6 +12,18 @@ from hublib import lint
 from . import lintdata as L
 
 
+def CF(path, registry=L.REGISTRY):
+    return lint.check_file(path, registry)
+
+
+def CI(path, inputs, registry=L.REGISTRY):
+    return lint.check_with_inputs(path, inputs, registry)
+
+
+def CR(path, registry=L.REGISTRY):
+    return lint.check_record(path, registry)
+
+
 def leaves(value, path=()):
     """Every path to a leaf: a scalar, an empty container, or any entry (a key or a list item) that can be deleted."""
     if isinstance(value, dict) and value:
@@ -71,32 +83,25 @@ def pattern(path):
 # The allow-lists: (record kind, path pattern, mutation) -> why the checker cannot know. Each is free text a person or a
 # library wrote that nothing else in the file or the inputs repeats, or a word that stays a valid word.
 DOC_ALLOWED = {
-    ("version", "change"): "the module's version is any line of text: no rule of part 17 names its shape",
-    ("case", "change"): "the case is any name the hub chose: nothing else in the file repeats it",
 }
 RECORD_ALLOWED = {
-    ("by", "change"): "a principal's name: no registry of people is at hand",
-    ("taken_by", "change"): "a principal's name: no registry of people is at hand",
     ("what", "change"): "one free line of a person's words",
     ("values.*.value", "change"): "a measured value: no other record says what it was",
     ("values.*.unit", "change"): "a unit is free text",
     ("values.*.how", "change"): "free text",
     ("evidence.*", "change"): "a locator is any single token; only a hash-shaped one can be told",
-    ("item.id", "change"): "an id has the library's own shape: not known to the checker",
-    ("about.id", "change"): "an id has the library's own shape: not known to the checker",
-    ("becomes.id", "change"): "an id has the library's own shape: not known to the checker",
+    ("taken_by", "delete"): "absent is the same as not taken",
+    ("becomes.id", "delete"): "the item's own ID is optional",
+    ("document", "delete"): "a hint, and so is optional",
+    ("values.*.unit", "delete"): "a unit may be left out",
     ("becomes.kind", "change"): "a library's own word",
     ("becomes.text", "change"): "the library's own schema: not known to the checker",
     ("source.text", "change"): "the line's own text: only the owner's file repeats it",
     ("source.line", "change"): "the line number is a hint: an edit elsewhere must not orphan the proposal",
-    ("source.name", "change"): "a file name: any name is one",
+    ("source.file", "change"): "a file name: any name is one",
     ("evidence.*", "delete"): "an evidence list may hold any number of entries",
     ("values.*.measure", "change"): "a measure's name is free text",
     ("values.*.value", "type"): "a value may be a number or a string: the contract names no type",
-    ("becomes.kind", "type"): "the library's own schema: not known to the checker",
-    ("becomes.kind", "delete"): "the library's own schema: not known to the checker",
-    ("becomes.text", "type"): "the library's own schema: not known to the checker",
-    ("becomes.text", "delete"): "the library's own schema: not known to the checker",
     ("source.line", "delete"): "the line number is a hint, and so is optional",
     ("source.sha256", "delete"): "the file's hash is a hint, and so is optional",
 }
@@ -137,7 +142,7 @@ class LeafMutation(unittest.TestCase):
         path = os.path.join(folder, os.path.basename(w["a_path"]))
         text = w["a_text"]
         write = lambda m: L.write(folder, os.path.basename(path), L.md(m, text))
-        run = lambda: lint.check_with_inputs(path, w["a_inputs"])
+        run = lambda: CI(path, w["a_inputs"])
         write(w["a"])
         self.assertEqual(run(), ([], []))
         missed, tried, used = self.sweep(w["a"], run, write, DOC_ALLOWED, exempt_rehash=(("sha256",),))
@@ -151,7 +156,7 @@ class LeafMutation(unittest.TestCase):
         path = os.path.join(folder, os.path.basename(w["b_path"]))
         text = w["b_text"]
         write = lambda m: L.write(folder, os.path.basename(path), L.md(m, text))
-        run = lambda: lint.check_with_inputs(path, w["b_inputs"])
+        run = lambda: CI(path, w["b_inputs"])
         write(w["b"])
         self.assertEqual(run(), ([], []))
         missed, tried, used = self.sweep(w["b"], run, write, DOC_ALLOWED, exempt_rehash=(("sha256",),))
@@ -165,7 +170,7 @@ class LeafMutation(unittest.TestCase):
             with self.subTest(kind):
                 path = os.path.join(folder, kind + ".json")
                 write = lambda m: L.write(folder, kind + ".json", m)
-                run = lambda: lint.check_record(path)
+                run = lambda: CR(path)
                 write(rec)
                 self.assertEqual(run(), ([], []))
                 missed, tried, used = self.sweep(rec, run, write, RECORD_ALLOWED)
@@ -181,14 +186,14 @@ class LeafMutation(unittest.TestCase):
             path = os.path.join(folder, os.path.basename(w[tag + "_path"]))
             text = w[tag + "_text"]
             write = lambda m: L.write(folder, os.path.basename(path), L.md(m, text))
-            run = lambda: lint.check_with_inputs(path, w[key])
+            run = lambda: CI(path, w[key])
             write(w[tag])
             used_doc.update(self.sweep(w[tag], run, write, DOC_ALLOWED, exempt_rehash=(("sha256",),))[2])
         folder = os.path.join(self.dir, "stale-r")
         for kind, rec in self.w["records"].items():
             path = os.path.join(folder, kind + ".json")
             write = lambda m: L.write(folder, kind + ".json", m)
-            used_rec.update(self.sweep(rec, lambda: lint.check_record(path), write, RECORD_ALLOWED)[2])
+            used_rec.update(self.sweep(rec, lambda: CR(path), write, RECORD_ALLOWED)[2])
         self.assertEqual(sorted(set(DOC_ALLOWED) - set(used_doc)), [])
         self.assertEqual(sorted(set(RECORD_ALLOWED) - set(used_rec)), [])
 

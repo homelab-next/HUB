@@ -1097,7 +1097,7 @@ def _scannable(value, path, skip):
     return found
 
 
-def _leaks(pairs, made_at, names, rep):
+def _leaks(pairs, made_at, names, rep, clock=True):
     r = "17.8"
     for where, value in pairs:
         scrub = FAMILY_NAME.sub(" ", value)
@@ -1105,7 +1105,7 @@ def _leaks(pairs, made_at, names, rep):
             scrub = scrub.replace(made_at, " ").replace(_compact(made_at) or made_at, " ")
         if PATH.search(scrub):
             rep.hard(r, f"{where} holds an absolute path")
-        if CLOCK.search(scrub) or COMPACT.search(scrub):
+        if clock and (CLOCK.search(scrub) or COMPACT.search(scrub)):
             rep.hard(r, f"{where} holds a clock time that is not made_at")
         for n in names:
             if re.search(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9])", scrub, re.I):
@@ -1751,6 +1751,8 @@ def _check_proposal(rec, rep, reg):
             rep.hard(r, f"becomes.kind is not an item kind of {mod['token']}")
         elif not _line(bec.get("kind")):
             rep.hard(r, "becomes.kind is one line")
+        if "id" in bec and not _token(bec["id"]):
+            rep.hard(r, "becomes.id is a plain token")
         if mod is not None and bec.get("id") and _isstr(bec.get("kind")):
             shape = reg.shape(mod["token"], bec["kind"])
             if shape is not None and not (_isstr(bec["id"]) and shape.fullmatch(bec["id"])):
@@ -1812,7 +1814,7 @@ def check_record(path, registry=None):
             else:
                 fn(rec, rep, reg)
                 names = _machine_names()
-                _leaks([(p, s) for p, s in _walk(rec) if _isstr(s) and p != "schema"], None, names, rep)
+                _leaks([(p, s) for p, s in _walk(rec) if _isstr(s) and p not in ("schema", "made_at")], None, names, rep, clock=False)
         if reg is None and rec is not None:
             rep.note("17.4", "no registry was given: a module token and the shape of an ID were not checked")
     except Exception as e:  # never raises
