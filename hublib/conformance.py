@@ -22,7 +22,7 @@ CASE = "C-0001"
 RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
          "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
          "every-change-has-a-cause", "outcome-never-edits-an-item", "beside-does-not-edit-an-item", "describe-says-17-7", "legend-after-the-work",
-         "no-wording-workaround", "a-view-is-not-a-case-document", "supersede-lists-what-it-left-out", "checkers-agree", "no-path-machine-or-account")
+         "no-wording-workaround", "a-view-is-not-a-case-document", "supersede-lists-what-it-left-out", "a-saved-answer-replays-exactly", "checkers-agree", "no-path-machine-or-account")
 WORDS = "The report was done, applied and accepted last week."      # the words no checker may read (A2)
 
 
@@ -35,8 +35,9 @@ class Result:
 
 
 class Kit:
-    def __init__(self, command, inputs, work, changed=None, token=None, registry=None, env=None):
+    def __init__(self, command, inputs, work, changed=None, token=None, registry=None, env=None, ask=None):
         self.command, self.inputs, self.changed = [str(c) for c in command], [str(p) for p in inputs], changed
+        self.ask = [str(w) for w in ask] if ask else None
         self.work, self.env, self.output = Path(work), env or {}, []
         self.registry = registry or registry_module.default()
         self.token = token
@@ -284,9 +285,17 @@ class Kit:
         return outcome
 
     @staticmethod
-    def _bare(items):
-        """The items without their `beside` rows: what an outcome handed in must leave as it was (17.5, C1)."""
-        return [{k: v for k, v in item.items() if k != "beside"} for item in items]
+    def _named(first, second):
+        """What an outcome handed in must leave as it was (17.5, D5): the item it names, its hash and its state, and its `changes` row. The
+        outcome may cause a change to ANOTHER item, so only the named item (the first of the first document) is looked at. Returns a problem or ''."""
+        ident = first["items"][0]["id"]
+        before = {i["id"]: (i["sha256"], i["state"]) for i in first["items"]}
+        after = {i["id"]: (i["sha256"], i["state"]) for i in second["items"]}
+        if after.get(ident) != before[ident]:
+            return f"handing in an outcome for {ident} changed its hash or its state: it belongs in `beside`"
+        if any(row["item"] == ident for row in second["changes"]):
+            return f"handing in an outcome for {ident} made a `changes` row for it: a change in `beside` alone is not a change"
+        return ""
 
     def rule_outcome_never_edits(self):
         path, first = self._first()
@@ -299,13 +308,13 @@ class Kit:
         code, second, _ = self.data([*self.inputs, path, outcome], T2)
         if second is None:
             return False, f"an outcome in the inputs gave exit {code} and no document"
-        if self._bare(second["items"]) != self._bare(first["items"]) or second["changes"]:
-            return False, "an outcome edited an item"
-        return True, ""
+        problem = self._named(first, second)
+        return (not problem), problem
 
     def rule_beside(self):
-        """C1: handing in an outcome changes `beside` and no item hash, no `changes` row, and the document passes both checkers with the
-        inputs (the outcome is listed under `unused` or named by a `beside` row, whichever the module does)."""
+        """C1, D5: handing in an outcome leaves the hash and the state of the item it names as they were and makes no `changes` row for it (it
+        may cause a change to another item), and the document passes both checkers with the inputs (the outcome is listed under `unused` or
+        named by a `beside` row, whichever the module does)."""
         path, first = self._first()
         if first is None or not first["items"]:
             return True, "the first document has no item to write an outcome about"
@@ -313,11 +322,9 @@ class Kit:
         code, second_path, second = self.document([*self.inputs, path, outcome], T2, self.folder("beside"))
         if second is None:
             return False, f"an outcome in the inputs gave exit {code} and no document"
-        hashes = lambda data: {i["id"]: (i["sha256"], i["state"]) for i in data["items"]}
-        if hashes(second) != hashes(first):
-            return False, "handing in an outcome changed the hash or the state of an item: it belongs in `beside`"
-        if second["changes"]:
-            return False, "handing in an outcome made a `changes` row: a change in `beside` alone is not a change"
+        problem = self._named(first, second)
+        if problem:
+            return False, problem
         problems, notes = self.judged[second_path]
         return not problems, "; ".join(problems[:3])
 
@@ -441,6 +448,57 @@ class Kit:
         problems, notes = self.judged[second_path]
         return not problems, "; ".join(problems[:3])
 
+    def rule_saved_answer(self):
+        """D9: where `describe` lists `phase.asks`, a call that asks and writes (`--out`) saves each answer it obtained beside the document as
+        `<document name without .md>.answer-<asked id>.json`, records it as if it had been handed in (`built_from` row of kind `answer` named
+        `answer-<asked id>.json`, the canonical-JSON hash, an `answers` row), never writes over a saved answer, and, handed those files in again
+        (under any name) with no command named, gives the same bytes."""
+        code, out, err = self.call("describe", "--json")
+        try:
+            asks = json.loads(out)["phase"].get("asks")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return False, "describe --json did not print JSON"
+        if not asks:
+            return True, "it asks nothing: not run"
+        if self.ask is None:
+            return True, "the kit was not told how to make it ask (ask=[...] words): not run"
+        folder = self.folder("asking")
+        code, path, first = self.document(self.inputs, T1, folder, *self.ask)
+        if first is None:
+            return False, f"asking gave exit {code} and no document"
+        if not first["answers"]:
+            return False, "asked with the words the kit was given, and no answer was obtained"
+        saved = []
+        for row in first["answers"]:
+            name = f"{path.name[:-3]}.answer-{row['asked']}.json"
+            if not (folder / name).is_file():
+                return False, f"the answer to {row['asked']} is not saved beside the document as {name}"
+            value = phasedoc.loads((folder / name).read_text(encoding="utf-8"))
+            if phasedoc.sha256(value) != row["input"]:
+                return False, f"the saved answer to {row['asked']} is not the answer the document names by its hash"
+            if not any(b["kind"] == "answer" and b["name"] == f"answer-{row['asked']}.json" and b["sha256"] == row["input"] for b in first["built_from"]):
+                return False, f"the answer to {row['asked']} is not a row of built_from of kind answer named answer-{row['asked']}.json"
+            saved.append(folder / name)
+        other = self.folder("asking-kept")                      # a saved answer that is there is never written over
+        for file in saved:
+            (other / file.name).write_text("{}", encoding="utf-8")
+        self.phase(self.inputs, T1, "--out", other, *self.ask)
+        if any((other / f.name).read_text(encoding="utf-8") != "{}" for f in saved):
+            return False, "a saved answer that was already there was written over"
+        for label, rename in (("by their own names", False), ("under other names", True)):
+            again = self.folder("replay-" + label.split()[0] + str(rename))
+            handed = []
+            for n, file in enumerate(saved):
+                target = (again / f"file-{n}.json") if rename else (again / file.name)
+                target.write_bytes(file.read_bytes())
+                handed.append(target)
+            out_dir = self.folder("replay-out-" + str(rename))
+            code, replay_path, second = self.document([*self.inputs, *handed], T1, out_dir)
+            if second is None or replay_path.read_bytes() != path.read_bytes():
+                return False, f"the saved answers handed in again {label}, with no command named, did not give the same bytes"
+        problems, notes = self.judged[path]
+        return not problems, "; ".join(problems[:3])
+
     def rule_checkers_agree(self):
         """The independent checker and the library's own agree, for every document the kit made, on problem or none."""
         if self.disagree:
@@ -472,10 +530,11 @@ class Kit:
         return True, ""
 
 
-def run(command, inputs, work, changed=None, token=None, registry=None, env=None):
+def run(command, inputs, work, changed=None, token=None, registry=None, env=None, ask=None):
     """Every rule of 17.2 to 17.10 that can be tried from outside, as a list of Result, in the order of RULES. The token is read
-    from `describe --json` unless given."""
-    kit = Kit(command, inputs, work, changed, token, registry, env)
+    from `describe --json` unless given. `ask`: the extra words that make a module that asks a sibling ask (for example
+    `["--ask", "path=..."]`); the rule `a-saved-answer-replays-exactly` runs only where describe lists `phase.asks`."""
+    kit = Kit(command, inputs, work, changed, token, registry, env, ask)
     if kit.token is None:
         code, out, _ = kit.call("describe", "--json")
         try:
@@ -490,7 +549,8 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("every-change-has-a-cause", kit.rule_every_change_has_a_cause), ("outcome-never-edits-an-item", kit.rule_outcome_never_edits),
              ("beside-does-not-edit-an-item", kit.rule_beside), ("describe-says-17-7", kit.rule_describe), ("legend-after-the-work", kit.rule_legend),
              ("no-wording-workaround", kit.rule_no_workaround), ("a-view-is-not-a-case-document", kit.rule_view),
-             ("supersede-lists-what-it-left-out", kit.rule_supersede), ("checkers-agree", kit.rule_checkers_agree)]
+             ("supersede-lists-what-it-left-out", kit.rule_supersede), ("a-saved-answer-replays-exactly", kit.rule_saved_answer),
+             ("checkers-agree", kit.rule_checkers_agree)]
     results = []
     for name, step in steps:
         try:

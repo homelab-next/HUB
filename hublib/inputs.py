@@ -247,12 +247,13 @@ class Loaded:
         """{data hash: data} of every phase document handed in, those in a folder too."""
         return {i.sha256: i.value for i in self._all() if i.kind == "document"}
 
-    def documents_of(self, token, registry=None):
-        """The documents of one module (a token or its alias), newest by made_at first: [(Input, data)]."""
+    def documents_of(self, token, registry=None, exclude=()):
+        """The documents of one module (a token or its alias), newest by made_at first: [(Input, data)]. `exclude`: data hashes left out,
+        the documents the module incorporates (D10): an incorporated plan is read and used and is never `revised_from`."""
         registry = registry or self.registry or registry_module.default()
         mine = registry.find(token)
         found = [(i, i.value) for i in self._all() if i.kind == "document" and not i.is_view()
-                 and registry.find(i.value.get("library")) is mine]
+                 and registry.find(i.value.get("library")) is mine and i.sha256 not in exclude]
         return sorted(found, key=lambda pair: (pair[1].get("made_at") or "", pair[0].sha256), reverse=True)
 
     def records(self, schema):

@@ -60,8 +60,10 @@ class Examples(unittest.TestCase):
         self.assertEqual([(r["item"], r["change"], r["cause"]["kind"]) for r in two["changes"]],
                          [("NOTE-001", "added", "decision"), ("NOTE-002", "changed", "proposal")])
         self.assertEqual(two["revised_from"], {"name": ONE.name, "sha256": one["sha256"]})
-        bare = lambda items: [{k: v for k, v in i.items() if k != "beside"} for i in items if i["id"] not in ("NOTE-001", "NOTE-002")]
-        self.assertEqual(bare(two["items"]), bare(one["items"]))               # what was handed in beside an item is not the item (C1)
+        bare = lambda items: [{k: v for k, v in i.items() if k not in ("beside", "lane")} for i in items if i["id"] not in ("NOTE-001", "NOTE-002")]
+        self.assertEqual(bare(two["items"]), bare(one["items"]))               # what was handed in beside an item is not the item (C1, D6)
+        done = next(i for i in two["items"] if i["id"] == "NOTE-003")          # a record says it is done: it is listed apart, and the record is named beside it
+        self.assertEqual((done["lane"], done["beside"][0]["label"]), ("Already done by record", "Outcome"))
         self.assertEqual({i["id"] for i in two["items"] if i.get("beside")}, {"NOTE-002", "NOTE-003"})
         self.assertEqual(phasedoc.verify_changes(one, two, two["changes"]), [])
 

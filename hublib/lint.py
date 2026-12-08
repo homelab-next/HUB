@@ -71,11 +71,13 @@ TOP_KEYS = ("schema", "library", "version", "case", "made_at", "headline", "buil
             "assumptions", "gaps", "for_a_person", "changes", "proposed", "asked", "answers", "read", "unused",
             "suggested_timing", "text_sha256", "sha256")
 VIEW_KEYS = ("view_of", "view_for")               # present together, only in a view (17.3, A8)
-OPTIONAL_KEYS = VIEW_KEYS + ("supersedes", "incorporates", "not_carried", "arguments")      # then C8, C15: one plan replacing or taking in another
+OPTIONAL_KEYS = VIEW_KEYS + ("supersedes", "incorporates", "not_carried", "not_taken_in", "arguments")      # then C8, C15: one plan replacing or taking in another
 WHY_NOT_CARRIED = ("no-longer-serves-a-goal", "done-by-record", "replaced", "superseded-by-decision", "not-re-derived")
+WHY_NOT_TAKEN_IN = ("serves-no-goal", "done-by-record", "no-longer-in-the-catalogue", "replaced", "not-re-derived")      # D10
 BY_NEEDED = ("replaced", "done-by-record", "superseded-by-decision")
 FROM_LABEL = "From"
 NOT_CARRIED_HEADING = "### Not carried from"
+NOT_TAKEN_HEADING = "### Not taken in from"
 MIB = 1024 * 1024
 # 17.4 "Size limits by kind" (D4): the most a file of each kind may hold, in bytes. The checker's own copy; a test holds it equal to the library's.
 SIZE_LIMITS = {"catalogue": 16 * MIB, "phase-document": 4 * MIB, "record": 200_000, "text": 1 * MIB}
@@ -102,6 +104,7 @@ SPECS = {
     "supersedes": {"name": (str, 1), "sha256": (str, 1)},
     "incorporates": {"name": (str, 1), "sha256": (str, 1)},
     "not_carried": {"item": (str, 1), "text": (str, 1), "why": (str, 1), "by": (str, 0)},
+    "not_taken_in": {"from": (str, 1), "item": (str, 1), "text": (str, 1), "why": (str, 1)},
     "shown": {"label": (str, 1), "text": (str, 1)},
     "beside": {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)},
     "measure": {"id": (str, 1), "kind": ((str, _N), 1), "indicator": (str, 1), "target": ((int, bool, dict, _N), 1),
@@ -571,6 +574,8 @@ def _check_data(data, reg, rep, fname=None):
         rep.hard(r, "view_of and view_for are present together or not at all")
     if (data.get("supersedes") is not None) != ("not_carried" in data):
         rep.hard(r, "not_carried is present exactly when supersedes names a document")
+    if bool(data.get("incorporates")) != ("not_taken_in" in data):
+        rep.hard(r, "not_taken_in is present exactly when incorporates names a document")
     if "view_of" in data and not _hex(data["view_of"]):
         rep.hard(r, "view_of is not the 64-digit data hash of the full document")
     if "view_for" in data and not _line(data["view_for"]):
@@ -786,6 +791,19 @@ def _check_modes(data, items, built, folders, rep):
         for it in users:
             if not any(isinstance(x, dict) and x.get("label") == FROM_LABEL and x.get("text") == row["name"] for x in it.get("shown") or []):
                 rep.hard(r, f"item {it.get('id')!r} is taken in from {row['name']!r}: it carries a shown row {FROM_LABEL} naming it")
+    shas = {x.get("sha256") for x in data.get("incorporates") or [] if isinstance(x, dict)} if isinstance(data.get("incorporates"), list) else set()
+    seen = set()
+    for i, row in enumerate(_rows(rep, r, data, "not_taken_in")):                      # D10
+        where = f"not_taken_in[{i}]"
+        if row.get("from") not in shas:
+            rep.hard(r, f"{where}.from is the data hash of an incorporated document")
+        if not _token(row.get("item")) or (row.get("from"), row["item"]) in seen:
+            rep.hard(r, f"{where} needs the id of an item of the incorporated document, once")
+        seen.add((row.get("from"), row.get("item")))
+        if not _line(row.get("text")):
+            rep.hard(r, f"{where} needs the old item's text in one line")
+        if row.get("why") not in WHY_NOT_TAKEN_IN:
+            rep.hard(r, f"{where}.why is one of {', '.join(WHY_NOT_TAKEN_IN)}")
 
 
 def _check_shown_measure(it, where, rep):
@@ -1419,9 +1437,20 @@ def _text_checks(data, text, rep, skip=None):
             for x in data.get("not_carried") or []:
                 if isinstance(x, dict) and _isstr(x.get("item")) and _row_at(block, x["item"]) is None:
                     rep.hard(r, f"{x['item']!r} is not carried and is not a row under `{NOT_CARRIED_HEADING}`")
+        docs_ = [x for x in data.get("incorporates") or [] if isinstance(x, dict)] if isinstance(data.get("incorporates"), list) else []
+        t_marks = [(n, ln) for n, ln in enumerate(changed) if ln.startswith(NOT_TAKEN_HEADING)]          # D10
+        if [ln for _, ln in t_marks] != [f"{NOT_TAKEN_HEADING} {x.get('name')}" for x in docs_]:
+            rep.hard(r, f"`{NOT_TAKEN_HEADING} <name>` is printed once in `What changed since the last one` for each incorporated document, and not otherwise")
+        else:
+            for (n, _), x in zip(t_marks, docs_):
+                block = changed[n + 1:]
+                block = block[:next((k for k, ln in enumerate(block) if ln.startswith("### ")), len(block))]
+                for y in data.get("not_taken_in") or []:
+                    if isinstance(y, dict) and y.get("from") == x.get("sha256") and _isstr(y.get("item")) and _row_at(block, y["item"]) is None:
+                        rep.hard(r, f"{y['item']!r} was not taken in and is not a row under `{NOT_TAKEN_HEADING} {x.get('name')}`")
         inside = False                                # the block of old items is not a list of changes or proposals
         for n, ln in enumerate(changed):
-            if ln.startswith(NOT_CARRIED_HEADING):
+            if ln.startswith(NOT_CARRIED_HEADING) or ln.startswith(NOT_TAKEN_HEADING):
                 inside = True
             elif ln.startswith("### "):
                 inside = False
@@ -1512,7 +1541,7 @@ def _scannable(value, path, skip):
             if k == "name":
                 skip.update(s for _, s in _walk(v) if _isstr(s))
                 continue
-            if k == "not_carried" and isinstance(v, list):          # C8: the old item's own words, carried
+            if k in ("not_carried", "not_taken_in") and isinstance(v, list):          # C8, D10: the old item's own words, carried
                 for row in v:
                     skip.update(s for _, s in _walk(row) if _isstr(s))
                 continue
@@ -1726,7 +1755,9 @@ def _shape_bad(data):
         return True
     if (data.get("supersedes") is not None) != ("not_carried" in data) or ("arguments" in data and not isinstance(data["arguments"], dict)):
         return True
-    for k in ("incorporates", "not_carried"):
+    if bool(data.get("incorporates")) != ("not_taken_in" in data):
+        return True
+    for k in ("incorporates", "not_carried", "not_taken_in"):
         if k in data and (not isinstance(data[k], list) or any(not _spec(rep, "x", k, row, k) for row in data[k])):
             return True
     if data.get("supersedes") is not None and not _spec(rep, "x", "supersedes", data["supersedes"], "supersedes"):
@@ -1889,15 +1920,25 @@ def _with_inputs(data, inputs, reg, rep):
     asked = {q.get("id") for q in data.get("asked") or [] if isinstance(q, dict)}
     view = "view_of" in data
     key = lambda b: (b.get("name"), b.get("kind"), b.get("sha256"), b.get("members"), b.get("view_of"))
-    have = {key(b) for b in built if not (b.get("kind") == "answer" and b.get("name") in asked)}
+    # D9: an answer is recorded as `answer-<asked id>.json` whether it was handed in (a file of any name) or asked for directly (no file)
+    answer_rows = {b.get("sha256") for b in built if b.get("kind") == "answer"}
+    answer_files = {i.hash for i in inputs if i.kind == "answer" and i.hash}
+    have = {key(b) for b in built}
     want = {key(i.row()) for i in inputs if i.hash}
     for k in sorted(want - have, key=str):
-        rep.hard(r, f"the input {k[0]!r} has no row in built_from: one row per input (name, kind, sha256, members)")
+        if not (k[1] == "answer" and k[2] in answer_rows):
+            rep.hard(r, f"the input {k[0]!r} has no row in built_from: one row per input (name, kind, sha256, members)")
+    answered = {(a.get("asked"), a.get("input")) for a in data.get("answers") or [] if isinstance(a, dict)}
     for k in sorted({key(b) for b in built} - want, key=str):
-        if not (k[1] == "answer" and k[0] in asked):
+        m = re.fullmatch(r"answer-(.+)\.json", k[0]) if _isstr(k[0]) else None
+        if k[1] == "answer" and m and m.group(1) in asked:
+            if (m.group(1), k[2]) not in answered:
+                rep.hard(r, f"built_from names {k[0]!r}, an answer to a question, and `answers` has no row for it")
+        elif not (k[1] == "answer" and k[2] in answer_files):
             rep.hard(r, f"built_from names {k[0]!r}, which matches no input handed in")
     # the earlier document: the newest of this module among the inputs
-    docs = sorted((i for i in leaves if i.kind == "phase-document" and not i.is_view() and
+    incorporated = {x.get("sha256") for x in data.get("incorporates") or [] if isinstance(x, dict)} if isinstance(data.get("incorporates"), list) else set()
+    docs = sorted((i for i in leaves if i.kind == "phase-document" and not i.is_view() and i.hash not in incorporated and
                    ((reg.find(i.value.get("library")) or {}).get("token", i.value.get("library")) if reg is not None
                     else i.value.get("library")) == token),
                   key=lambda i: (i.value.get("made_at") or "", i.hash), reverse=True)
@@ -2014,6 +2055,21 @@ def _with_inputs(data, inputs, reg, rep):
                 rep.hard("17.8", f"incorporates names {x.get('name')!r}, which is not the phase document handed in with that name and hash")
         elif old is None or x not in (old.get("incorporates") or []):
             rep.hard("17.8", f"incorporates names {x.get('name')!r}, which was never handed in (and is not carried from revised_from)")
+        if hit is not None and hit.kind == "phase-document":      # D10: built from and used, never `unused`; not_taken_in is exactly what nothing rests on
+            if any(isinstance(u, dict) and u.get("name") == hit.name and u.get("role") == "earlier" for u in data.get("unused") or []):
+                rep.hard("17.8", f"{hit.name!r} is incorporated: it is not listed under unused")
+            rested = {y.get("id") for it in new_items.values() for y in it.get("rests_on") or [] if isinstance(y, dict) and y.get("input") == x.get("sha256")}
+            want = {i["id"]: i for i in hit.value.get("items") or [] if isinstance(i, dict) and _isstr(i.get("id"))
+                    and i.get("state") == "current" and i.get("legend") is not True and i["id"] not in rested}
+            have = {y.get("item"): y for y in data.get("not_taken_in") or [] if isinstance(y, dict) and y.get("from") == x.get("sha256")}
+            for iid in sorted(want):
+                if iid not in have:
+                    rep.hard("17.8", f"{iid!r} is current in {x.get('name')!r} and nothing rests on it: not_taken_in has no row for it")
+                elif have[iid].get("text") != want[iid].get("text"):
+                    rep.hard("17.8", f"the text of not_taken_in {iid!r} is the old item's text")
+            for iid in sorted(i for i in have if _isstr(i)):
+                if iid not in want:
+                    rep.hard("17.8", f"not_taken_in holds {iid!r}, which is not a current item of {x.get('name')!r} that nothing rests on")
     # beside (C1): what a row names was handed in, or is carried from revised_from
     for iid, it in new_items.items():
         for b in it.get("beside") if isinstance(it.get("beside"), list) else []:
@@ -2022,6 +2078,8 @@ def _with_inputs(data, inputs, reg, rep):
             if b.get("input") in held:
                 if "id" in b and b["id"] not in held[b["input"]]:
                     rep.hard(r, f"item {iid!r} has a beside row for {b['id']!r}, which its input does not hold")
+            elif b.get("input") in answer_rows:                    # D9: an answer asked for directly is named by its row of built_from
+                pass
             elif old is None or b not in ((old_items.get(iid) or {}).get("beside") or []):
                 rep.hard(r, f"item {iid!r} has a beside row whose input was never handed in (and is not carried from revised_from)")
     # changes: exactly the difference

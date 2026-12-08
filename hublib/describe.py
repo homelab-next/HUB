@@ -25,6 +25,9 @@ PHASE_KEYS = {
 VIEW_KEY = "view"
 # an optional key (17.3, C8): a module that can start fresh and replace its newest earlier document says which option asks for it
 SUPERSEDE_KEY = "supersede"
+# an optional key (17.10, D1): the siblings a module asks directly. Only PLANS may, and only PATH.
+ASKS_KEY = "asks"
+ASKS_ALLOWED = {"plans": ("path",)}
 
 
 def phase_problems(said):
@@ -55,6 +58,17 @@ def phase_problems(said):
         sup = phase[SUPERSEDE_KEY]
         if not (isinstance(sup, dict) and set(sup) == {"option"} and isinstance(sup["option"], str) and sup["option"].startswith("--")):
             found.append("phase.supersede is {option: `--...`}: the option, taking no value, that makes it supersede its newest earlier document")
+    if ASKS_KEY in phase:
+        asks = phase[ASKS_KEY]
+        listed = list(asks) if isinstance(asks, (dict, list)) else None
+        if listed is None or not all(isinstance(x, str) and phasedoc.TOKEN_WORD.fullmatch(x) for x in listed):
+            found.append("phase.asks is an object whose keys are module tokens, or a list of them")
+        else:
+            for sibling in listed:
+                if sibling not in ASKS_ALLOWED.get(said.get("library"), ()):
+                    found.append(f"phase.asks lists {sibling}: no phase module calls another, and the one exception is PLANS asking PATH (17.10)")
+            if isinstance(phase.get("siblings"), list):
+                found += [f"phase.asks lists {x}, which phase.siblings does not" for x in listed if x not in phase["siblings"]]
     if isinstance(phase.get("inputs"), list):
         found += [f"phase.inputs names {x}, which is not a kind of 17.4" for x in phase["inputs"] if x not in phasedoc.INPUT_KINDS]
     return found

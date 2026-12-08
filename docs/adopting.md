@@ -12,7 +12,7 @@ write and how to prove it. HUB takes no action: neither does a phase.
 | `INPUT` | any number of paths, in any order; the order must not change the bytes |
 | `--case` | copied into the document as `case`; optional |
 | `--made-at` | the only time in the document; a real UTC time `YYYY-MM-DDTHH:MM:SSZ`, else exit 2; never read a clock |
-| `--out DIR` | write `<TOKEN>_<YYYYMMDDTHHMMSSZ>.md` with `phasedoc.write`, print the NAME of the file, never its path. Without `--made-at`: exit 2. A file that exists: exit 1 |
+| `--out DIR` | write `<TOKEN>_<YYYYMMDDTHHMMSSZ>.md` with `phasedoc.write`, print the NAME of the file, never its path. Without `--made-at`: exit 2. A file that exists: exit 1. A module that asked a sibling also writes each answer it got beside the document (17.10) |
 | `--context` | the private overlay, as your library already reads it |
 | `--json` | print only the data block (the canonical JSON line), for a program; with no flag, print the Markdown |
 
@@ -38,7 +38,8 @@ JSON; the owner's text and an unusable file its bytes; a folder the hash of its 
 - A decision names an item and its hash, `about {library, item, item_sha256, proposal?}`. It applies only while the hash is still the item's (or, for a
   proposed new item, while the proposed row is there); otherwise it is `read` with effect `stale` and a row in section 2. Only a `person:` counts
   (`records.counts`); a model's decision is `read` with `counts-for-nothing` and `unused` with `fault: false`.
-- An outcome never edits an item. What was handed in about an item goes in its `beside` (below), outside the item's hash.
+- An outcome never changes the item it names (its hash and state stay; it has no `changes` row), though it may cause a change to another item of yours
+  (cause kind `outcome`). What was handed in about an item goes in its `beside` (below), outside the item's hash.
 
 ## 3. The data
 
@@ -54,7 +55,7 @@ hashes, `for_a_person`, `text_sha256` and `sha256`; it refuses a row of the wron
 | `headline` | one line: what this is and what it asks of the reader |
 | `built_from` | `inputs.read_all(paths).built_from()`: `{name, kind, sha256, members?, view_of?}`; `view_of` names the full document of a view that was handed in |
 | `revised_from` | `{name, sha256}` of your newest earlier document, else null |
-| `items` | `phasedoc.new_item(id, kind, text, state, rests_on, recommended, because, detail, group, carried, legend, shown, measure, beside, concerns, under)`: `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, concerns?, under?, sha256}`; `sha256` is set for you |
+| `items` | `phasedoc.new_item(id, kind, text, state, rests_on, recommended, because, detail, group, carried, legend, shown, measure, beside, concerns, under, lane, for_)`: `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, concerns?, under?, lane?, for?, sha256}`; `rests_on` rows are `{input, id, member?}`; `sha256` is set for you |
 | `assumptions` | `{id, text, stands_for}` |
 | `gaps` | `{id, text, closes, for, question?}`; `for` is `person`, `hub` or a registry token; `question` links a gap to an unanswered question |
 | `for_a_person` | derived for you: every gap for a person, every `proposed` row, every stale decision; leave it out |
@@ -66,7 +67,7 @@ hashes, `for_a_person`, `text_sha256` and `sha256`; it refuses a row of the wron
 | `suggested_timing` | `{text, label: "suggestion"}` |
 | `text_sha256` | set for you: the hash of the text above the block |
 | `view_of`, `view_for` | only in a view (below): the full document's data hash, and for whom |
-| `supersedes`, `incorporates`, `not_carried` | only when you supersede or incorporate (below): `{name, sha256}`; a list of those; the rows of what was left out |
+| `supersedes`, `incorporates`, `not_carried`, `not_taken_in` | only when you supersede or incorporate (below): `{name, sha256}`; a list of those; the rows of what was left out; the rows of what was not taken in (required, possibly `[]`, when `incorporates` is not empty) |
 | `arguments` | only when a module-specific argument changed what the document says: `{period: "2027 Q1"}`, names without dashes |
 | `sha256` | set for you: the data hash over every key but itself |
 
@@ -74,17 +75,26 @@ What an item can carry beyond its text (revision 2):
 
 - `legend: true`: the item explains how to read or act on the others. The renderer prints the actionable items first and the legend items after
   them under `### How to read this`; the legend does not count toward the two screens.
-- `shown`: `[{label, text}]`, what a reader should see beside the item. It is printed as extra table columns, one for each distinct label.
+- `shown`: `[{label, text}]`, what a reader should see beside the item. It is printed as extra table columns, one for each distinct label, at most four (the first
+  four in your order); any further `shown` row, and a recommendation's reason (`Why: <because>`; there is no `Why` column), are printed on the line under the table (D11).
   `detail` is data for programs and is never printed. State success only where there is something to state: an item with a `measure` or a `shown`
   row labelled `Success`; never a constant such as "as worded" on every row.
 - `measure`: `{id, kind, indicator, target, target_in_words}`, `kind` `mop` or `moe`; `target` a whole number, a boolean, `{op, value}` (`at-least`,
   `at-most`, `equals`) or null; a decimal is null with `target_in_words`. This is how any module hands EVAL a measure.
 - `beside` (revision 3): `[{label, text, input, id?}]`, what a handed-in record says about the item (an outcome, an issue, an earlier score). It is NOT
   in the hash and a change in `beside` alone is NOT a `changes` row. `input` is the hash of the input it came from, `id` the record's own ID where it has
-  one. It is printed as one line `<ID>: <label>: <text>; ...` under the tables of the group, never as a column; each text is cut at 200 characters.
+  one. It is printed on one line `<ID>: <label>: <text>; ...` under the tables of the group, never as a column, after the further `shown` rows and the `Why`; each
+  `beside` text is cut at 200 characters.
 - `group`: an item whose `group` is another item's ID is printed directly under it, in its table, with the arrow; a heading text groups items under it.
-- `concerns` (C12) and `under` (C13): `concerns` is a list of `<token>:<id>` references or subject words, printed as a `Concerns` column; `under` is the IDs of the
-  items of this document that this one sits under (its parents). Both are in the hash, sorted, and only where present; `group` stays the one rendering parent
+- `lane` (D6): a short heading under which the item is listed within its group (`Already done by record`). Not in the hash, not a `changes` row. Items with no lane
+  are printed first, then each lane under a line `*<lane>*`. Use it to list an item apart because of a record (an outcome that says it was done) without editing
+  the item: name the record in the item's `beside`. An item grouped under another item takes its parent's lane and carries none.
+- `for` (D7): the token of the module the item is addressed to (a lead for `plans`). In the hash where present. A module that receives an item reads `for`, not a label.
+- A `rests_on` row may carry `member` (D8): where `input` is a folder, the hash of the record of that folder the item rests on, so a change to that one record is
+  visible; `input` stays the folder's hash. A `beside` row or a cause may name the member's hash as its `input` as before.
+- `concerns` (C12, D12) and `under` (C13): `concerns` is a list of entries of one token each, `<token>:<id>` (split at the FIRST colon: the ID may hold colons) or a subject
+  word of letters, digits and hyphens, printed as a `Concerns` column; `under` is the IDs of the
+  items of THIS document that this one sits under (its parents; an item that sits under an upstream item says so with `rests_on` and may use `group` as heading text). Both are in the hash, sorted, and only where present; `group` stays the one rendering parent
   and is one of `under`. Never put either in `detail` as a string. `Concerns` is not a `shown` label.
 - A cause `{kind: "argument", name}` (C15) says that an argument alone caused a change; the argument is in `arguments`, which section 8 prints as one line.
   An `upstream-item` cause may name an item the input holds in state `retired` (C14): that is how a retirement arrives. A row keeps one `cause` and may
@@ -115,12 +125,14 @@ one) and reads the inputs with it; patch nothing. `inputs.read_all(paths, regist
 
 ### A complete minimal example
 
-This is what `phasedoc.make` writes for a module `notes` handed one ledger (an `eval-ledger/1` record; the registry lists it). It shows a legend item
-(`WORD-read`), `shown` columns (`For`, `Success`), a `measure`, a `beside` row (an earlier score), `concerns`, and a cause that names a record (`ledger-row`). Both checkers pass it with the ledger
-as the input (`python3 -m hublib.lint FILE ledger.toml --registry hublib/data/registry.toml`, `hub check FILE ledger.toml`);
-`tests/test_docs.py` makes both again from `tests/conformance/story.py` and compares them with these bytes.
+This is what `phasedoc.make` writes for a module `notes` handed a folder `records` that holds one ledger (an `eval-ledger/1` record; the registry lists
+it). It shows a legend item (`WORD-read`), a `shown` column (`Success`), a `measure`, a `beside` row (an earlier score), `concerns`, `for` (the module the
+item is addressed to), `lane` (where the proposed note is listed: under its own heading, after the items with no lane), a `member` (the item rests on the
+one record of the folder, so a change to that record is visible, while `input` stays the folder's hash) and a cause that names a record
+(`ledger-row`). Both checkers pass it with the folder as the input (`python3 -m hublib.lint FILE records --registry hublib/data/registry.toml`,
+`hub check FILE records`); `tests/test_docs.py` makes both again from `tests/conformance/story.py` and compares them with these bytes.
 
-The input, `ledger.toml`:
+The input, the folder `records`, holding `ledger.toml`:
 
 ```toml
 schema = "eval-ledger/1"
@@ -147,12 +159,19 @@ Module notes 0.1.0. Case C-1. Made 2026-12-08T09:00:00Z.
 
 ## 3. What to do
 
-**note** (the state of each row is shown)
+**note** (every row below is current)
 
-| ID | What | State | Concerns | For | Success |
-|---|---|---|---|---|---|
-| NOTE-001 | Look again at the first note. | current | hunt:T1059, reporting | plans | Five reports sent. |
-| NOTE-002 | Retire the first note. | proposed |  |  |  |
+| ID | What | Concerns | Success |
+|---|---|---|---|
+| NOTE-001 | Look again at the first note. | hunt:T1059, reporting | Five reports sent. |
+
+*Waits for a person*
+
+**note** (every row below is proposed)
+
+| ID | What | State |
+|---|---|---|
+| NOTE-002 | Retire the first note. | proposed |
 
 NOTE-001: Score: partly
 
@@ -192,12 +211,12 @@ Nothing was asked of another module.
 
 | Input | Kind | SHA-256 | Members |
 |---|---|---|---|
-| ledger.toml | record | 0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa |  |
+| records | folder | b0a15ff31860a4bf41cc9adbc10db56d515eb79f378e756827421d5ed3fa36ae | 1 |
 
 ## 9. Data
 
 ```json phase-document/1
-{"answers":[],"asked":[],"assumptions":[],"built_from":[{"kind":"record","name":"ledger.toml","sha256":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa"}],"case":"C-1","changes":[],"for_a_person":[{"id":"NOTE-002","kind":"proposal","text":"Take or leave: Retire the first note."}],"gaps":[],"headline":"One note to look at again; one waits for a person.","items":[{"beside":[{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","label":"Score","text":"partly"}],"concerns":["hunt:T1059","reporting"],"id":"NOTE-001","kind":"note","measure":{"id":"M-01","indicator":"reports sent","kind":"mop","target":{"op":"at-least","value":5},"target_in_words":null},"rests_on":[{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa"}],"sha256":"92942d5e68d11c1c374d3b8ca5df2918d1d506886159a10002d347e2564a7b09","shown":[{"label":"For","text":"plans"},{"label":"Success","text":"Five reports sent."}],"state":"current","text":"Look again at the first note."},{"id":"NOTE-002","kind":"note","rests_on":[],"sha256":"c115d2c264c7285110cdb723ed3f2d1a4886ec08f947df5eb005727c02cb46ec","state":"proposed","text":"Retire the first note."},{"id":"WORD-read","kind":"word","legend":true,"rests_on":[],"sha256":"0455e26899ef51a4f3f82252882c2cd08f2b4747946dd8cfded72d4abe230b9e","state":"current","text":"A note marked proposed waits for a person: take it or leave it."}],"library":"notes","made_at":"2026-12-08T09:00:00Z","proposed":[{"cause":{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","kind":"ledger-row","name":"ledger.toml"},"change":"added","id":"NOTE-002","item":null,"text":"Retire the first note."}],"read":[],"revised_from":null,"schema":"phase-document/1","sha256":"d8f73b637cee13d7fea4db621d8fb5c495c141f65fa5a52ad2d49596644974a6","suggested_timing":[],"text_sha256":"ae4f3ba3dd31540ffa2c88dba6fe382e0c94d6b3befa89e3acad84fe55a03a87","unused":[],"version":"0.1.0"}
+{"answers":[],"asked":[],"assumptions":[],"built_from":[{"kind":"folder","members":1,"name":"records","sha256":"b0a15ff31860a4bf41cc9adbc10db56d515eb79f378e756827421d5ed3fa36ae"}],"case":"C-1","changes":[],"for_a_person":[{"id":"NOTE-002","kind":"proposal","text":"Take or leave: Retire the first note."}],"gaps":[],"headline":"One note to look at again; one waits for a person.","items":[{"beside":[{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","label":"Score","text":"partly"}],"concerns":["hunt:T1059","reporting"],"for":"plans","id":"NOTE-001","kind":"note","measure":{"id":"M-01","indicator":"reports sent","kind":"mop","target":{"op":"at-least","value":5},"target_in_words":null},"rests_on":[{"id":"ROW-notes-NOTE-001","input":"b0a15ff31860a4bf41cc9adbc10db56d515eb79f378e756827421d5ed3fa36ae","member":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa"}],"sha256":"669812a10ed3c9974af7bab1a889d090f8b18e2d55da989fe90e841261825613","shown":[{"label":"Success","text":"Five reports sent."}],"state":"current","text":"Look again at the first note."},{"id":"NOTE-002","kind":"note","lane":"Waits for a person","rests_on":[],"sha256":"c115d2c264c7285110cdb723ed3f2d1a4886ec08f947df5eb005727c02cb46ec","state":"proposed","text":"Retire the first note."},{"id":"WORD-read","kind":"word","legend":true,"rests_on":[],"sha256":"0455e26899ef51a4f3f82252882c2cd08f2b4747946dd8cfded72d4abe230b9e","state":"current","text":"A note marked proposed waits for a person: take it or leave it."}],"library":"notes","made_at":"2026-12-08T09:00:00Z","proposed":[{"cause":{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","kind":"ledger-row","name":"ledger.toml"},"change":"added","id":"NOTE-002","item":null,"text":"Retire the first note."}],"read":[],"revised_from":null,"schema":"phase-document/1","sha256":"89659d5df35e705e2cde1063d705420b9c3d894f78c44ac4c9f7132c38af2acd","suggested_timing":[],"text_sha256":"54a1b36664181a284539fbf4f80868eff87b617bb3be05bbbc26f07606698e11","unused":[],"version":"0.1.0"}
 ```
 ````
 
@@ -282,7 +301,7 @@ Revised from NOTES_20261208T090000Z.md, data hash 7299f4e0b13cadd3d7e0ca2dc1551e
 Inputs: `PLANS_20261208T090000Z.md`.
 
 ````markdown
-# One note, taken in from a plan.
+# One note, taken in from a plan; one item left out.
 
 Module notes 0.1.0. Case C-1. Made 2026-12-08T09:00:00Z.
 
@@ -310,6 +329,12 @@ No gap.
 
 This is the first of its kind here: there is nothing to compare with.
 
+### Not taken in from PLANS_20261208T090000Z.md
+
+| Item | What it was | Why |
+|---|---|---|
+| PLN-0002 | Archive the old report. | serves-no-goal |
+
 ## 7. Asked of other modules
 
 Nothing was asked of another module.
@@ -318,14 +343,14 @@ Nothing was asked of another module.
 
 | Input | Kind | SHA-256 | Members |
 |---|---|---|---|
-| PLANS_20261208T090000Z.md | phase-document | 34a3952f1e048dc2c8a56d6f95f21e557bfe8d35051421acf2999d2e31e3a31f |  |
+| PLANS_20261208T090000Z.md | phase-document | e509f52bd8593c651bc2e4ee0539d40c9883c5cbe8995f987bf2e347b88e4350 |  |
 
-Incorporates PLANS_20261208T090000Z.md, data hash 34a3952f1e048dc2c8a56d6f95f21e557bfe8d35051421acf2999d2e31e3a31f.
+Incorporates PLANS_20261208T090000Z.md, data hash e509f52bd8593c651bc2e4ee0539d40c9883c5cbe8995f987bf2e347b88e4350.
 
 ## 9. Data
 
 ```json phase-document/1
-{"answers":[],"asked":[],"assumptions":[],"built_from":[{"kind":"phase-document","name":"PLANS_20261208T090000Z.md","sha256":"34a3952f1e048dc2c8a56d6f95f21e557bfe8d35051421acf2999d2e31e3a31f"}],"case":"C-1","changes":[],"for_a_person":[],"gaps":[],"headline":"One note, taken in from a plan.","incorporates":[{"name":"PLANS_20261208T090000Z.md","sha256":"34a3952f1e048dc2c8a56d6f95f21e557bfe8d35051421acf2999d2e31e3a31f"}],"items":[{"carried":true,"id":"NOTE-001","kind":"note","rests_on":[{"id":"PLN-0001","input":"34a3952f1e048dc2c8a56d6f95f21e557bfe8d35051421acf2999d2e31e3a31f"}],"sha256":"7b96e81961dc9676bb823948cde8e4d97d3a9f56f1e0745dfd890d8cbf9474bc","shown":[{"label":"From","text":"PLANS_20261208T090000Z.md"}],"state":"current","text":"Publish the weekly report."}],"library":"notes","made_at":"2026-12-08T09:00:00Z","proposed":[],"read":[],"revised_from":null,"schema":"phase-document/1","sha256":"957075e4d5f67dd67d275e474c5ed3b11235ac5acb739a25c47f614705e319b1","suggested_timing":[],"text_sha256":"07545b56af7e8fb56bc0d6f9c09f49fa85282ee153dce77fcd48cd8cf36a46b3","unused":[],"version":"0.1.0"}
+{"answers":[],"asked":[],"assumptions":[],"built_from":[{"kind":"phase-document","name":"PLANS_20261208T090000Z.md","sha256":"e509f52bd8593c651bc2e4ee0539d40c9883c5cbe8995f987bf2e347b88e4350"}],"case":"C-1","changes":[],"for_a_person":[],"gaps":[],"headline":"One note, taken in from a plan; one item left out.","incorporates":[{"name":"PLANS_20261208T090000Z.md","sha256":"e509f52bd8593c651bc2e4ee0539d40c9883c5cbe8995f987bf2e347b88e4350"}],"items":[{"carried":true,"id":"NOTE-001","kind":"note","rests_on":[{"id":"PLN-0001","input":"e509f52bd8593c651bc2e4ee0539d40c9883c5cbe8995f987bf2e347b88e4350"}],"sha256":"7b96e81961dc9676bb823948cde8e4d97d3a9f56f1e0745dfd890d8cbf9474bc","shown":[{"label":"From","text":"PLANS_20261208T090000Z.md"}],"state":"current","text":"Publish the weekly report."}],"library":"notes","made_at":"2026-12-08T09:00:00Z","not_taken_in":[{"from":"e509f52bd8593c651bc2e4ee0539d40c9883c5cbe8995f987bf2e347b88e4350","item":"PLN-0002","text":"Archive the old report.","why":"serves-no-goal"}],"proposed":[],"read":[],"revised_from":null,"schema":"phase-document/1","sha256":"3ddb252e8bc196c2b8c9066ea636aaf5757a29b14a79764147059534c749f9a4","suggested_timing":[],"text_sha256":"df8cc81d9f06edbff77463a1c2f9f32766b38ff7f8d6511453d52b2f6b153645","unused":[],"version":"0.1.0"}
 ```
 ````
 
@@ -401,6 +426,7 @@ Under `phase`, with these keys (`hublib.describe.PHASE_KEYS`; `describe.phase_pr
 | `same_thing` | per item kind, what makes two items the same |
 | `catalogues` | the catalogues of other libraries you draw on |
 | `siblings` | the siblings you may ask, read-only |
+| `asks` | optional, only if you ask a sibling directly (17.10, D1): an object keyed by the sibling's token (or a list of tokens). Only PLANS may, and only PATH; the kit fails any other |
 | `reference_content` | which of your records are reference content |
 | `case_work` | which of your records are case work |
 | `complete_input` | the input that, when complete, lets you answer with no gaps |
@@ -436,18 +462,20 @@ and the two must agree. The rules, in order:
 | `second-call-changes-nothing` | handed its own first document, nothing changes |
 | `changes-are-exact` | with an input changed, `changes` is exactly the difference |
 | `every-change-has-a-cause` | each change and proposal has a cause among the inputs |
-| `outcome-never-edits-an-item` | an outcome in the inputs edits no item (what is in `beside` is not the item) |
-| `beside-does-not-edit-an-item` | handing in an outcome changes `beside` and no item hash, state or `changes` row, and both checkers pass the document |
+| `outcome-never-edits-an-item` | an outcome handed in for an item leaves that item's hash and state as they were and gives it no `changes` row (it may cause a change to another item) |
+| `beside-does-not-edit-an-item` | the same, and both checkers pass the document |
 | `describe-says-17-7` | `describe --json` holds the `phase` keys above |
 | `legend-after-the-work` | with a legend item, `### How to read this` is printed once, after every actionable item; legend items are after it |
 | `no-wording-workaround` | a proposal whose text holds `done`, `applied` and `accepted` is handed in: no problem is found and its text is shown as given |
 | `supersede-lists-what-it-left-out` | if `describe` has `supersede`: a call with that option names the first document in `supersedes`, has `revised_from` null and `changes` empty, and both checkers find `not_carried` exactly the current items nothing rests on |
 | `a-view-is-not-a-case-document` | if `describe` names a view: it carries `view_of` and `view_for`, is never written with `--out`, passes the checker, and handed in is named by `view_of` in `built_from` and is not `revised_from` |
+| `a-saved-answer-replays-exactly` | if `describe` lists `phase.asks`: asked (with the words you give the kit, `ask=[...]`) and written with `--out`, the module saves each answer it obtained as `<document name without .md>.answer-<asked id>.json`, records it as `answer-<asked id>.json` in `built_from` with the canonical-JSON hash and an `answers` row, never writes over a saved answer, and, handed the saved files back (under any names) with no command named, gives the same bytes |
 | `checkers-agree` | the independent checker and `phasedoc.check` agree, for every document the kit made, on whether there is a problem |
 | `no-path-machine-or-account` | nothing printed names a path, the machine or an account |
 
-`tests/conformance/refmod.py` is an invented `notes` phase that passes every rule; `tests/test_conformance.py` runs it broken in twenty-one ways
-(`--break RULE`) and shows the kit catches each. Read it first.
+`tests/conformance/refmod.py` is an invented `notes` phase that passes every rule; `tests/test_conformance.py` runs it broken in twenty-five ways
+(`--break RULE`) and shows the kit catches each. By default the reference module asks nothing, so `a-saved-answer-replays-exactly` is not run against it; with `--with asking`
+it asks a stand-in sibling (`--ask FILE`) and lists `phase.asks` (the kit then rejects its `describe`, as only PLANS may ask), and the four `answer-` and `replay-` breaks are caught by that rule. Read it first.
 
 `hub check FILE [INPUT ...]` runs `phasedoc.check` on a document, with the inputs for the checks that need them; use it on your own output. The
 independent checker is `python3 -m hublib.lint FILE [INPUT ...] [--registry FILE]`.
@@ -470,3 +498,31 @@ A short list a library author can follow. Revision 3 is additive: a document of 
 8. **Plans that replace or take in another** (C8): `supersedes` and `not_carried`, `incorporates`; see "Revise, incorporate, supersede".
 9. **Kit**: new rules `beside-does-not-edit-an-item` and `supersede-lists-what-it-left-out`; pass `registry=` to everything; the kit tries only the first and the last view.
 10. **Spine** (C9, C10): no `socket` or other network module in `phasedoc.py`, `records.py`, `inputs.py`; a document with an unknown or a missing top-level key is `unusable`.
+
+## 7. What changed from revision 3 to revision 4
+
+A short list a library author can follow. Revision 4 is additive for a document that uses none of it: every item keeps its hash; an item with no `for` has the
+revision 3 hash.
+
+1. Set `part17_revision: 4` in your `describe`; take HUB's `registry.toml`, `contract-17.md` and the spine files again (`phasedoc.py`, `inputs.py`, `canon.py`, `text.py`,
+   `records.py`, `registry.py`, `danger.py`).
+2. **Registry** (D2): EVAL's `before` is gone; `plans` lists `step`, `collection`, `limit` and `plans-limits/1`. Drop the in-memory registry additions.
+3. **Reading** (D3): `inputs.read_file` hands the reader the BYTES: a text with no final line feed is text on both sides, and a one-line text is never a file name. Hand your own tests
+   a text with no final newline.
+4. **Sizes** (D4): a `catalogue` may be 16 MiB (`phasedoc.SIZE_LIMITS`), a phase document 4 MiB, any other record 200,000 bytes, the owner's text 1 MiB. Drop your own
+   larger catalogue reader and hand the snapshot in as an input.
+5. **An outcome** (D5): it never changes the item it names; it may cause a change to another item (cause kind `outcome`). Rules `outcome-never-edits-an-item` and
+   `beside-does-not-edit-an-item` look at the named item only. A step deferred by a cap that becomes planned when a done step frees a slot is such a change.
+6. **`lane`** (D6): list an item under a heading (`Already done by record`) because of a record, without editing it; name the record in `beside`. Not in the hash.
+7. **`for`** (D7): the module an item is addressed to; read it instead of a shown label. In the hash where present.
+8. **`member`** (D8): a `rests_on` row inside a folder names the record: `{input: folder hash, id, member: the record's hash}`.
+9. **Answers** (D9): an answer you ask for is recorded exactly as one handed in: `built_from` row `answer-<asked id>.json`, kind `answer`, the canonical-JSON hash; `answers` and `beside`
+   rows as for a handed-in one. With `--out` also write `<document name without .md>.answer-<asked id>.json` (never over one that exists). Match an answer file to its question by its
+   content. List `phase.asks` in `describe`; the kit's new rule `a-saved-answer-replays-exactly` needs `ask=[...]` words to make you ask. Only PLANS asks, and only PATH (D1): the
+   command comes from the hub's argument or the private overlay, never from a document; plain type tokens only; no shell; a time and a size limit; the answer is hostile data.
+10. **`not_taken_in`** (D10): a document that incorporates others lists, for each, every current item that nothing new rests on, `{from, item, text, why}`; required, possibly `[]`;
+    printed in "What changed" under `### Not taken in from <name>`. A plan newer or older than `revised_from` may be incorporated; it is listed in `built_from` and is not `unused`; use
+    `Loaded.documents_of(token, exclude=...)` so that it is never your `revised_from`.
+11. **Narrow tables** (D11): at most four `shown` columns; the rest and the `Why` are on the line under the table. There is no `Why` column.
+12. **Clarifications** (D12, D13): a `concerns` entry is one token, a subject word of letters, digits and hyphens (no `_`, `.`, space); `under` names items of this document only; a measure whose
+    `kind` is null is no measure for a module that needs the kind (say so in a gap); a "nothing handed in" line is no `beside` row; an answer is a `library-answer/1` wrapper and decimals are text.

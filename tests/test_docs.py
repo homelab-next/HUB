@@ -74,10 +74,12 @@ class Docs(unittest.TestCase):
         self.assertEqual((ledger, document), (made_ledger, made_document))
         for word in ("`legend: true`" if False else "How to read this", '"shown"', '"measure"', "ledger-row"):
             self.assertIn(word, document)
+        for word in ('"lane"', '"for"', '"member"'):
+            self.assertIn(word, document)
         path = write(folder, "NOTES_20261208T090000Z.md", document)
         reg = phasedoc.registry_module.default()
-        self.assertEqual(phasedoc.check(path, [folder / "ledger.toml"], registry=reg, names=[]), ([], []))
-        self.assertEqual(lint.check_with_inputs(str(path), [str(folder / "ledger.toml")], reg.table()), ([], []))
+        self.assertEqual(phasedoc.check(path, [folder / "records"], registry=reg, names=[]), ([], []))
+        self.assertEqual(lint.check_with_inputs(str(path), [str(folder / "records")], reg.table()), ([], []))
 
     def test_the_three_ways_to_continue_are_what_the_code_makes_and_both_checkers_pass_them(self):
         text = self.read("adopting.md").split("### Revise, incorporate, supersede")[1].split("## 4. What `describe")[0]

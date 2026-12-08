@@ -39,7 +39,7 @@ agent to act on. It keeps nothing.
 | `INPUT` | zero or more files or folders, in any order, of any kind in 17.4 |
 | `--case ID` | the case or effort this belongs to: a name or number the hub chose; optional |
 | `--made-at TIME` | when this was made, a real UTC time `YYYY-MM-DDTHH:MM:SSZ`; the hub supplies it; any other value is exit 2 |
-| `--out DIR` | write the document into DIR under the name of 17.6 and print that NAME, never a path. Needs `--made-at`; without one, exit 2 |
+| `--out DIR` | write the document into DIR under the name of 17.6 and print that NAME, never a path; a module that asked a sibling also writes each answer it obtained beside the document (17.10, D9). Needs `--made-at`; without one, exit 2 |
 | `--context DIR` | the private overlay, as today |
 | `--json` | print only the data block as one canonical line, for a program (also with `--out`) |
 
@@ -166,6 +166,7 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
 | `supersedes` | optional | `{name, sha256}` or null (C8): this document starts fresh and replaces that earlier document of the same module; absent means null |
 | `incorporates` | optional | a list of `{name, sha256}` (C8): earlier documents whose items were taken in |
 | `not_carried` | present exactly when `supersedes` is not null | the rows of what a superseding document left out of the one it replaces (C8) |
+| `not_taken_in` | present exactly when `incorporates` is not empty (D10) | the rows of what a document that takes in other documents did not take in from them; possibly `[]` |
 | `arguments` | optional | an object of the module-specific arguments that changed what the document says (C15) |
 | `sha256` | required | SHA-256 of the canonical JSON of every key above, `text_sha256` included. this, the DATA HASH, is "the hash of the document" wherever another record names one. Editing the text does not change it; it does make `text_sha256` stop matching |
 
@@ -192,6 +193,7 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 | `beside` row | `{label, text, input, id?}` | something a handed-in record or document says about the item: an outcome, an issue, an earlier score, an answer (C1). `label`: one line of 1 to 40 characters (it may repeat within an item). `text`: one line, not empty. `input`: the hash of the input it came from, as in `built_from` (a folder member's hash is allowed). `id`: where the record has one, its ID in that input (one line, not empty) |
 | `supersedes` row, `incorporates` row | `{name, sha256}` | the name and the data hash of the earlier document (as `revised_from`) |
 | `not_carried` row | `{item, text, why, by?}` | C8. `item`: the ID of an item of the superseded document. `text`: that item's text, carried. `why`: `no-longer-serves-a-goal`, `done-by-record`, `replaced`, `superseded-by-decision` or `not-re-derived`. `by`: for `replaced` the ID of the new item; for `done-by-record` and `superseded-by-decision` the ID of the record or decision (it is among the inputs); for the other two it may be left out. The row is carried text (like a `beside` row) |
+| `not_taken_in` row | `{from, item, text, why}` | D10. `from`: the data hash of an incorporated document (one of the `incorporates` rows). `item`: the ID of an item of that document. `text`: that item's text, carried. `why`: `serves-no-goal`, `done-by-record`, `no-longer-in-the-catalogue`, `replaced` or `not-re-derived`. The row is carried text (like a `not_carried` row) |
 | `measure` row | `{id, kind, indicator, target, target_in_words}` | a measure an item carries, so that any module hands EVAL one. `id`: a plain token. `kind`: `mop`, `moe` or null (C6, D12): a measure whose `kind` is null is no measure for a module that needs the kind (it is not read as `mop`, nor as `moe`), and that module says so in a gap worded `measure <id> does not say whether it measures performance or effectiveness`. `indicator`: one line, not empty. `target`: a whole number, `true` or `false`, an object of the keys `op` (`at-least`, `at-most` or `equals`) and `value` (a whole number), or null. `target_in_words`: one line or null. A decimal target is null, with `target_in_words` saying it; the family has no floating-point number. The renderer does not print a `measure`: a module that wants one read puts it in `shown` |
 | `rests_on` row | `{input, id, member?}` | `input`: the input's hash as in `built_from` (a folder member's hash is allowed); `id`: the item, catalogue entry, line (`ln-` ID) or record in that input. `member` (D8): where `input` is a folder, the hash of the member (the record) the item rests on, so that a change to that one record is visible; `input` stays the folder's hash; the checker, given the inputs, verifies that `member` is the hash of a record of that folder and that the record holds `id` |
 | assumption | `{id, text, stands_for}` | `stands_for`: what the assumption stands in for |
@@ -237,8 +239,8 @@ A library may add a `detail` word of its own beside it. What was DONE about an i
 
 **`beside`: what was handed in about an item, without editing the item (C1).** An item may carry `beside`, a list of `beside` rows (Rows,
 above). It is NOT in the item's hash preimage (the eleven keys above are unchanged), and a change in `beside` alone is NOT a `changes`
-row: what was done about an item never changes the item. Handing in an outcome therefore changes `beside` and no item hash; the item's
-`sha256` is the same before and after, and `changes` is empty for it. `beside` is present only with at least one row. A `beside` row of an
+row: what was done about an item never changes the item. Handing in an outcome therefore changes `beside` and no hash of the item it names; that
+item's `sha256` and `state` are the same before and after, and it has no `changes` row for it (D5: an outcome may cause a change to another item, 17.5). `beside` is present only with at least one row. A `beside` row of an
 item carried forward from `revised_from` that names an input no longer handed in is kept as it was (like `rests_on`, 17.12.15). The checker,
 given the inputs, verifies that each row's `input` is the hash of an input (a folder member's hash is allowed) and that the input holds
 its `id` where the row has one.
@@ -413,12 +415,24 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
     in. Each item taken in rests on `{input: <that document's hash>, id}` and carries a `shown` row labelled `From` whose text is that
     document's `name` (the item is a `carried` row: its text was copied). A document that is revised or superseded is not also incorporated.
     Each row is a document handed in, or the same row of `revised_from`; some item rests on it; section 8 prints
-    `Incorporates <name>, data hash <hash>.`
+    `Incorporates <name>, data hash <hash>.` A document may incorporate a plan that is NEWER or OLDER than `revised_from` (D10): an incorporated
+    document is never `revised_from` (the newest document of the module among the inputs that this document does not incorporate is), it is listed in
+    `built_from` as an input, and it is not `unused`. **What was not taken in (D10).** `not_taken_in` is REQUIRED (possibly `[]`) exactly when
+    `incorporates` is not empty: one row `{from, item, text, why}` for EVERY item that is `current` in an incorporated document and that no
+    item of this document rests on (a legend item needs none, as in 17.12.32); `from` is that document's data hash, `text` the old item's text,
+    carried, `why` as in Rows. "What changed" prints, for each incorporated document, a sub-heading line `### Not taken in from <name>` and a table (Item, What
+    it was, Why), or, when everything was taken in, one line `Everything that was current there is taken in.` The checker, given the
+    incorporated document among the inputs, verifies that `not_taken_in` is exactly that document's current items that nothing new rests on, each
+    with the old text.
 - **what is applied and what is only proposed.** Applied: what the inputs settle by themselves: an upstream item changed or was
   retired; a person took a proposal; a decision was made. Proposed only: anything that is a judgement, such as a lesson suggesting an
   objective be dropped. It waits in `proposed` for a decision; a lesson as the cause of a change needs a `person:` decision among the inputs.
-- **what was done does not change the plan.** An outcome never edits an item of the plan it is about. Outcomes go to EVAL. A module that
-  wants a reader to see what was handed in about an item puts it in the item's `beside` (17.3, C1), which is not in the hash.
+- **An outcome never changes the item it names; it may cause a change to another (D5).** Handing in an outcome for item X leaves X's hash and
+  X's state as they were and gives X no `changes` row. The outcome MAY be the cause (kind `outcome`) of a change to a DIFFERENT item of the module's
+  own: for example a step that a cap had deferred becomes planned because a done step freed a slot. Outcomes go to EVAL. A module that wants a
+  reader to see what was handed in about an item puts it in the item's `beside` (17.3, C1), which is not in the hash, and may list the item under
+  a `lane` (17.3, D6), which is not in the hash either. The kit's rules `outcome-never-edits-an-item` and `beside-does-not-edit-an-item` check only
+  the item the outcome names.
 - **what a decision or a taken proposal set stays set** in later cycles without being handed in again,
   because the item now holds it. It changes only when a later input changes it.
 
@@ -428,7 +442,8 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
 - A file that exists is never written over. A new cycle writes a new file; nothing is appended.
 - A case is a name or number and a folder of these files. A hub may keep more beside them: the inputs, the
   outcomes and issues, its decisions, its ledger of calls.
-- Replay: the same inputs, `--case`, `--made-at` and `arguments` give the same bytes. The module-specific arguments that changed what the
+- Replay: the same inputs, `--case`, `--made-at` and `arguments` give the same bytes (an answer that was obtained by asking is among the inputs once
+  it is saved, 17.10). The module-specific arguments that changed what the
   document says are recorded in `arguments` (C15), so a replay needs them too: names without dashes (`period`, not `--period`), values as given
   (one-line texts, whole numbers, booleans, or lists of those). `--case`, `--made-at`, `--out`, `--json`, `--context` and the INPUT paths are
   NOT in it. Section 8 prints them as one line, `Arguments: name: value; name: value.` (sorted by name; a list joined by `, `; `true` or
@@ -441,7 +456,7 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
 ## 17.7 What every module says about itself
 
 `describe --json` says, for `phase`: the input kinds it understands; its item kinds, the ID shape, and what makes
-two items the same; which catalogues it draws on; which siblings it may ask; which of its records are reference
+two items the same; which catalogues it draws on; which siblings it may ask (`phase.siblings`) and which it asks directly (`phase.asks`, 17.10; the kit fails a module other than PLANS that lists `path`); which of its records are reference
 content and which are case work; and the input that, when complete, lets it answer with no gaps. The registry
 (`hublib/data/registry.toml`) holds each module's item kinds and ID shapes.
 
@@ -549,16 +564,33 @@ does not read any text for "done looks like": what each module prints on its ite
 
 Some modules need another to finish their job. PLANS needs PATH to say where data lives and how to reach it.
 
+- **No phase module calls another. The one exception (D1, the owner's ruling):** PLANS may ask PATH's route planner directly, because turning goals
+  into a course of action needs to know where data lives and how it is reached. The bounds, exactly: the command that runs PATH comes only from
+  the hub's argument or the private overlay (`--context`), never from a document handed in; only plain type tokens (17.12.2) are passed to it; no
+  shell is used; the call has a time limit and a size limit (what comes back is no larger than a record, 17.4); and what comes back is read as
+  hostile data, as any input is. Any further exception needs the owner's ruling. A module's `describe` `phase.asks` lists the sibling it may ask
+  (an object whose keys are module tokens, or a list of them; the value of a key is the module's own account of how the hub says where to find
+  it; absent or empty when it asks nothing); the kit fails a module that lists any sibling other than PLANS listing `path`.
 - A module states each question in `asked`, with an ID.
-- Where the sibling is available, the module asks it directly, read-only, and records the answer in `answers`
-  with its hash. This is one step for the caller. The answer, whether it was handed in or asked for directly, is listed in
-  `built_from` as an `answer` row; one asked for directly has the asked question's ID as its `name`.
-- Where it is not available, or an answer was handed in as an input, the module uses what it was handed.
-  A question with no answer is a gap that says which sibling would close it: its `for` is the module and its `question` is the
-  question's ID.
-- A sibling is only ever asked something read-only. `describe` lists which siblings a module may ask, and how the
-  hub tells it where to find them.
-- The answer's hash is part of what the document was built from, so a replay with the same answer is the same bytes.
+- Where the sibling is available, the module asks it directly, read-only, and records the answer in `answers` with its hash. This is one step
+  for the caller.
+- **An answer is an input either way, so a replay is exact (D9).** An answer a module obtained by asking is recorded EXACTLY as if it had been
+  handed in: a `built_from` row of kind `answer` named `answer-<asked id>.json`, with the SHA-256 of the canonical JSON of the answer as its
+  hash, and the same `answers` row and the same `beside` rows as a handed-in answer gives. With `--out DIR` the module also writes each answer it
+  obtained, beside the document, as `<document name without .md>.answer-<asked id>.json` (the answer in canonical JSON, one line; a file that
+  exists is never written over). Handed those files in again, with no command named, the module gives the SAME BYTES as the run that asked. An
+  answer file is matched to its question by its CONTENT (the module's own rule), not by its name, and the name recorded in `built_from` is
+  always `answer-<asked id>.json`, whatever the file was called. A hub that hands in an answer a sibling printed wraps it as a
+  `library-answer/1` (17.12.37). The checker accepts a row of `built_from` of kind `answer` that is an input of that hash (any file name) or is
+  named `answer-<asked id>.json` with a row of `answers` for that question and hash; a `beside` row may name the hash of such an answer.
+- Where the sibling is not available, or an answer was handed in as an input, the module uses what it was handed. A question with no answer is a
+  gap that says which sibling would close it: its `for` is the module and its `question` is the question's ID.
+- A sibling is only ever asked something read-only. `describe` lists which siblings a module may ask (`phase.asks`, above), and how the hub tells
+  it where to find them.
+- The answer's hash is part of what the document was built from, so a replay with the same answer is the same bytes. The kit rule
+  `a-saved-answer-replays-exactly` runs for a module whose `describe` lists `phase.asks`: it makes the module ask, with the words the library
+  gives the kit, and with `--out`; checks that each obtained answer is saved beside the document under the name above and recorded as above;
+  hands the saved files in again (under other names too) with no command named and compares the bytes.
 
 ## 17.11 Not in this part
 
@@ -689,6 +721,21 @@ of the ruling is given (docs/decisions.md).
     name exists: what is read is the bytes of the file handed in and nothing else (the library's `inputs.read_file` hands the bytes, not the text, to
     the reader of documents).
 
+36. **A `beside` row always names an input (D13).** A row that says "nothing was handed in for this item" is not carried from any input and is no
+    `beside` row: a module that wants to say so says it in the item's `text`, a `shown` row or a gap, never in `beside`. A module that has nothing
+    handed in for an item prints no `beside` row and no line for it.
+37. **The answer record (D13).** An input of kind `answer` is a `library-answer/1`: a JSON object with `schema`, `ok`, `library` (the sibling's
+    token), `command` and `data`. What a sibling printed with no `schema` is not an answer: bare, it is `unusable` (17.4, a record with no
+    schema). A hub wraps it as `{schema: "library-answer/1", ok, library, command, data: <what the sibling printed>}`; the module does the same
+    for the answer it asks for directly, and hashes that wrapper. The family has no floating-point number: a number that is not whole is written as
+    its text (`"0.01"`) in the wrapper before it is hashed, by the hub or by the module; a file that holds a decimal number is `unusable`.
+38. **`under` and the nearest parent (D13).** `under` lists every ancestor of the SAME document an item sits under (a task under its effect and its
+    objective); the nearest parent is `group` when it is the ID of an item (it is one of `under`), and a reader that needs the nearest takes it
+    from `group`. Nothing orders the others.
+39. **The option that supersedes (D13).** `phase.supersede` names an option that takes no value; the kit calls it bare. A module may also accept the
+    option with a value (the document to replace, which is then also an input); that is the module's own addition and the bare option still means
+    the newest document of the module among the inputs.
+
 ## 17.13 The rulings of 2026-12-08, where they sit
 
 R1 named row shapes: 17.3 Rows. R2 `text_sha256`: 17.3. R3 the item hash: 17.3. R4 items, changes, proposed: 17.5. R5 input hashes: 17.4.
@@ -707,3 +754,8 @@ rows: 17.4. C3 IDs on outcomes and issues, `also`: 17.9, 17.3 Rows. C4 registry:
 no kind: 17.3 Rows. C7 the kit samples views: 17.8. C8 one plan replacing or taking in another: 17.3, 17.5. C9 no network library: 17.12.27. C10
 two disagreements: 17.3, 17.12.28. C11 the rest of the notes: 17.12.29 to 17.12.34. C12 `concerns`: 17.3 Rows. C13 `under`: 17.3 Rows. C14 a retired
 upstream item is a cause: 17.5. C15 `arguments` and the cause `argument`: 17.3 Rows, 17.6. C16 the `goal` kind: the registry.
+
+The changes after five adoptions (revision 4, `docs/decisions.md`, "Revision 4 of part 17"): D1 the one exception to "no module calls another": 17.10.
+D2 the registry for `plans` and `eval`: 17.7. D3 two reader bugs: 17.12.35. D4 size limits by kind: 17.4. D5 an outcome never changes the item it names:
+17.5, 17.3. D6 `lane`: 17.3. D7 `for`: 17.3 Rows. D8 `member`: 17.3 Rows. D9 answers are inputs either way: 17.10. D10 `not_taken_in`: 17.3 Rows,
+17.5. D11 narrow tables: 17.3. D12 small clarifications: 17.3 Rows. D13 the rest of the notes: 17.12.36 to 17.12.39.

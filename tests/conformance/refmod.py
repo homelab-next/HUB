@@ -2,8 +2,11 @@
 
 It is the reference the conformance kit is proved against. It reads the owner's text, proposals, decisions, issues and its own
 earlier document. A line of the owner's text becomes a note only through a proposal; a proposal a person has not taken leaves
-the note `proposed`. Run as `python refmod.py [--break RULE] phase|describe ...`. `--break RULE` makes the module break one rule
-on purpose, so that the kit can be shown to catch it; every rule has one.
+the note `proposed`. Run as `python refmod.py [--break RULE] [--with MODE] phase|describe ...`. `--break RULE` makes the module break one rule
+on purpose, so that the kit can be shown to catch it; every rule has one. `--with MODE` makes it do something more that the rules allow:
+`frees-next` (an outcome handed in for a note also causes a change to the NEXT note: D5) and `asking` (it asks a sibling, read-only, as
+`--ask FILE` says: the file stands for the sibling's answer; D9). By default it asks nothing, so the rule `a-saved-answer-replays-exactly`
+is not run against it; with `asking` its `describe` lists `phase.asks` (and so the kit rejects it: only PLANS may ask, and only PATH).
 """
 
 import os
@@ -14,15 +17,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from hublib import inputs, phasedoc, records  # noqa: E402
-from hublib.canon import canonical, dumps  # noqa: E402
-from hublib.text import is_time  # noqa: E402
+from hublib.canon import canonical, dumps, sha256  # noqa: E402
+from hublib.text import is_time, one_line  # noqa: E402
 
 TOKEN = "notes"
 PATHS = []
 VERSION = "0.1.0"
 BREAKS = ("nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
           "not-idempotent", "changes-incomplete", "no-cause", "outcome-edits", "path-leak", "describe", "hand-edit",
-          "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld", "beside-edits", "supersede-incomplete")
+          "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld", "beside-edits", "supersede-incomplete",
+          "answer-not-saved", "answer-misnamed", "answer-overwritten", "replay-differs")
+LANE = "Already done by record"                          # D6: where a note is listed that a record says was done
+QUESTION = {"id": "Q-1", "module": "path", "question": "Where does the weekly report data live?"}
 LEGEND = ("WORD-read", "A note marked proposed waits for a person: take it or leave it.")
 DESCRIBE = {
     "schema": "library-describe/1", "contract": 1, "library": TOKEN, "version": VERSION, "title": "An invented reference phase",
@@ -44,8 +50,8 @@ DESCRIBE = {
 
 
 def parse_args(argv):
-    got = {"inputs": [], "case": None, "made_at": None, "out": None, "json": False, "view": None, "supersede": False}
-    flags = {"--case": "case", "--made-at": "made_at", "--out": "out", "--context": "context", "--for": "view"}
+    got = {"inputs": [], "case": None, "made_at": None, "out": None, "json": False, "view": None, "supersede": False, "ask": None}
+    flags = {"--case": "case", "--made-at": "made_at", "--out": "out", "--context": "context", "--for": "view", "--ask": "ask"}
     i = 0
     while i < len(argv):
         word = argv[i]
@@ -64,7 +70,27 @@ def parse_args(argv):
     return got
 
 
-def build(loaded, case, made_at, rows, brk, supersede=False):
+def answer_of(loaded, asked_file, brk, modes):
+    """(the answer, whether it was handed in, [problems]) for the one question, when the module asks (`asking`). An answer is matched to the
+    question by its CONTENT (`data.question`), never by its file name; one handed in wins over one asked for."""
+    if "asking" not in modes:
+        return None, False, []
+    for inp in loaded._all():
+        if inp.kind == "answer" and isinstance(inp.value.get("data"), dict) and inp.value["data"].get("question") == QUESTION["id"]:
+            return inp, True, []
+    if asked_file is not None:
+        try:
+            value = phasedoc.loads(Path(asked_file).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None, False, ["the sibling's answer could not be read"]
+        if isinstance(value, dict) and value.get("schema") == inputs.ANSWER and isinstance(value.get("data"), dict) \
+                and value["data"].get("question") == QUESTION["id"]:
+            return value, False, []
+        return None, False, ["what the sibling gave is not an answer to the question"]
+    return None, False, []
+
+
+def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_file=None):
     unused = list(loaded.unused())
     if "junk-exit0" in brk:
         unused = [{**row, "fault": False} for row in unused]
@@ -208,6 +234,8 @@ def build(loaded, case, made_at, rows, brk, supersede=False):
         read.append({**mark, "effect": "applied" if changed else "nothing-to-change"})
     # an outcome never edits an item: what was done is handed in beside it (C1), outside its hash and never a change
     besides = {i["id"]: [dict(r) for r in i.get("beside", [])] for i in (old["items"] if old else [])}
+    lanes = {i["id"]: i["lane"] for i in (old["items"] if old else []) if i.get("lane")}     # D6: where a note is listed; not in its hash
+    freed = []
     for inp, rec in sorted(loaded.records(records.OUTCOME), key=lambda p: (p[1].get("made_at", ""), p[0].sha256)):
         ref = rec["item"] if isinstance(rec.get("item"), dict) else {}
         if ref.get("library") != TOKEN or ref.get("id") not in items:
@@ -218,16 +246,36 @@ def build(loaded, case, made_at, rows, brk, supersede=False):
             row["id"] = rec["id"]
         if row not in besides.setdefault(ref["id"], []):
             besides[ref["id"]].append(row)
+        if rec["result"] == "done" and items[ref["id"]]["kind"] == "note":     # D6: the record says it is done: list it apart, and say which record (beside)
+            lanes[ref["id"]] = LANE
+            freed.append((ref["id"], inp, rec))
         if "beside-edits" in brk:                    # broken on purpose: the outcome also edits the item
             items[ref["id"]] = {**items[ref["id"]], "detail": rec["result"]}
         if "outcome-edits" in brk:
             items[ref["id"]] = {**items[ref["id"]], "state": "retired", "detail": rec["result"]}
             cause[ref["id"]] = {"kind": "lesson", "input": inp.sha256, "id": inputs.lesson_id(inp.sha256)}
+    if "frees-next" in modes:                        # D5: an outcome for one note may cause a change to ANOTHER, never to the one it names
+        for ident, inp, rec in sorted(freed, key=lambda f: f[0]):
+            later = sorted(i for i in items if i > ident and items[i]["kind"] == "note" and items[i]["state"] == "current")
+            if later and items[later[0]].get("detail") != "now next":
+                items[later[0]] = {**items[later[0]], "detail": "now next"}
+                cause[later[0]] = {"kind": "outcome", "input": inp.sha256, **({"id": rec["id"]} if isinstance(rec.get("id"), str) else {})}
+    answer, handed, answer_faults = answer_of(loaded, asked_file, brk, modes)
+    got = None
+    if answer is not None:                           # D9: the answer is recorded as if it had been handed in
+        got = answer.value if handed else answer
+        sha = answer.sha256 if handed else sha256(answer)
+        first = min((i for i in items if items[i]["kind"] == "note"), default=None)
+        if first is not None:
+            besides[first] = [r for r in besides.get(first, []) if r.get("label") != "Route"] + \
+                [{"label": "Route", "text": one_line(str(got["data"].get("route", "")))[0] or "no route", "input": sha}]
     for ident in list(items):
         mine = besides.get(ident)
-        items[ident] = {k: v for k, v in items[ident].items() if k != "beside"}
+        items[ident] = {k: v for k, v in items[ident].items() if k not in ("beside", "lane")}
         if mine:
             items[ident]["beside"] = mine
+        if ident in lanes:
+            items[ident]["lane"] = lanes[ident]
     for inp, rec in loaded.records(records.ISSUE):
         item = rec.get("item") or {}
         lesson = inputs.lesson_id(inp.sha256)
@@ -236,6 +284,14 @@ def build(loaded, case, made_at, rows, brk, supersede=False):
                                            "text": f"An issue says it is {rec['kind']}: look again.",
                                            "cause": {"kind": "lesson", "input": inp.sha256, "id": lesson, "name": inp.name}}
         read.append({"kind": "lesson", "input": inp.sha256, "id": lesson, "effect": "nothing-to-change"})
+    asked, answers = [], []
+    if "asking" in modes:
+        asked = [dict(QUESTION)]
+        if answer is not None:
+            answers = [{"asked": QUESTION["id"], "input": sha}]
+        else:
+            gaps.append({"id": f"GAP-{QUESTION['id']}", "text": "PATH was not asked: " + (answer_faults[0] if answer_faults else "no answer was handed in"),
+                         "closes": "hand in path's answer, or say how to ask it (--ask)", "for": "path", "question": QUESTION["id"]})
     # gaps: what no input closed
     if not loaded.usable():
         gaps.append({"id": "GAP-input", "text": "Nothing usable was handed in.", "closes": "hand in the owner's text and proposals",
@@ -255,16 +311,24 @@ def build(loaded, case, made_at, rows, brk, supersede=False):
         headline += f" Made at {time.time()}."
     if "path-leak" in brk and PATHS:
         headline += f" Read {os.path.abspath(PATHS[0])}"                        # a path of the machine
+    if "replay-differs" in brk and handed:           # broken on purpose: a replay from the saved answer is not the run that asked
+        headline += " (replayed)"
     if "not-idempotent" in brk and old:
         for ident in items:
             items[ident] = {**items[ident], "detail": f"seen {len(docs)} times"}
+    if answer is not None:                           # D9: `answer-<asked id>.json` whether it was handed in (any file name) or asked for
+        name = QUESTION["id"] if "answer-misnamed" in brk else f"answer-{QUESTION['id']}.json"
+        rows = [{**r, "name": name} if (handed and r["kind"] == "answer" and r["sha256"] == sha) else r for r in rows]
+        if not handed:
+            rows = [*rows, {"name": name, "kind": "answer", "sha256": sha}]
+        rows = sorted(rows, key=lambda r: (r["name"], r["sha256"], r["kind"]))
     sort_key = (lambda i: i) if "order" not in brk else (lambda i: 0)
     data = {
         "library": TOKEN, "version": VERSION, "case": case, "made_at": made_at, "headline": headline,
         "built_from": rows,
         "revised_from": {"name": old_input.name, "sha256": old["sha256"]} if old else None,
         "items": [items[i] for i in sorted(items, key=sort_key)], "assumptions": [], "gaps": sorted(gaps, key=lambda g: g["id"]),
-        "changes": [], "proposed": sorted(proposed, key=lambda p: p["id"]), "asked": [], "answers": [],
+        "changes": [], "proposed": sorted(proposed, key=lambda p: p["id"]), "asked": asked, "answers": answers,
         "read": sorted(read, key=lambda r: (r["id"], r["input"])),
         "unused": sorted(unused, key=lambda r: (r["name"], r["why"])),
         "suggested_timing": [{"text": "look again after the next cycle", "label": "suggestion"}],
@@ -318,7 +382,20 @@ def legend_first(data):
     return text + "```" + phasedoc.LABEL + "\n" + canonical(out).decode("utf-8") + "\n```\n", out
 
 
-def phase(argv, brk):
+def save_answer(out, document, value, brk):
+    """D9: the answer obtained by asking, beside the document, as `<document name without .md>.answer-<asked id>.json` (canonical JSON). A file
+    that is there is never written over."""
+    if "answer-not-saved" in brk:
+        return
+    target = Path(out) / f"{document[:-3]}.answer-{QUESTION['id']}.json"
+    try:
+        with open(target, "w" if "answer-overwritten" in brk else "x", encoding="utf-8") as fh:
+            fh.write(canonical(value).decode("utf-8") + "\n")
+    except FileExistsError:
+        pass
+
+
+def phase(argv, brk, modes=()):
     args = parse_args(argv)
     if args is None:
         print("notes: the command line cannot be read", file=sys.stderr)
@@ -339,7 +416,7 @@ def phase(argv, brk):
         print("notes: no owner text", file=sys.stderr)
         return 2
     rows = loaded.built_from() if "order" not in brk else [inputs.read_input(p).row() for p in args["inputs"] if inputs.read_input(p).sha256]
-    data = build(loaded, args["case"], args["made_at"], rows, brk, args["supersede"])
+    data = build(loaded, args["case"], args["made_at"], rows, brk, args["supersede"], modes, args["ask"])
     if args["view"] is not None:
         if args["view"] not in DESCRIBE["phase"]["view"]["values"] or (args["out"] and "view-written" not in brk):
             print("notes: a view is printed, never written, and for one of the values the describe names", file=sys.stderr)
@@ -367,6 +444,8 @@ def phase(argv, brk):
         except (FileNotFoundError, ValueError):
             print("notes: the folder does not exist or the time is not one", file=sys.stderr)
             return 2
+        if "asking" in modes and data.get("answers") and not any(i.kind == "answer" for i in loaded._all()) and args["ask"]:
+            save_answer(args["out"], name, phasedoc.loads(Path(args["ask"]).read_text(encoding="utf-8")), brk)
         if not args["json"]:
             print(name)
     if args["json"]:
@@ -378,20 +457,22 @@ def phase(argv, brk):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    brk = set()
-    while argv and argv[0] == "--break":
-        brk.add(argv[1])
+    brk, modes = set(), set()
+    while argv and argv[0] in ("--break", "--with"):
+        (brk if argv[0] == "--break" else modes).add(argv[1])
         argv = argv[2:]
     if not argv:
         return 2
     if argv[0] == "describe":
         said = dict(DESCRIBE)
+        if "asking" in modes:                        # D1: it asks PATH, read-only (the kit rejects it: only PLANS may)
+            said = {**said, "phase": {**said["phase"], "siblings": ["path"], "asks": {"path": {"option": "--ask", "form": "path=FILE", "read_only": True}}}}
         if "describe" in brk:
             said = {k: v for k, v in said.items() if k != "phase"}
         sys.stdout.write(dumps(said))
         return 0
     if argv[0] == "phase":
-        return phase(argv[1:], brk)
+        return phase(argv[1:], brk, modes)
     return 2
 
 

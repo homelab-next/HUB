@@ -197,3 +197,39 @@ library only, changed from the contract text) both follow; `tests/test_rulings.p
   subject word of letters, digits and hyphens (underscores, dots and `@` are no longer allowed in a word); a measure whose `kind` is null is
   no measure for a module that needs the kind, and that module says so in a gap; `under` names items of the same document only, and an item
   under an upstream item says so with `rests_on` and may use `group` as heading text.
+- **D1 One named exception to "no module calls another" (the owner's ruling).** PLANS may ask PATH's route planner directly, because
+  turning goals into a course of action needs to know where data lives and how it is reached. Bounds, exactly: the command comes only from
+  the hub's argument or the private overlay, never from a document handed in; only plain type tokens are passed; no shell; a time limit and
+  a size limit; what comes back is read as hostile data. Any further exception needs the owner's ruling. A module's `describe`
+  `phase.asks` lists the sibling it may ask (an object keyed by tokens, or a list; the cautious reading of the designer's "lists the
+  sibling"); `describe.phase_problems`, which the kit's rule `describe-says-17-7` calls, fails a module that lists any sibling other than
+  PLANS listing `path`, and one that lists a sibling `phase.siblings` does not.
+- **D5 An outcome never changes the item it names; it may cause a change to another.** Handing in an outcome for item X leaves X's hash
+  and state as they were and gives X no `changes` row; it MAY be the cause (kind `outcome`) of a change to a different item (a step a cap
+  deferred becomes planned because a done step freed a slot). The kit rules `outcome-never-edits-an-item` and
+  `beside-does-not-edit-an-item` check only the named item (the first item of the first document). The reference module has a mode
+  `--with frees-next` that does this, and lists a note apart under the lane `Already done by record` (D6), naming the record in `beside`.
+- **D9 Answers are inputs either way, so a replay is exact.** An answer obtained by asking is recorded exactly as one handed in: a
+  `built_from` row of kind `answer` named `answer-<asked id>.json` with the canonical-JSON hash, the same `answers` and `beside` rows. With
+  `--out` the module also saves each obtained answer beside the document as `<document name without .md>.answer-<asked id>.json` (never
+  over one that exists); those files handed in again, under any name, with no command named, give the same bytes (an answer is matched to
+  its question by its content). The old rule (the question's ID as the row's name) is gone. Both checkers accept a row of kind `answer`
+  that matches an input by hash whatever the file was called, or that is named `answer-<asked id>.json` with an `answers` row, and a `beside`
+  row that names such an answer's hash. New kit rule `a-saved-answer-replays-exactly`, run where `describe` lists `phase.asks`; the kit is
+  told how to make the module ask by `run(..., ask=[...])` (without it the rule says it was not run). The reference module asks nothing; its
+  mode `--with asking` stands in for a sibling with `--ask FILE`, has four broken variants, and is rejected by the kit's describe rule
+  (only PLANS may ask, and only PATH).
+- **D10 What was not taken in.** New optional top-level key `not_taken_in`, rows `{from, item, text, why}` (`why`: `serves-no-goal`,
+  `done-by-record`, `no-longer-in-the-catalogue`, `replaced`, `not-re-derived`), required (possibly `[]`) exactly when `incorporates` is
+  not empty. Given the incorporated document, both checkers verify it is exactly its current items (a legend item needs none, as for
+  `not_carried`) that no item of the new document rests on, each with its old text. Rendered in "What changed" under
+  `### Not taken in from <name>` for each incorporated document (a line says when everything was taken in). A document may incorporate a plan
+  NEWER or OLDER than `revised_from`: an incorporated document is never `revised_from` (the newest the document does not incorporate is),
+  is listed in `built_from` and is not `unused`. `Loaded.documents_of(token, exclude=...)` lets a module do the same.
+- **D13 The rest of the five libraries' notes** (17.12.36 to 17.12.39, the cautious way): a `beside` row always names an input, so a line
+  "nothing was handed in for this row" is no `beside` row (EVAL); the answer record is a `library-answer/1` wrapper and decimals are
+  written as text (PLANS); `under` lists every ancestor of this document and `group` is the nearest (GOALS, Strat2Task); the option that
+  supersedes takes no value in `describe`, a module may also accept a value (PLANS). Not contract defects, left to the libraries:
+  PLANS's rejected steps that return under a new ID, its unbuilt limits from owner text, EVAL's repeated `For` label, LEARN's and EVAL's
+  beside lines costing screen lines (two screens is a note, 17.12.18), LEARN's `Scored` rows naming a new ledger by hash (the item is its
+  hash; `beside` is outside it).

@@ -1647,6 +1647,197 @@ class D6To12Items(Both):
             self.assertIn(words, FLAT)
 
 
+class D1D5D9D10Modes(Both):
+    """Revision 4, D1 (asking), D5 (an outcome and another item), D9 (answers are inputs either way), D10 (what was not taken in), D13."""
+
+    @staticmethod
+    def phase_block(**over):
+        from tests.conformance import refmod
+        return {**copy.deepcopy(refmod.DESCRIBE["phase"]), **over}
+
+    def test_d1_only_plans_may_ask_and_only_path(self):
+        from hublib import describe
+        said = lambda library, **over: {"library": library, "phase": self.phase_block(**over)}
+        self.assertEqual(describe.phase_problems(said("plans", siblings=["path"], asks={"path": {"option": "--ask"}})), [])
+        self.assertEqual(describe.phase_problems(said("plans", siblings=["path"], asks=["path"])), [])
+        self.assertEqual(describe.phase_problems(said("notes")), [])                       # asking nothing is the usual case
+        for label, document in (("another module asks path", said("notes", siblings=["path"], asks={"path": {}})),
+                                ("plans asks another sibling", said("plans", siblings=["asq"], asks={"asq": {}})),
+                                ("not an object or a list", said("plans", siblings=["path"], asks="path")),
+                                ("asks what siblings does not list", said("plans", siblings=[], asks={"path": {}}))):
+            with self.subTest(label):
+                self.assertTrue(describe.phase_problems(document), label)
+        self.assertTrue(any("no phase module calls another" in p for p in describe.phase_problems(said("notes", siblings=["path"], asks=["path"]))))
+        for words in ("No phase module calls another. The one exception", "PLANS may ask PATH's route planner directly",
+                      "because turning goals into a course of action needs to know where data lives and how it is reached",
+                      "never from a document handed in", "only plain type tokens", "no shell is used", "a time limit and a size limit",
+                      "read as hostile data", "Any further exception needs the owner's ruling", "`phase.asks`", "other than PLANS listing `path`"):
+            self.assertIn(words, FLAT)
+
+    def test_d1_the_kit_fails_a_module_other_than_plans_that_asks_path(self):
+        from .test_conformance import kit
+        results = {r.name: r for r in kit(self, asking=True, changed=False)}
+        self.assertFalse(results["describe-says-17-7"].ok)
+        self.assertIn("no phase module calls another", results["describe-says-17-7"].detail)
+
+    def kit_object(self, *modes):
+        from hublib import conformance
+        from .conformance import story as st
+        from .test_conformance import REFERENCE, SIBLING
+        work = tmp(self)
+        for name in ("in", "kit"):
+            (work / name).mkdir()
+        inputs_ = st.write_cycle1(work / "in")
+        (work / "sibling.json").write_text(json.dumps(SIBLING), encoding="utf-8")
+        command = [*REFERENCE, *[w for m in modes for w in ("--with", m)]]
+        ask = ["--ask", str(work / "sibling.json")] if "asking" in modes else None
+        return conformance.Kit(command, inputs_, work / "kit", token="notes", ask=ask), work
+
+    def test_d5_an_outcome_never_changes_the_item_it_names_and_may_cause_a_change_to_another(self):
+        from hublib import conformance
+        kit, work = self.kit_object("frees-next")
+        path, first = kit._first()
+        outcome = kit._outcome_for(first)
+        code, second_path, second = kit.document([*kit.inputs, path, outcome], conformance.T2, kit.folder("d5"))
+        named = first["items"][0]["id"]
+        before, after = ({i["id"]: i for i in d["items"]} for d in (first, second))
+        self.assertEqual((after[named]["sha256"], after[named]["state"]), (before[named]["sha256"], before[named]["state"]))
+        self.assertNotIn(named, [r["item"] for r in second["changes"]])
+        others = [r for r in second["changes"] if r["item"] != named]
+        self.assertEqual([(r["change"], r["cause"]["kind"]) for r in others], [("changed", "outcome")])       # a DIFFERENT item, caused by the outcome
+        self.assertEqual(after[named]["lane"], "Already done by record")                                         # D6: listed apart, and the record is beside it
+        self.assertEqual(after[named]["beside"][0]["label"], "Outcome")
+        self.assertEqual(kit.judged[second_path], ([], []))
+        (work / "kit2").mkdir()
+        self.assertEqual([r for r in conformance.run(kit.command, kit.inputs, work / "kit2", changed=None) if not r.ok], [])      # the kit passes it
+        for words in ("An outcome never changes the item it names; it may cause a change to another (D5)", "leaves X's hash and X's state as they were",
+                      "becomes planned because a done step freed a slot", "check only the item the outcome names"):
+            self.assertIn(words, FLAT)
+
+    def test_d5_the_kit_still_catches_an_outcome_that_changes_the_item_it_names(self):
+        from .test_conformance import kit
+        for brk in ("outcome-edits", "beside-edits"):
+            caught = {r.name for r in kit(self, brk, changed=False) if not r.ok}
+            self.assertTrue(caught & {"outcome-never-edits-an-item", "beside-does-not-edit-an-item"}, brk)
+
+    def test_d9_an_answer_that_was_asked_for_is_recorded_exactly_as_one_handed_in_and_replays_to_the_same_bytes(self):
+        from hublib import conformance
+        from .test_conformance import SIBLING
+        kit, work = self.kit_object("asking")
+        folder = kit.folder("asked")
+        code, path, first = kit.document(kit.inputs, conformance.T1, folder, *kit.ask)
+        want = phasedoc.sha256(SIBLING)
+        self.assertEqual(first["answers"], [{"asked": "Q-1", "input": want}])
+        self.assertIn({"name": "answer-Q-1.json", "kind": "answer", "sha256": want}, first["built_from"])
+        route = next(i for i in first["items"] if i.get("beside"))["beside"]
+        self.assertEqual([(r["label"], r["input"]) for r in route], [("Route", want)])
+        saved = folder / f"{path.name[:-3]}.answer-Q-1.json"
+        self.assertEqual(phasedoc.loads(saved.read_text(encoding="utf-8")), SIBLING)
+        self.assertEqual(kit.judged[path], ([], []))                                  # both checkers, given the inputs: no file was handed in
+        # handed in again, with no command named, under its own name and under another: the same bytes
+        for name in (saved.name, "any-other-name.json"):
+            again = kit.folder("again-" + name[:3])
+            handed = write(again, name, saved.read_bytes())
+            out = kit.folder("again-out-" + name[:3])
+            code, replay_path, replay = kit.document([*kit.inputs, handed], conformance.T1, out)
+            self.assertEqual(replay_path.read_bytes(), path.read_bytes(), name)
+            self.assertIn({"name": "answer-Q-1.json", "kind": "answer", "sha256": want}, replay["built_from"])
+            self.assertEqual(kit.judged[replay_path], ([], []))
+        self.assertTrue(kit.rule_saved_answer()[0])
+        for words in ("recorded EXACTLY as if it had been handed in", "`answer-<asked id>.json`", "`<document name without .md>.answer-<asked id>.json`",
+                      "never written over", "SAME BYTES as the run that asked", "matched to its question by its CONTENT", "a-saved-answer-replays-exactly"):
+            self.assertIn(words, FLAT)
+
+    def test_d9_a_module_that_asks_nothing_says_so_and_the_rule_is_not_run(self):
+        kit, work = self.kit_object()
+        ok, detail = kit.rule_saved_answer()
+        self.assertEqual((ok, detail), (True, "it asks nothing: not run"))
+        kit, work = self.kit_object("asking")
+        kit.ask = None
+        self.assertIn("not run", kit.rule_saved_answer()[1])
+
+    def test_d9_the_checkers_refuse_an_answer_row_that_is_not_what_the_contract_names(self):
+        from hublib import conformance
+        kit, work = self.kit_object("asking")
+        code, path, first = kit.document(kit.inputs, conformance.T1, kit.folder("rows"), *kit.ask)
+        sealed = phasedoc.parse(path)[0]
+        rename = lambda d: [r.update(name="Q-1") for r in d["built_from"] if r["kind"] == "answer"]
+        self.assertTrue(phasedoc.check(self.put(self.forge(sealed, rename), path.name), kit.inputs, registry=REG, names=NAMES)[0])
+        self.assertTrue(lint.check_with_inputs(str(self.put(self.forge(sealed, rename), path.name)), [str(p) for p in kit.inputs], REG.table())[0])
+        drop = lambda d: d.update(answers=[])
+        self.both_refuse(self.forge(sealed, drop), "answer", kit.inputs)
+
+    def test_d10_not_taken_in_is_required_exactly_when_something_is_incorporated_and_is_exactly_what_nothing_rests_on(self):
+        folder = tmp(self)
+        made = story.mode_examples(folder / "x") if (folder / "x").mkdir() is None else None
+        files, name, text = made["incorporate"]
+        paths = [write(folder / "in", n, t) for n, t in files.items()]
+        doc = phasedoc.parse(text)[0]
+        self.assertEqual([(r["item"], r["why"]) for r in doc["not_taken_in"]], [("PLN-0002", "serves-no-goal")])
+        rendered = text.split("## 6.")[1].split("## 7.")[0]
+        self.assertIn(f"### Not taken in from {story.PLANS}", rendered)
+        self.assertIn("| PLN-0002 | Archive the old report. | serves-no-goal |", rendered)
+        good = self.put(text, name)
+        self.assertEqual(phasedoc.check(good, paths, registry=REG, names=NAMES), ([], []))
+        self.assertEqual(lint.check_with_inputs(str(good), [str(p) for p in paths], REG.table()), ([], []))
+        cases = {"the key is gone": lambda d: d.pop("not_taken_in"),
+                 "the key is there with nothing incorporated": lambda d: (d.update(incorporates=[]), d["items"][0].update(rests_on=[])),
+                 "a row is missing": lambda d: d.update(not_taken_in=[]),
+                 "a row for an item that was taken in": lambda d: d["not_taken_in"].append({**d["not_taken_in"][0], "item": "PLN-0001", "text": "Publish the weekly report."}),
+                 "a row with another text": lambda d: d["not_taken_in"][0].update(text="Something else."),
+                 "a why that is not one": lambda d: d["not_taken_in"][0].update(why="because"),
+                 "a from that is not incorporated": lambda d: d["not_taken_in"][0].update({"from": "7" * 64}),
+                 "a key that is not allowed": lambda d: d["not_taken_in"][0].update(by="x")}
+        for label, change in cases.items():
+            with self.subTest(label):
+                bad = self.forge(doc, change)
+                mine, _, theirs, _ = self.judge(bad, paths)
+                self.assertTrue(mine and theirs, (label, mine, theirs))
+        self.assertIn("Everything that was current there is taken in.", phasedoc.render_text({**doc, "not_taken_in": []}))
+        sealed = self.forge(doc, lambda d: (d.update(not_taken_in=[]), d["items"].append(phasedoc.new_item("NOTE-002", "note", "Archive the old report.", carried=True,
+                                                                                                                  rests_on=[{"input": doc["incorporates"][0]["sha256"], "id": "PLN-0002"}],
+                                                                                                                  shown=[{"label": "From", "text": story.PLANS}]) | {"sha256": phasedoc.item_sha256(phasedoc.new_item("NOTE-002", "note", "Archive the old report.", carried=True, rests_on=[{"input": doc["incorporates"][0]["sha256"], "id": "PLN-0002"}], shown=[{"label": "From", "text": story.PLANS}]))})))
+        mine, _, theirs, _ = self.judge(sealed, paths)
+        self.assertEqual((mine, theirs), ([], []))                  # nothing left out: `not_taken_in` is `[]`
+        for words in ("`not_taken_in`", "`### Not taken in from <name>`", "REQUIRED (possibly `[]`) exactly when", "serves-no-goal", "no-longer-in-the-catalogue",
+                      "NEWER or OLDER than `revised_from`", "is not `unused`"):
+            self.assertIn(words, FLAT)
+
+    def test_d10_a_plan_newer_or_older_than_revised_from_may_be_incorporated_and_is_not_unused(self):
+        d = tmp(self)
+        note = lambda ident, text, **kw: phasedoc.new_item(ident, "note", text, **kw)
+
+        def doc(made_at, items, **over):
+            data_ = {"library": "notes", "version": "0.1.0", "case": "C-1", "made_at": made_at, "headline": "Notes.", "built_from": [], "revised_from": None,
+                     "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [], "read": [], "unused": [],
+                     "suggested_timing": []}
+            data_.update(over)
+            return phasedoc.make(data_)
+        x = write(d / "in", "NOTES_20261201T090000Z.md", doc("2026-12-01T09:00:00Z", [note("NOTE-001", "Check it.")]))
+        y = write(d / "in", "NOTES_20261208T090000Z.md", doc("2026-12-08T09:00:00Z", [note("NOTE-009", "Ask them.")]))
+        xs, ys = phasedoc.parse(x)[0], phasedoc.parse(y)[0]
+        taken = note("NOTE-002", "Ask them.", carried=True, rests_on=[{"input": ys["sha256"], "id": "NOTE-009"}], shown=[{"label": "From", "text": y.name}])
+        built = inputs.read_all([x, y]).built_from()
+        mk = lambda **over: doc("2026-12-15T09:00:00Z", [note("NOTE-001", "Check it."), taken], built_from=built,
+                                revised_from={"name": x.name, "sha256": xs["sha256"]}, incorporates=[{"name": y.name, "sha256": ys["sha256"]}], not_taken_in=[],
+                                changes=[{"item": "NOTE-002", "change": "added", "cause": {"kind": "upstream-item", "input": ys["sha256"], "id": "NOTE-009", "name": y.name}}],
+                                **over)
+        # X is older than Y; the document revises X (the newest it does not incorporate) and incorporates Y, which is NEWER than revised_from
+        path = write(d / "out", "NOTES_20261215T090000Z.md", mk())
+        self.assertEqual(phasedoc.check(path, [x, y], registry=REG, names=NAMES), ([], []))
+        self.assertEqual(lint.check_with_inputs(str(path), [str(x), str(y)], REG.table()), ([], []))
+        # an incorporated document listed under unused is refused, and an incorporated document that is revised_from is too
+        listed = write(d / "out2", "NOTES_20261215T090000Z.md", mk(unused=[{"name": y.name, "why": "an earlier document of this module", "fault": False, "role": "earlier"}]))
+        self.assertTrue(phasedoc.check(listed, [x, y], registry=REG, names=NAMES)[0] and lint.check_with_inputs(str(listed), [str(x), str(y)], REG.table())[0])
+        self.assertEqual([i.name for i, _ in inputs.read_all([x, y]).documents_of("notes", exclude={ys["sha256"]})], [x.name])
+        self.assertIn("is not `unused`", FLAT)
+
+    def test_d13_the_clarifications_are_in_the_contract(self):
+        for words in ("A `beside` row always names an input (D13)", "is no `beside` row", "The answer record (D13)", "`library-answer/1`", "written as its text",
+                      "`under` and the nearest parent (D13)", "the nearest parent is `group`", "The option that supersedes (D13)", "takes no value"):
+            self.assertIn(words, FLAT)
+
+
 class Revision(unittest.TestCase):
     def test_the_contract_says_revision_4_and_describe_prints_it(self):
         from hublib import describe
@@ -1662,7 +1853,7 @@ class Revision(unittest.TestCase):
         for n in range(1, 17):
             self.assertIn(f"**C{n} ", decisions)
         self.assertIn("## Revision 4 of part 17, 2026-12-08", decisions)
-        for n in (2, 3, 4, 6, 7, 8, 11, 12):
+        for n in range(1, 14):
             self.assertIn(f"**D{n} ", decisions)
 
 

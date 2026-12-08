@@ -1,4 +1,5 @@
 """The kit passes the reference module and catches every rule broken on purpose."""
+import json
 import sys
 import unittest
 
@@ -9,14 +10,24 @@ from .support import tmp
 REFERENCE = [sys.executable, "-B", str(story.REFMOD)]
 
 
-def kit(test, *breaks, changed=True):
+SIBLING = {"schema": "library-answer/1", "ok": True, "library": "path", "command": "routes",
+           "data": {"question": "Q-1", "route": "read the report folder, then the weekly sheet"}}
+
+
+def kit(test, *breaks, changed=True, modes=(), asking=False):
+    """The kit run against the reference module. `asking`: it is made to ask a sibling (`--with asking`), and the kit is told how."""
     work = tmp(test)
     for name in ("first", "other", "kit"):
         (work / name).mkdir()
     inputs = story.write_cycle1(work / "first")
     more = story.write_cycle1(work / "other", ask_text="Ask the owner of the source list to confirm it, in writing.")
-    command = [*REFERENCE, *[w for name in breaks for w in ("--break", name)]]
-    return conformance.run(command, inputs, work / "kit", changed=more if changed else None)
+    modes = [*modes, *(["asking"] if asking else [])]
+    command = [*REFERENCE, *[w for name in breaks for w in ("--break", name)], *[w for name in modes for w in ("--with", name)]]
+    ask = None
+    if asking:
+        (work / "sibling.json").write_text(json.dumps(SIBLING), encoding="utf-8")
+        ask = ["--ask", str(work / "sibling.json")]
+    return conformance.run(command, inputs, work / "kit", changed=more if changed else None, ask=ask)
 
 
 class Reference(unittest.TestCase):
@@ -58,7 +69,12 @@ CAUGHT_BY = {
     "words-withheld": "no-wording-workaround",
     "beside-edits": "beside-does-not-edit-an-item",
     "supersede-incomplete": "supersede-lists-what-it-left-out",
+    "answer-not-saved": "a-saved-answer-replays-exactly",
+    "answer-misnamed": "a-saved-answer-replays-exactly",
+    "answer-overwritten": "a-saved-answer-replays-exactly",
+    "replay-differs": "a-saved-answer-replays-exactly",
 }
+ASKING = ("answer-not-saved", "answer-misnamed", "answer-overwritten", "replay-differs")
 
 
 class Broken(unittest.TestCase):
@@ -66,7 +82,7 @@ class Broken(unittest.TestCase):
         self.assertEqual(set(CAUGHT_BY), set(refmod.BREAKS))
         for name, rule in CAUGHT_BY.items():
             with self.subTest(name):
-                results = kit(self, name)
+                results = kit(self, name, asking=name in ASKING)
                 caught = {r.name for r in results if not r.ok}
                 self.assertIn(rule, caught, f"{name} was not caught by {rule}: {results}")
 
