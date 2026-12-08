@@ -344,7 +344,7 @@ def render(data):
                                                                                        for r in loud])
     unused = g("unused", [])
     if unused:
-        out += ["", "Not used:", ""] + _table(["What", "Why"], [[r.get("name") + (" (earlier)" if r.get("earlier") else ""), r.get("why")]
+        out += ["", "Not used:", ""] + _table(["What", "Why"], [[(r.get("name") or "") + (" (earlier)" if r.get("earlier") else ""), r.get("why")]
                                                                for r in unused])
     timing = g("suggested_timing", [])
     if timing:

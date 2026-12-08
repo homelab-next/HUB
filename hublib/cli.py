@@ -99,6 +99,9 @@ def _document(command, path, as_json):
     data, notes = phasedoc.parse(path)
     if data is None:
         return None, _fail(command, "rejected", "the file holds no usable phase document", as_json, problems=notes)
+    if data.get("sha256") != phasedoc.data_hash(data):
+        return None, _fail(command, "rejected", "the data of the document was edited by hand", as_json,
+                           problems=["its hash does not recompute: run `hub check` on it"])
     return data, None
 
 
@@ -124,10 +127,10 @@ def _run(args, as_json):
             text = "".join(f"{key}: {module[key]}\n" for key in ("token", "name", "package", "command", "language", "status", "title")) \
                 + f"aliases: {', '.join(module['aliases']) or '-'}\nschemas: {', '.join(module['schemas']) or '-'}\n" \
                 + "".join(f"kind {kind}: {shape or '(shape not known)'}\n" for kind, shape in module["kinds"].items())
-            return _done("registry", {"module": module}, text, as_json)
+            return _done("registry", {"module": registry_module.listed(module)}, text, as_json)
         rows = [reg.modules[t] for t in reg.tokens()]
         text = "".join(f"{m['token']:9}{m['name']:12}{m['language']:11}{m['status']:10}{m['command'] or '-'}\n" for m in rows)
-        return _done("registry", {"modules": rows, "schemas": reg.schemas()}, text, as_json)
+        return _done("registry", {"modules": [registry_module.listed(m) for m in rows], "schemas": reg.schemas()}, text, as_json)
     if command == "check":
         full = " ".join(("check",))
         if not Path(args.file).is_file():
@@ -139,7 +142,7 @@ def _run(args, as_json):
         if problems:
             return _fail(full, "rejected", "the document fails its checks", as_json, problems=problems)
         data, _ = phasedoc.parse(args.file)
-        return _done(full, {"library": data["library"], "sha256": data["sha256"], "items": len(data["items"]), "problems": [],
+        return _done(full, {"library": data["library"], "sha256": data["sha256"], "items": len(data.get("items", [])), "problems": [],
                             "notes": notes}, "ok\n", as_json, notes=notes)
     if command == "show":
         data, stop = _document("show", args.file, as_json)
@@ -165,13 +168,13 @@ def _run(args, as_json):
         if ident:
             if data is None:
                 return _fail(full, "bad-input", "an item is named in a document: give the document", as_json)
-            item = next((i for i in data["items"] if i["id"] == ident), None)
+            item = next((i for i in data.get("items", []) if i.get("id") == ident), None)
             if item is None:
                 return _fail(full, "unknown-id", f"the document has no item {safe_id(ident)}", as_json,
-                             nearest=[i["id"] for i in data["items"]][:20])
-        kw = {"library": data["library"], "id": item["id"], "sha256": item["sha256"]} if item else {}
+                             nearest=[i["id"] for i in data.get("items", []) if isinstance(i.get("id"), str)][:20])
+        kw = {"library": data.get("library", ""), "id": item["id"], "sha256": item.get("sha256", "")} if item else {}
         if data is not None:
-            kw.update(document=data["sha256"], phase=data["library"])
+            kw.update(document=data["sha256"], phase=data.get("library", ""))
         text = records.form(command, **kw)
         return _done(full, {"schema": records.SCHEMAS[command], "text": text}, text, as_json)
     if command == "proposal":

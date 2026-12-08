@@ -188,7 +188,7 @@ def problems(record, registry=None):
     if not isinstance(record, dict):
         return ["the record is not a table"]
     schema = record.get("schema")
-    if schema not in KEYS:
+    if not isinstance(schema, str) or schema not in KEYS:
         return [f"schema is one of: {', '.join(sorted(KEYS))}"]
     found = [f"the key {_short(k)} is not one the record has" for k in sorted(record, key=str) if k not in KEYS[schema]]
     if schema == OUTCOME:
@@ -250,9 +250,9 @@ def problems(record, registry=None):
             if module is None:
                 found.append("becomes.library is a module of the registry")
             else:
-                if module["kinds"] and becomes.get("kind") not in module["kinds"]:
+                if module["kinds"] and not (isinstance(becomes.get("kind"), str) and becomes["kind"] in module["kinds"]):
                     found.append(f"becomes.kind is an item kind of {module['token']}: {', '.join(module['kinds'])}")
-                shape = registry.id_shape(module["token"], becomes.get("kind")) if becomes.get("id") else None
+                shape = registry.id_shape(module["token"], becomes.get("kind")) if becomes.get("id") and isinstance(becomes.get("kind"), str) else None
                 if shape is not None and not (isinstance(becomes.get("id"), str) and shape.fullmatch(becomes["id"])):
                     found.append(f"becomes.id is not of the shape of a {becomes.get('kind')} ID")
             found += [f"becomes.{m}" for m in _line(becomes, "text")]

@@ -31,7 +31,7 @@ class Registry:
     def id_shape(self, token, kind):
         """The compiled pattern of the IDs of a kind of a module, or None where it is not known."""
         module = self.find(token)
-        shape = module["kinds"].get(kind) if module else None
+        shape = module["kinds"].get(kind) if module and isinstance(kind, str) else None
         return re.compile(shape) if shape else None
 
     def schemas(self):
@@ -40,6 +40,11 @@ class Registry:
 
     def with_module(self, module):
         return Registry([*self.modules.values(), module])
+
+
+def listed(module):
+    """A module as it is printed: its kinds as rows {kind, shape}, so that a kind's name is never a key."""
+    return {**module, "kinds": [{"kind": kind, "shape": shape} for kind, shape in module["kinds"].items()]}
 
 
 def _module(row):
