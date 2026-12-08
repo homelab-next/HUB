@@ -94,4 +94,33 @@ in response; this is revision 2 of part 17. Each amendment is written into `docs
 - **A12 The rest of the two sets of notes.** Settled the cautious way in 17.12.21 to 17.12.26 (the list is in the reply that ended the work and
   in `docs/notes.md`).
 
-The contract's version line is "part 17, revision 2"; `hub describe --json` prints it as `part17_revision`.
+The contract's version line was "part 17, revision 2"; `hub describe --json` printed it as `part17_revision`.
+
+## Revision 3 of part 17, 2026-12-08
+
+EVAL, LEARN and Strat2Task each adopted revision 2 and wrote down what they still had to work around (their `docs/notes.md`). The designer
+changed the contract in response; this is revision 3 (`part17_revision: 3`). Each change is written into `docs/contract-17.md` with its
+named keys and wording; the library (`hublib/phasedoc.py`, `inputs.py`, `records.py`) and the independent checker (`hublib/lint.py`, still
+standard library only, changed from the contract text) both follow; `tests/test_rulings.py` holds one test for each (`C1` to `C11`);
+`tests/test_two_checkers.py` keeps the two agreeing. What a library must change to follow is in `docs/adopting.md`.
+
+- **C2 Citable rows of a record.** The registry lists, per record schema, its citable lists: `citable = [{schema, list, id}]`. For
+  `eval-ledger/1`: `row` and `objective`, each with the key `row`. The citable ID of a row is `<row>#<key>` when it has a `key` (a
+  correction reuses a `row` with a new `key`), else `<row>`. `inputs.row_ids` and the checker read the registry; a `ledger-row` cause and a
+  `rests_on` row may name any of them.
+- **C3 IDs on outcomes and issues; more than one cause.** `phase-outcome/1` and `phase-issue/1` gain an optional `id` (a plain token);
+  without one the record is cited by hash alone. A `changes` or `proposed` row keeps one `cause` and may carry `also`, a list of further
+  causes of the same shape; both checkers verify every one. An issue's lesson ID (17.12.9) stays `iss-...` with or without an `id`.
+- **C4 Registry.** EVAL's unused kind `found` is dropped; Strat2Task's `s2t-record/1` and legend kind `word` are added (its four item kinds
+  were already listed); an item with `legend: true` needs no registry entry for its kind; the kit passes `registry=` to every check,
+  the reading of causes too (it used the packaged one); a native record folder of a library is a `folder` input when its records carry a
+  listed `schema`.
+- **C6 A measure with no kind.** `kind` may be null; it is not read as `mop`. A module that needs it lists a gap worded `measure <id> does
+  not say whether it measures performance or effectiveness`.
+- **C7 The kit samples views.** Where `phase.view` lists more than two readers the kit checks the first and the last.
+- **C9 No network library in the spine.** `phasedoc.py` read the machine's name through `socket`; it now uses `os.uname`. An AST test holds
+  `phasedoc.py`, `records.py` and `inputs.py` free of network and process modules.
+- **C10 Two disagreements the fuzz found.** A decision or proposal whose `id` is empty or no plain token is reported (`unused`,
+  `fault: true`) and not used, on both sides. A document whose data block has an unknown top-level key or lacks a required one is a
+  hard problem on both sides (a file: a problem; an input: unusable with `fault: true`); the required and the optional top-level keys are
+  one table in 17.3.

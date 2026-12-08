@@ -48,7 +48,7 @@ class Registry(unittest.TestCase):
         self.assertIsNone(self.reg.id_shape("learn", "lead").fullmatch("LED-1"))
         self.assertIn("eval-ledger/1", self.reg.schemas())
         self.assertIn("improvement/1", self.reg.schemas())
-        for kind in ("row", "measure-row", "objective", "found", "before", "word", "rule"):
+        for kind in ("row", "measure-row", "objective", "before", "word", "rule"):
             self.assertIn(kind, self.reg.find("eval")["kinds"])
         for kind in ("lead", "look", "proposal"):
             self.assertIn(kind, self.reg.find("learn")["kinds"])
@@ -66,6 +66,9 @@ class Registry(unittest.TestCase):
     def test_the_file_is_public_text_only(self):
         text = registry.DATA.read_text(encoding="utf-8")
         self.assertNotRegex(text, r"https?://")
+
+
+DROPPED_IN_3 = {"eval": {"found"}}
 
 
 class AgreesWithTheSiblings(unittest.TestCase):
@@ -93,7 +96,11 @@ class AgreesWithTheSiblings(unittest.TestCase):
                 if isinstance(phase, dict) and phase.get("id_shape"):
                     # A7: the library's `phase` block is the source of its kinds; the registry is the family's copy of it (a library's
                     # describe may say a shape in words: the kinds are compared, and each library holds its regular expressions equal)
-                    self.assertLessEqual(set(phase["id_shape"]), set(module["kinds"]))
+                    # a sibling that still follows an older revision may list a kind that revision 3 dropped (C4: EVAL's `found`)
+                    left = set(phase["id_shape"]) - set(module["kinds"])
+                    if said.get("part17_revision", 0) < 3:
+                        left -= DROPPED_IN_3.get(token, set())
+                    self.assertEqual(left, set())
                 else:
                     kinds = said.get("vocab", {}).get("kinds", [])
                     words = sorted(k["word"] if isinstance(k, dict) else k for k in kinds)

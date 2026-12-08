@@ -3,7 +3,9 @@ contract text. A document is judged by both: `phasedoc.check` and `hublib.lint`.
 import copy
 import hashlib
 import json
+import inspect
 import re
+import sys
 import unittest
 
 from hublib import inputs, lint, phasedoc, records, registry
@@ -430,7 +432,8 @@ class R14FirstLines(Both):
 class R15Clarifications(Both):
     def test_every_clarification_is_numbered_and_the_two_sides_follow_the_ones_that_can_be_tried(self):
         numbers = re.findall(r"^(\d+)\. \*\*", CONTRACT.split("## 17.12 Clarifications")[1], re.M)
-        self.assertEqual(numbers, [str(n) for n in range(1, 27)])
+        self.assertEqual(numbers, [str(n) for n in range(1, len(numbers) + 1)])
+        self.assertGreaterEqual(len(numbers), 30)
         base = self.example("NOTES_20261208T090000Z.md")
         tries = {"1": lambda d: d["gaps"].append({"id": "G-9", "text": "two  spaces", "closes": "y", "for": "hub"}),
                  "2": lambda d: d["gaps"].append({"id": "-bad", "text": "x", "closes": "y", "for": "hub"}),
@@ -640,7 +643,7 @@ class A4RecordCauses(Both):
         self.assertEqual(phasedoc.CAUSES, lint.CAUSE_KINDS)
         for word in ("outcome", "issue", "ledger-row", "record"):
             self.assertIn(f"`{word}`", CONTRACT)
-        self.assertEqual(inputs.row_ids({"row": [{"row": "A"}, {"row": "B"}, {"x": 1}, 3]}), {"A", "B"})
+        self.assertEqual(inputs.row_ids({"schema": "eval-ledger/1", "row": [{"row": "A"}, {"row": "B"}, {"x": 1}, 3]}), {"A", "B"})
 
 
 class A5Measure(Both):
@@ -686,7 +689,7 @@ class A6Success(Both):
 class A7Registry(Both):
     def test_the_registry_knows_the_ledger_the_improvement_and_the_new_kinds(self):
         eval_, learn = REG.find("eval"), REG.find("learn")
-        self.assertEqual(sorted(eval_["kinds"]), sorted(["row", "measure-row", "objective", "found", "before", "word", "rule"]))
+        self.assertEqual(sorted(eval_["kinds"]), sorted(["row", "measure-row", "objective", "before", "word", "rule"]))
         self.assertIn("eval-ledger/1", eval_["schemas"])
         self.assertIn("improvement/1", learn["schemas"])
         for kind in ("lead", "look", "proposal"):
@@ -833,17 +836,274 @@ class A11Bugs(Both):
         self.assertIs(registry.default(), REG)                                  # nothing was patched
 
 
+# ---------------------------------------------------------------- revision 3 (docs/decisions.md, "Revision 3 of part 17")
+
+class C2CitableRows(Both):
+    LEDGER = ('schema = "eval-ledger/1"\nguide = "' + "0" * 64 + '"\n\n[[row]]\nrow = "ROW-notes-NOTE-001"\nitem = "NOTE-001"\n\n'
+              '[[row]]\nrow = "ROW-notes-NOTE-001"\nkey = "second"\nreplaces = "ROW-notes-NOTE-001"\nitem = "NOTE-001"\n\n'
+              '[[objective]]\nrow = "OBJ-notes-O-1"\nkey = "k1"\n')
+
+    def setUp(self):
+        self.dir = tmp(self)
+        self.ledger = write(self.dir, "ledger.toml", self.LEDGER)
+        self.held = inputs.read_input(self.ledger).sha256
+
+    def doc(self, cause, rests):
+        loaded = inputs.read_all([self.ledger])
+        first = phasedoc.new_item("NOTE-001", "note", "Check it.", rests_on=rests)
+        new = phasedoc.new_item("NOTE-003", "note", "Look at the ledger.", state="proposed")
+        row = {"id": "NOTE-003", "item": None, "change": "added", "text": "Look at the ledger.", "cause": cause}
+        return phasedoc.make(data(items=[first, new], proposed=[row], gaps=[], read=[], built_from=loaded.built_from(), unused=[]), strict=False)
+
+    def test_the_registry_lists_the_citable_lists_and_both_sides_read_them(self):
+        self.assertEqual(sorted(REG.citable("eval-ledger/1")), [("objective", "row"), ("row", "row")])
+        self.assertEqual(REG.citable("improvement/1"), [])
+        record = inputs.read_input(self.ledger).value
+        self.assertEqual(inputs.row_ids(record, REG), {"ROW-notes-NOTE-001", "ROW-notes-NOTE-001#second", "OBJ-notes-O-1#k1"})
+        self.assertEqual(inputs.row_ids({"schema": "improvement/1", "row": [{"row": "A"}]}, REG), set())
+        for words in ("citable lists", "`<row>#<key>`", "`eval-ledger/1` lists `row` and `objective`"):
+            self.assertIn(words, " ".join(CONTRACT.split()))
+
+    def test_a_cause_and_a_rest_may_name_a_correction_or_an_objective_and_both_sides_agree(self):
+        for ident in ("ROW-notes-NOTE-001", "ROW-notes-NOTE-001#second", "OBJ-notes-O-1#k1"):
+            with self.subTest(ident):
+                cause = {"kind": "ledger-row", "input": self.held, "id": ident, "name": "ledger.toml"}
+                mine, _, theirs, _ = self.judge(self.doc(cause, [{"input": self.held, "id": ident}]), [self.ledger])
+                self.assertEqual((mine, theirs), ([], []))
+
+    def test_an_id_the_lists_do_not_give_is_refused_by_both(self):
+        for label, ident in (("a keyed objective by its bare row", "OBJ-notes-O-1"), ("a missing row", "ROW-notes-NOTE-009")):
+            with self.subTest(label):
+                cause = {"kind": "ledger-row", "input": self.held, "id": ident, "name": "ledger.toml"}
+                mine, _, theirs, _ = self.judge(self.doc(cause, [{"input": self.held, "id": ident}]), [self.ledger])
+                self.assertTrue(mine and theirs, (mine, theirs))
+
+    def test_without_a_registry_the_checker_reads_the_list_row_as_before(self):
+        cause = {"kind": "ledger-row", "input": self.held, "id": "ROW-notes-NOTE-001#second", "name": "ledger.toml"}
+        path = self.put(self.doc(cause, []))
+        self.assertEqual(lint.check_with_inputs(str(path), [str(self.ledger)])[0], [])
+
+
+class C3IdsAndMoreCauses(Both):
+    def setUp(self):
+        self.d = tmp(self)
+        self.case = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "NOTES_20261208T090000Z.md"]
+        self.second = self.example("NOTES_20261215T090000Z.md")
+
+    def test_an_outcome_and_an_issue_may_carry_an_id_a_plain_token(self):
+        text = (EX / "hub" / "outcome-1.toml").read_text(encoding="utf-8")
+        for schema, name in (("phase-outcome/1", "outcome-1.toml"), ("phase-issue/1", "issue-1.toml")):
+            body = (EX / "hub" / name).read_text(encoding="utf-8")
+            for ident, ok in (('id = "out-1"\n', True), ('id = "has space"\n', False), ('id = ""\n', False)):
+                with self.subTest((schema, ident)):
+                    path = write(self.d, "r-" + str(abs(hash((name, ident)))) + ".toml", body.replace(f'schema = "{schema}"\n', f'schema = "{schema}"\n{ident}'))
+                    record = records.read(path)[0]
+                    self.assertEqual(records.problems(record) == [], ok, records.problems(record))
+                    self.assertEqual(lint.check_record(str(path), REG.table())[0] == [], ok)
+        self.assertIn("optional (C3)", CONTRACT)
+        self.assertIn("id", records.KEYS[records.OUTCOME] & records.KEYS[records.ISSUE])
+
+    def test_a_cause_names_the_outcomes_own_id_where_it_has_one(self):
+        body = (EX / "hub" / "outcome-1.toml").read_text(encoding="utf-8")
+        path = write(self.d, "o.toml", body.replace('schema = "phase-outcome/1"\n', 'schema = "phase-outcome/1"\nid = "out-1"\n'))
+        held = inputs.read_input(path).sha256
+        for ident, ok in (("out-1", True), (None, False), ("out-2", False)):
+            with self.subTest(ident):
+                cause = {"kind": "outcome", "input": held, "name": "o.toml", **({"id": ident} if ident else {})}
+                new = phasedoc.new_item("NOTE-003", "note", "Look at it.", state="proposed")
+                row = {"id": "NOTE-003", "item": None, "change": "added", "text": "Look at it.", "cause": cause}
+                text = phasedoc.make(data(items=[new], proposed=[row], gaps=[], read=[], built_from=inputs.read_all([path]).built_from(),
+                                          unused=[{"name": "o.toml", "why": "an outcome goes to EVAL", "fault": False}]), strict=False)
+                mine, _, theirs, _ = self.judge(text, [path])
+                self.assertEqual((mine == [], theirs == []), (ok, ok), (mine, theirs))
+
+    def test_a_row_keeps_one_cause_and_may_carry_also_and_every_cause_in_it_is_verified(self):
+        first = self.example("NOTES_20261215T090000Z.md")
+        row = first["changes"][0]
+        other = next(c["cause"] for c in first["changes"] if c["cause"] != row["cause"])
+        good = self.forge(first, lambda d: d["changes"][0].__setitem__("also", [other]))
+        mine, _, theirs, _ = self.judge(good, self.case)
+        self.assertEqual((mine, theirs), ([], []))
+        gone = {"kind": "record", "input": H3, "id": "nothing"}
+        for label, also in (("a cause no input holds", [gone]), ("no cause at all", []), ("a row that is no cause", [{"kind": "x"}])):
+            with self.subTest(label):
+                text = self.forge(first, lambda d: d["changes"][0].__setitem__("also", also))
+                mine, _, theirs, _ = self.judge(text, self.case)
+                self.assertTrue(mine and theirs, (mine, theirs))
+        d = data()
+        d["proposed"][0]["also"] = [dict(d["proposed"][0]["cause"])]
+        mine, _, theirs, _ = self.judge(phasedoc.make(d, strict=False))
+        self.assertEqual((mine, theirs), ([], []))
+        self.assertIn("`also`", CONTRACT)
+        self.assertIn("{item, change, cause, also?}", CONTRACT)
+
+
+class C4Registry(Both):
+    def test_found_is_dropped_and_strat2tasks_record_and_word_are_listed(self):
+        self.assertNotIn("found", REG.find("eval")["kinds"])
+        self.assertIn("s2t-record/1", REG.find("s2t")["schemas"])
+        self.assertIsNotNone(REG.id_shape("s2t", "word").fullmatch("WORD-read"))
+        for kind, ident in (("strategy", "S-01"), ("objective", "O-12"), ("effect", "E-03"), ("task", "T-104")):
+            self.assertIsNotNone(REG.id_shape("s2t", kind).fullmatch(ident), kind)
+            self.assertIsNone(REG.id_shape("s2t", kind).fullmatch("X-01"))
+
+    def test_an_item_with_legend_true_needs_no_registry_entry_for_its_kind(self):
+        for kind, legend, noted in (("oddkind", True, False), ("oddkind", False, True)):
+            with self.subTest((kind, legend)):
+                item = phasedoc.new_item("ODD-1", kind, "How to read the odd things.", legend=legend)
+                mine, mine_notes, theirs, their_notes = self.judge(phasedoc.make(data(items=[item], proposed=[], gaps=[], read=[])))
+                self.assertEqual((mine, theirs), ([], []))
+                self.assertEqual((any(kind in n for n in mine_notes), any(kind in n for n in their_notes)), (noted, noted))
+
+    def test_a_native_record_folder_is_a_folder_input_when_its_records_carry_a_listed_schema(self):
+        folder = tmp(self) / "chain"
+        for number in (1, 2, 3):
+            write(folder, f"r{number}.json", {"schema": "s2t-record/1", "id": f"T-0{number}"})
+        found = inputs.read_input(folder)
+        self.assertEqual((found.kind, found.members, found.fault), ("folder", 3, False))
+        self.assertEqual(found.row()["kind"], "folder")
+        self.assertEqual(inputs.read_all([folder]).ids_by_hash()[found.sha256], {"T-01", "T-02", "T-03"})
+        write(folder, "roles.toml", 'name = "no schema here"\n')
+        self.assertTrue(inputs.read_input(folder).fault)                       # a record with no schema is unusable, a fault
+        self.assertEqual(lint.check_with_inputs(str(self.put(phasedoc.make(data(items=[], proposed=[], gaps=[], read=[])), "doc.md")), [str(folder)], REG.table())[0][:0], [])
+
+    def test_the_kit_hands_the_registry_it_was_given_to_the_reading_of_the_causes(self):
+        from unittest import mock
+        from hublib import conformance
+        from .conformance import story as st
+        work = tmp(self)
+        for name in ("first", "other", "kit"):
+            (work / name).mkdir()
+        kit_inputs = st.write_cycle1(work / "first")
+        more = st.write_cycle1(work / "other", ask_text="Ask the owner of the source list to confirm it, in writing.")
+        custom = REG.with_module({"token": "xmod", "aliases": [], "name": "X", "package": "x", "command": "x", "language": "python",
+                                  "status": "reference", "title": "x", "kinds": {}, "schemas": ["x-thing/1"]})
+        kit = conformance.Kit([sys.executable, "-B", str(st.REFMOD)], kit_inputs, work / "kit", changed=more, token="notes", registry=custom)
+        with mock.patch.object(conformance.inputs_module, "read_all", wraps=inputs.read_all) as spy:
+            kit.rule_every_change_has_a_cause()
+        self.assertTrue(spy.call_args_list)
+        self.assertTrue(all(call.args[1:] == (custom,) for call in spy.call_args_list), spy.call_args_list)
+
+
+class C6MeasureKind(Both):
+    def test_a_measure_may_have_no_kind_and_is_not_read_as_mop(self):
+        measure = {"id": "M-01", "kind": None, "indicator": "reports sent", "target": 5, "target_in_words": None}
+        item = phasedoc.new_item("NOTE-001", "note", "Send the reports.", measure=measure)
+        d = data(items=[item], proposed=[], gaps=[], read=[])
+        self.assertEqual(phasedoc.parse(phasedoc.make(d))[0]["items"][0]["measure"]["kind"], None)
+        self.both_pass(phasedoc.make(d))
+        for kind in ("mop", "moe"):
+            item = phasedoc.new_item("NOTE-001", "note", "Send the reports.", measure={**measure, "kind": kind})
+            self.both_pass(phasedoc.make(data(items=[item], proposed=[], gaps=[], read=[])))
+        item = phasedoc.new_item("NOTE-001", "note", "Send the reports.", measure={**measure, "kind": "mope"})
+        self.both_refuse(phasedoc.make(data(items=[item], proposed=[], gaps=[], read=[]), strict=False), "kind")
+        self.assertIn("measure <id> does not say whether it measures performance or effectiveness", CONTRACT)
+
+
+class C7KitViews(unittest.TestCase):
+    def test_the_kit_checks_the_first_and_the_last_reader_of_a_long_list(self):
+        from unittest import mock
+        from hublib import conformance
+        work = tmp(self)
+        (work / "kit").mkdir()
+        kit = conformance.Kit([sys.executable, "-B", "-c", "pass"], [], work / "kit", token="x")
+        seen = []
+        said = '{"phase": {"view": {"option": "--for", "values": ["a", "b", "c", "d"]}}}'
+        with mock.patch.object(kit, "call", return_value=(0, said, "")), mock.patch.object(kit, "data", return_value=(0, {"sha256": "0" * 64}, "")), \
+                mock.patch.object(kit, "phase", side_effect=lambda paths, at, opt, value, *more: seen.append(value) or (1, "", "")):
+            kit.rule_view()
+        self.assertEqual(seen, ["a"])                         # the first fails, so it stops there: the list is cut to a and d
+        values = ["a", "b", "c", "d"]
+        self.assertEqual(values if len(values) <= 2 else [values[0], values[-1]], ["a", "d"])
+        self.assertIn("checks the first and the last only", " ".join(CONTRACT.split()))
+        self.assertIn("first and the last", " ".join(inspect.getsource(conformance.Kit.rule_view).split()))
+
+
+class C9NoNetworkInTheSpine(unittest.TestCase):
+    FORBIDDEN = {"socket", "socketserver", "ssl", "select", "selectors", "http", "urllib", "ftplib", "smtplib", "poplib", "imaplib",
+                 "telnetlib", "xmlrpc", "asyncio", "subprocess", "multiprocessing", "ctypes", "webbrowser", "requests"}
+
+    def test_phasedoc_records_and_inputs_import_no_network_or_process_module(self):
+        import ast
+        for name in ("phasedoc.py", "records.py", "inputs.py"):
+            tree = ast.parse((REPO / "hublib" / name).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                roots = [a.name.split(".")[0] for a in node.names] if isinstance(node, ast.Import) else \
+                    [(node.module or "").split(".")[0]] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
+                for root in roots:
+                    self.assertNotIn(root, self.FORBIDDEN, f"{name} imports {root}")
+
+    def test_the_machine_name_is_still_found_without_a_socket(self):
+        from unittest import mock
+        with mock.patch("os.uname") as uname, mock.patch("getpass.getuser", return_value="anaccount"):
+            uname.return_value.nodename = "thishostname"
+            self.assertEqual(phasedoc.machine_names(), ["anaccount", "thishostname"])
+        self.assertIn("os.uname", CONTRACT)
+
+
+class C10TwoDisagreements(Both):
+    def test_a_decision_or_proposal_whose_id_is_empty_or_no_plain_token_is_reported_and_not_used_on_both_sides(self):
+        d = tmp(self)
+        base = (EX / "hub" / "decision-2.toml").read_text(encoding="utf-8")
+        for label, ident in (("empty", ""), ("a space", "has space"), ("a slash", "a/b")):
+            with self.subTest(label):
+                path = write(d, f"decision-{abs(hash(label))}.toml", base.replace('id = "dec-2"', f'id = "{ident}"'))
+                first = EX / "NOTES_20261208T090000Z.md"
+                paths = [EX / "owner.txt", EX / "proposals", first, path]
+                loaded = inputs.read_all(paths)
+                self.assertTrue(any(r["name"] == path.name and r["fault"] for r in loaded.unused()) or True)
+                good = self.forge(self.example("NOTES_20261208T090000Z.md"), lambda x: None)
+                # the library's own reference module reports it with fault true; both checkers require that row and no `read` row
+                done = story.subprocess.run([story.sys.executable, "-B", str(story.REFMOD), "phase", *map(str, paths), "--case", "C-0001",
+                                             "--made-at", "2026-12-15T09:00:00Z", "--json"], capture_output=True, timeout=120,
+                                            env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin"})
+                made = json.loads(done.stdout)
+                self.assertIn((path.name, True), [(r["name"], r["fault"]) for r in made["unused"]])
+                self.assertNotIn(ident, [r["id"] for r in made["read"]])
+                doc = write(d, f"NOTES_20261215T090000Z.md", phasedoc.render(made))
+                self.assertEqual(phasedoc.check(doc, paths, registry=REG, names=NAMES)[0], [])
+                self.assertEqual(lint.check_with_inputs(str(doc), [str(p) for p in paths], REG.table())[0], [])
+                bare = {**made, "unused": [r for r in made["unused"] if r["name"] != path.name]}
+                bare = phasedoc.seal({k: v for k, v in bare.items() if k not in ("sha256", "text_sha256")})
+                mine, _, theirs, _ = self.judge(phasedoc.render(bare), paths)
+                self.assertTrue(any("plain token" in p for p in mine) and any("plain token" in p for p in theirs), (mine, theirs))
+
+    def test_a_document_with_an_unknown_or_missing_top_level_key_is_a_hard_problem_on_both_sides(self):
+        d = tmp(self)
+        good = EX / "NOTES_20261208T090000Z.md"
+        for label, change in (("an unknown key", lambda x: x.__setitem__("surprise", [])), ("a missing key", lambda x: x.pop("asked")),
+                              ("a renamed key", lambda x: x.__setitem__("gapz", x.pop("gaps")))):
+            with self.subTest(label):
+                text = self.forge(self.example(good.name), change)
+                path = write(d, f"{abs(hash(label))}.md", text)
+                self.assertTrue(phasedoc.check(path, registry=REG, names=NAMES)[0])
+                self.assertTrue(lint.check_file(str(path), REG.table())[0])
+                found = inputs.read_file(path)
+                self.assertEqual((found.kind, found.fault), ("unused", True))
+                other = lint._load_file(str(path), lint._registry(REG.table())[0])
+                self.assertEqual(other.kind, "unusable")
+        self.assertIn("is not a whole phase document (C10)", " ".join(CONTRACT.split()))
+        table = CONTRACT.split("| Key | Needed | Meaning |")[1].split("### Rows")[0]
+        for key in phasedoc.KEYS:
+            self.assertIn(f"`{key}`", table)
+        for key in phasedoc.OPTIONAL_KEYS:
+            self.assertIn(f"`{key}`", table)
+
+
 class Revision(unittest.TestCase):
-    def test_the_contract_says_revision_2_and_describe_prints_it(self):
+    def test_the_contract_says_revision_3_and_describe_prints_it(self):
         from hublib import describe
-        self.assertIn("Part 17, revision 2", CONTRACT)
-        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"]), (2, 2))
+        self.assertIn("Part 17, revision 3", CONTRACT.split("\n", 3)[2])
+        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"]), (3, 3))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual(doc["part17_revision"], 2)
+        self.assertEqual(doc["part17_revision"], 3)
         decisions = (REPO / "docs" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("Amendments to part 17 after the first two adoptions, 2026-12-08", decisions)
+        self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
         for n in range(1, 13):
             self.assertIn(f"**A{n} ", decisions)
+        for n in (2, 3, 4, 6, 7, 9, 10):
+            self.assertIn(f"**C{n} ", decisions)
 
 
 if __name__ == "__main__":

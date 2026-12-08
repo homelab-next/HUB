@@ -88,15 +88,15 @@ SPECS = {
               "measure": (dict, 0), "sha256": (str, 1), "carried": (bool, 0)},
     "rests_on": {"input": (str, 1), "id": (str, 1)},
     "shown": {"label": (str, 1), "text": (str, 1)},
-    "measure": {"id": (str, 1), "kind": (str, 1), "indicator": (str, 1), "target": ((int, bool, dict, _N), 1),
+    "measure": {"id": (str, 1), "kind": ((str, _N), 1), "indicator": (str, 1), "target": ((int, bool, dict, _N), 1),
                 "target_in_words": ((str, _N), 1)},
     "target": {"op": (str, 1), "value": (int, 1)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
     "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "carried": (bool, 0)},
     "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "carried": (bool, 0)},
-    "changes": {"item": (str, 1), "change": (str, 1), "cause": (dict, 1)},
+    "changes": {"item": (str, 1), "change": (str, 1), "cause": (dict, 1), "also": (list, 0)},
     "proposed": {"id": (str, 1), "item": ((str, _N), 1), "change": (str, 1), "text": (str, 1), "cause": (dict, 1),
-                 "carried": (bool, 0)},
+                 "also": (list, 0), "carried": (bool, 0)},
     "cause": {"kind": (str, 1), "input": (str, 1), "id": (str, 0), "name": (str, 0)},
     "asked": {"id": (str, 1), "module": (str, 1), "question": (str, 1)},
     "answers": {"asked": (str, 1), "input": (str, 1)},
@@ -284,6 +284,15 @@ class _Reg:
 
     def find(self, word):
         return self.mods.get(self.alias.get(word)) if _isstr(word) else None
+
+    def citable(self, schema):
+        """[(list key, id key)] of the lists of a record of this schema whose rows may be cited (17.4)."""
+        out = []
+        for m in self.mods.values():
+            for row in m.get("citable") if isinstance(m.get("citable"), list) else []:
+                if isinstance(row, dict) and row.get("schema") == schema and _isstr(row.get("list")) and _isstr(row.get("id")):
+                    out.append((row["list"], row["id"]))
+        return out
 
     def shape(self, token, kind):
         m = self.find(token)
@@ -649,8 +658,8 @@ def _check_shown_measure(it, where, rep):
         return
     if not _token(m.get("id")):
         rep.hard(r, f"{where}.measure.id is a plain token")
-    if m.get("kind") not in MEASURE_KINDS:
-        rep.hard(r, f"{where}.measure.kind is one of {', '.join(MEASURE_KINDS)}")
+    if m.get("kind") is not None and m.get("kind") not in MEASURE_KINDS:
+        rep.hard(r, f"{where}.measure.kind is one of {', '.join(MEASURE_KINDS)}, or null")
     if not _line(m.get("indicator")):
         rep.hard(r, f"{where}.measure needs its indicator in one line")
     if _isstr(m.get("target_in_words")) and not _line(m["target_in_words"]):
@@ -807,6 +816,18 @@ def _check_cause(where, cause, built, folders, asked, rep, need_built):
             rep.hard(r, f"{where} cause {k} is not one line")
 
 
+def _check_causes(where, row, built, folders, asked, rep, need_built):
+    """The cause of a `changes` or `proposed` row and every further cause of its `also` (17.5, C3)."""
+    _check_cause(where, row.get("cause"), built, folders, asked, rep, need_built)
+    if "also" in row:
+        more = row["also"]
+        if not isinstance(more, list) or not more:
+            rep.hard("17.5", f"{where} has `also` with no cause: it is present only with at least one")
+        else:
+            for j, c in enumerate(more):
+                _check_cause(f"{where}.also[{j}]", c, built, folders, asked, rep, need_built)
+
+
 def _check_rows(data, items, gaps, built, folders, reg, rep):
     r = "17.3"
     asked = {}
@@ -850,7 +871,7 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
             rep.hard(r, f"{where} names an item that is not in items")
         elif pid in items:
             rep.hard(r, f"{where} changes an item: its id may not be an item's id")
-        _check_cause(where, p.get("cause"), built, folders, asked, rep, need_built=False)
+        _check_causes(where, p, built, folders, asked, rep, need_built=False)
     for iid, it in items.items():
         if it.get("state") == "proposed" and not (iid in proposed and proposed[iid].get("item") is None):
             rep.hard(r, f"item {iid!r} is proposed and no row of `proposed` with a null `item` says so")
@@ -894,7 +915,7 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
         if cid in seen:
             rep.hard("17.5", f"{where} is a second row for {cid!r}")
         seen.add(cid)
-        _check_cause(where, c.get("cause"), built, folders, asked, rep, need_built=True)
+        _check_causes(where, c, built, folders, asked, rep, need_built=True)
     if rev is None and data.get("changes") and not view:
         rep.hard("17.5", "changes holds rows but there is no revised_from to compare with: a first document has none")
     # read, unused, suggested_timing
@@ -1247,7 +1268,7 @@ def _file_checks(path, reg):
         rep.p |= trep.p
         rep.n |= trep.n
     if reg is not None and isinstance(data.get("items"), list):
-        for lib_kind in sorted({(str(data.get("library")), str(i.get("kind"))) for i in data["items"] if isinstance(i, dict)}):
+        for lib_kind in sorted({(str(data.get("library")), str(i.get("kind"))) for i in data["items"] if isinstance(i, dict) and i.get("legend") is not True}):
             if reg.shape(*lib_kind) is None:
                 rep.note("17.7", f"the kind {lib_kind[1]!r} of {lib_kind[0]!r} has no ID shape in the registry: its IDs were not shape-checked")
     if reg is None and data.get("items"):
@@ -1363,7 +1384,7 @@ def _load_file(path, reg):
             return inp
         inp.hash = unusable
         return inp
-    if labelled and data is None or (data is not None and data.get("schema") == SCHEMA):
+    if labelled:                      # a labelled block that did not give a whole phase document: not a document, not text (C10)
         inp.hash = unusable
         return inp
     inp.kind, inp.hash = "text", unusable
@@ -1391,6 +1412,8 @@ def _shape_bad(data):
     for c in [*data.get("changes", []), *data.get("proposed", [])]:
         if isinstance(c, dict):
             _spec(rep, "x", "cause", c.get("cause"), "cause")
+            for more in c.get("also") if isinstance(c.get("also"), list) else []:
+                _spec(rep, "x", "cause", more, "cause")
     for it in data.get("items", []):
         if isinstance(it, dict) and isinstance(it.get("rests_on"), list):
             for row in it["rests_on"]:
@@ -1449,19 +1472,28 @@ def _line_ids(inp):
     return {line_id(x) for x in inp.lines if x.strip()}
 
 
-def _row_ids(rec):
-    """The `row` text of each object of the list `row` a record holds (a ledger): 17.4, the IDs an input holds."""
-    rows = rec.get("row") if isinstance(rec, dict) else None
-    return {x["row"] for x in rows if isinstance(x, dict) and _isstr(x.get("row"))} if isinstance(rows, list) else set()
+def _row_ids(rec, reg=None):
+    """The citable IDs of the rows a record holds (17.4): for each list the registry names for the record's schema, the text of each
+    row's ID key, and `<row>#<key>` where the row has a `key`. Given no registry, the list `row` and its key `row`."""
+    out = set()
+    if not isinstance(rec, dict):
+        return out
+    for list_key, id_key in (reg.citable(rec.get("schema")) if reg is not None else [("row", "row")]):
+        rows = rec.get(list_key)
+        for x in rows if isinstance(rows, list) else []:
+            if isinstance(x, dict) and _isstr(x.get(id_key)):
+                key = x.get("key")
+                out.add(f"{x[id_key]}#{key}" if _isstr(key) and key else x[id_key])
+    return out
 
 
-def _held_ids(inp):
+def _held_ids(inp, reg=None):
     """The IDs an input holds: the items of a document, the line IDs of a text, the items of a catalogue, the `id` of a record
     (a phase-issue/1 also `iss-` and 12 hex digits of its hash); for a folder those of its members."""
     if inp.kind == "folder":
         out = set()
         for m in inp.members:
-            out |= _held_ids(m)
+            out |= _held_ids(m, reg)
         return out
     if inp.kind == "phase-document":
         return {i["id"] for i in inp.value.get("items", []) if isinstance(i, dict) and _isstr(i.get("id"))}
@@ -1470,7 +1502,7 @@ def _held_ids(inp):
     if inp.kind == "catalogue":
         return {i["id"] for i in inp.value.get("items", []) if isinstance(i, dict) and _isstr(i.get("id"))}
     out = {inp.value["id"]} if isinstance(inp.value, dict) and _isstr(inp.value.get("id")) else set()
-    out |= _row_ids(inp.value)
+    out |= _row_ids(inp.value, reg)
     if isinstance(inp.value, dict) and inp.value.get("schema") == ISSUE:
         out.add(_lesson_id(inp.hash))
     return out
@@ -1571,22 +1603,25 @@ def _with_inputs(data, inputs, reg, rep):
                 listed(i.name, False, "a decision that counts for nothing")
     twice = {}
     for i in leaves:
-        if i.kind == "record" and i.value.get("schema") in (PROPOSAL, DECISION) and _isstr(i.value.get("id")):
-            twice.setdefault(i.value["id"], []).append(i)
+        if i.kind == "record" and i.value.get("schema") in (PROPOSAL, DECISION):
+            if not _token(i.value.get("id")):
+                listed(i.name, True, "its id is empty or not a plain token: it is reported and not used")
+            else:
+                twice.setdefault(i.value["id"], []).append(i)
     for ident, holders in twice.items():
         if len(holders) > 1:
             for i in holders:
                 listed(i.name, False, "its id is also another record's: neither is used")
     reads = {(x.get("kind"), x.get("id")) for x in data.get("read") or [] if isinstance(x, dict)}
     for i in leaves:
-        if i.kind == "record" and i.value.get("schema") == DECISION and _isstr(i.value.get("id")) and \
+        if i.kind == "record" and i.value.get("schema") == DECISION and _token(i.value.get("id")) and \
                 _about(i.value).get("library") == token and len(twice.get(i.value["id"], [])) == 1 and ("decision", i.value["id"]) not in reads:
             rep.hard("17.4", f"the decision {i.value['id']!r} is not under read")
     # rests_on
     held = {}
     for i in leaves:
         if i.hash:
-            held.setdefault(i.hash, set()).update(_held_ids(i))
+            held.setdefault(i.hash, set()).update(_held_ids(i, reg))
     old_items = {i["id"]: i for i in (old or {}).get("items") or [] if isinstance(i, dict) and _isstr(i.get("id"))}
     new_items = {i["id"]: i for i in data.get("items") or [] if isinstance(i, dict) and _isstr(i.get("id"))}
     for iid, it in new_items.items():
@@ -1646,25 +1681,28 @@ def _with_inputs(data, inputs, reg, rep):
     old_proposed = [p for p in (old or {}).get("proposed") or []]
     for table in ("changes", "proposed"):
         for row in [] if (view and table == "changes") else data.get(table) or []:
-            cause = row.get("cause") if isinstance(row, dict) else None
-            if not isinstance(cause, dict) or not isinstance(cause.get("kind"), str):
+            if not isinstance(row, dict):
                 continue
             iid = row.get("item") if table == "changes" else (row.get("item") or row.get("id"))
-            holder = by_hash.get(cause.get("input"))
-            holders = [holder, *holder.members] if holder is not None else []
-            if not holders:
-                if not (table == "proposed" and old is not None and row in old_proposed):
-                    rep.hard("17.5", f"the cause of {iid!r} is not among the inputs")
-                continue
-            _cause_with_inputs(iid, row, cause, table == "changes", holders, token, old_items, accepts, asked, rep)
+            more = row.get("also") if isinstance(row.get("also"), list) else []
+            for cause in [row.get("cause"), *more]:
+                if not isinstance(cause, dict) or not isinstance(cause.get("kind"), str):
+                    continue
+                holder = by_hash.get(cause.get("input"))
+                holders = [holder, *holder.members] if holder is not None else []
+                if not holders:
+                    if not (table == "proposed" and old is not None and row in old_proposed):
+                        rep.hard("17.5", f"the cause of {iid!r} is not among the inputs")
+                    continue
+                _cause_with_inputs(iid, row, cause, table == "changes", holders, token, old_items, accepts, asked, rep, reg)
 
 
-def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, accepts, asked, rep):
+def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, accepts, asked, rep, reg=None):
     r = "17.5"
     kind, ref, change = cause.get("kind"), cause.get("id"), row.get("change")
     docs = [h for h in holders if h.kind == "phase-document"]
     if kind == "upstream-item":
-        holds = any(ref in _held_ids(h) for h in docs)
+        holds = any(ref in _held_ids(h, reg) for h in docs)
         if change == "retired" and applied:
             if holds:
                 rep.hard(r, f"{iid!r} is retired because its input no longer holds {ref!r}, but it still does")
@@ -1694,7 +1732,7 @@ def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, acce
             if becomes.get("library") != token or (becomes.get("id") and becomes["id"] != iid and applied):
                 rep.hard(r, f"the proposal cited for {iid!r} is for another item")
     elif kind == "lesson":
-        if not any(ref in _held_ids(h) for h in holders if h.kind == "record"):
+        if not any(ref in _held_ids(h, reg) for h in holders if h.kind == "record"):
             rep.hard(r, f"the lesson {ref!r} cited for {iid!r} is not in its input")
         if applied and iid not in accepts:
             rep.hard(r, f"{iid!r} changed on a lesson with no `person:` decision among the inputs: a judgement is only proposed")
@@ -1715,7 +1753,7 @@ def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, acce
         if schema:
             found = [h for h in found if h.value.get("schema") == schema]
         if kind == "ledger-row":
-            found = [h for h in found if ref in _row_ids(h.value)]
+            found = [h for h in found if ref in _row_ids(h.value, reg)]
         if not found:
             rep.hard(r, f"the cause of {iid!r} names a record its input does not hold ({kind})")
         elif kind != "ledger-row":
@@ -1843,7 +1881,9 @@ def _check_outcome(rec, rep, reg):
                 rep.hard(r, f"{where}.value is a whole number or a text (a decimal is written as text)")
     _evidence(rep, rec.get("evidence", []))
     _by_when(rep, r, rec)
-    _only(rec, ("schema", "item", "document", "result", "what", "values", "evidence", "by", "made_at"),
+    if "id" in rec and not _token(rec["id"]):
+        rep.hard(r, "id, where there is one, is a plain token")
+    _only(rec, ("schema", "id", "item", "document", "result", "what", "values", "evidence", "by", "made_at"),
           ("item", "result", "by", "made_at"), rep, r)
 
 
@@ -1855,7 +1895,9 @@ def _check_issue(rec, rep, reg):
         rep.hard(r, f"kind {rec.get('kind')!r} is not one of {', '.join(ISSUE_KINDS)}")
     _text_key(rep, r, rec, "what")
     _by_when(rep, r, rec)
-    _only(rec, ("schema", "item", "phase", "kind", "what", "by", "made_at"), ("phase", "kind", "what", "by", "made_at"), rep, r)
+    if "id" in rec and not _token(rec["id"]):
+        rep.hard(r, "id, where there is one, is a plain token")
+    _only(rec, ("schema", "id", "item", "phase", "kind", "what", "by", "made_at"), ("phase", "kind", "what", "by", "made_at"), rep, r)
 
 
 def _check_proposal(rec, rep, reg):

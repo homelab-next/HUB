@@ -263,7 +263,7 @@ class Kit:
         path, first = self._first()
         code, data, _ = self.data([*self.changed, path], T3)
         known = set()
-        loaded = inputs_module.read_all([*self.changed, path])
+        loaded = inputs_module.read_all([*self.changed, path], self.registry)
         known = loaded.hashes()
         for row in [*data["changes"], *data["proposed"]]:
             cause = row.get("cause")
@@ -347,7 +347,7 @@ class Kit:
         return True, ""
 
     def rule_view(self):
-        """A8: a view is a document with `view_of` (the full document's data hash) and `view_for`, is never written with --out, is not
+        """A8, C7: a view is a document with `view_of` (the full document's data hash) and `view_for`, is never written with --out, is not
         a case document, and passes the checker; handed in, it is read and named in `built_from` by `view_of`."""
         code, out, err = self.call("describe", "--json")
         try:
@@ -357,7 +357,8 @@ class Kit:
         if view is None:
             return True, "no view: not run"
         full = self.data(self.inputs)[1]
-        for value in view["values"]:
+        values = view["values"] if len(view["values"]) <= 2 else [view["values"][0], view["values"][-1]]     # C7: the first and the last
+        for value in values:
             code, text, err = self.phase(self.inputs, T1, view["option"], value)
             if code not in (0, 3):
                 return False, f"a view for {value} gave exit {code}"
