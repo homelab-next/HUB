@@ -10,6 +10,7 @@ import unittest
 
 from hublib import lint, phasedoc, registry
 from .conformance import refmod, story
+from .samples import data
 from .support import REPO, tmp, write
 
 REG = registry.default()
@@ -296,6 +297,25 @@ class Generated(unittest.TestCase):
                 with self.subTest(f"{seed} {name}"):
                     agree(self, path, label=f"seed {seed}: {name}")
             del rng
+
+
+class Answers(unittest.TestCase):
+    def test_a_beside_row_naming_an_answer_the_module_asked_for_is_accepted_by_both(self):
+        """4.1 (A1): D9 records an answer obtained by asking as a `built_from` row of kind `answer` named `answer-<asked id>.json`; a `beside` row
+        may name its hash. `phasedoc.check` used to refuse it ("never handed in") while the independent checker accepted it."""
+        answer = "4" * 64
+        item = phasedoc.new_item("NOTE-001", "note", "Find the route.", beside=[{"label": "Route", "text": "the log is on the intake host", "input": answer}])
+        d = data(items=[item], proposed=[], gaps=[], read=[], for_a_person=[], built_from=[{"name": "answer-Q-1.json", "kind": "answer", "sha256": answer}],
+                 asked=[{"id": "Q-1", "module": "path", "question": "Where is it?"}], answers=[{"asked": "Q-1", "input": answer}])
+        path = write(tmp(self), "NOTES_20261208T100000Z.md", phasedoc.make(d, strict=False))
+        for inputs in (None, []):
+            with self.subTest(inputs):
+                mine, theirs = agree(self, path, inputs)
+                self.assertEqual((mine[0], theirs[0]), ([], []))
+        wrong = write(tmp(self), "NOTES_20261208T100000Z.md", phasedoc.make({**d, "items": [phasedoc.new_item(
+            "NOTE-001", "note", "Find the route.", beside=[{"label": "Route", "text": "x", "input": "5" * 64}])]}, strict=False))
+        mine, theirs = agree(self, wrong, [])                    # a hash that no row of built_from holds is still refused by both
+        self.assertTrue(mine[0] and theirs[0])
 
 
 class Shipped(unittest.TestCase):

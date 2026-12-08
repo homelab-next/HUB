@@ -86,7 +86,8 @@ MAX_RECORD_BYTES = SIZE_LIMITS["record"]
 MAX_DEPTH = 24
 MAX_MEMBERS = 1000
 TEXT_CAP = 400
-GROUP_CAP = 60
+GROUP_CAP = 160            # 4.1 (A3): a `group` heading is at most this long; a `lane` heading, LANE_CAP
+LANE_CAP = 60
 SCREEN_LINES = 40
 SCREEN_WIDTH = 120
 BESIDE_CUT = 200            # C1: a `beside` text is printed cut at this many characters, with a counted note
@@ -869,8 +870,8 @@ def _check_items(data, reg, rep):
         _check_beside(it, where, rep)
         _check_concerns_under(it, where, rep)
         if "lane" in it:                                              # D6
-            if not _line(it["lane"]) or len(it["lane"]) > GROUP_CAP:
-                rep.hard(r, f"{where}.lane is a short heading: one line of at most {GROUP_CAP} characters")
+            if not _line(it["lane"]) or len(it["lane"]) > LANE_CAP:
+                rep.hard(r, f"{where}.lane is a short heading: one line of at most {LANE_CAP} characters")
             if _isstr(it.get("group")) and it["group"] != iid and it["group"] in {x.get("id") for x in data.get("items") or [] if isinstance(x, dict)}:
                 rep.hard(r, f"{where}: an item grouped under another item takes that item's lane and carries none of its own")
         if "for" in it:                                               # D7
@@ -1181,7 +1182,24 @@ def _header_cells(work, at):
     return None
 
 
-def _item_line_checks(it, work, rep):
+def _proposal_kids(items):
+    """4.1 (A5): {parent ID: [proposed children]}. A child is an item in state `proposed` whose `group` is the ID of another item of the same
+    part (work or legend); it is no row of its own, and its parent's line under the table ends with `Proposals: <ID>, <ID>`. Not a child:
+    a proposed item that is a parent itself, or whose parent is one of these proposed children."""
+    out = {}
+    for flag in (False, True):
+        part = [i for i in items if (i.get("legend") is True) == flag]
+        ids = {i["id"] for i in part}
+        cands = [i for i in part if i.get("state") == "proposed" and _isstr(i.get("group")) and i["group"] in ids and i["group"] != i["id"]]
+        cand_ids = {i["id"] for i in cands}
+        parents = {i["group"] for i in part if _isstr(i.get("group"))}
+        for i in cands:
+            if i["group"] not in cand_ids and i["id"] not in parents:
+                out.setdefault(i["group"], []).append(i)
+    return out
+
+
+def _item_line_checks(it, work, rep, kids=()):
     """D11, C1: each `shown` row is a cell of the item's row under the column of its label, or is on the line `<ID>: ...` under the table;
     an item with `beside` rows or a recommendation has such a line and it ENDS with `Why: <because>` (a recommendation) and the `beside`
     rows, each `label: text` with its text cut as in 17.3, all joined by `; `; what comes before is `shown` rows of the item, in order."""
@@ -1194,7 +1212,11 @@ def _item_line_checks(it, work, rep):
         tail.append("Why: " + it["because"])
     if isinstance(it.get("beside"), list) and all(isinstance(b, dict) for b in it["beside"]):
         tail += [f"{b.get('label')}: {_beside_shown(str(b.get('text')))}" for b in it["beside"]]
-    mine = [x for x in work if x.startswith(f"{iid}: ") and not x.lstrip().startswith("|")]
+    if kids:
+        tail.append("Proposals: " + ", ".join(k["id"] for k in kids))
+    row_ = _row_at(work, iid)          # 4.1 (A4): the line is under the table of the item's row: before the next heading, lane or table
+    stop = next((n for n in range(row_ + 1, len(work)) if work[n].startswith("*") or work[n] == LEGEND_HEADING), len(work)) if row_ is not None else len(work)
+    mine = [x for x in work[(row_ + 1 if row_ is not None else 0):stop] if x.startswith(f"{iid}: ") and not x.lstrip().startswith("|")]
     if tail:
         end = "; ".join(tail)
         ok = []
@@ -1208,7 +1230,7 @@ def _item_line_checks(it, work, rep):
             if rest == "":
                 ok.append(x)
         if not ok:
-            rep.hard(r, f"item {iid!r} has beside rows or is a recommendation: `What to do` has no line `ID: label: text; ...` for it, ending with its Why and beside rows")
+            rep.hard(r, f"item {iid!r} has beside rows or is a recommendation: `What to do` has no line `ID: label: text; ...` directly under its table, ending with its Why, beside rows and proposals")
         else:
             mine = ok
     at = _row_at(work, iid)
@@ -1295,6 +1317,8 @@ def _text_checks(data, text, rep, skip=None):
     items = [i for i in data.get("items") or [] if isinstance(i, dict) and _isstr(i.get("id"))]
     sec3 = body.get(1, "")
     where = {}
+    kids_of = _proposal_kids(items)
+    kid_ids = {k["id"] for ks in kids_of.values() for k in ks}
     for it in items:
         m = re.search(r"(?<![\w.-])" + re.escape(it["id"]) + ID_AFTER, sec3)
         if not m:
@@ -1303,6 +1327,11 @@ def _text_checks(data, text, rep, skip=None):
             rep.hard(r, f"item {it['id']!r} is not in `What to do`" + (" nor in `What changed since the last one`" if it.get("state") == "retired" else ""))
             continue
         where[it["id"]] = m.start()
+        if it["id"] in kid_ids:                       # 4.1 (A5): named on its parent's line, nothing more is printed of it in section 3
+            if not any(x.startswith(f"{g}: ") and "Proposals: " in x and _has_id(x.split("Proposals: ")[-1], it["id"])
+                       for g in [it["group"]] for x in sec3.split("\n")):
+                rep.hard(r, f"the proposed item {it['id']!r} is not named on the `Proposals:` part of the line of the item {it['group']!r} it is grouped under")
+            continue
         if _isstr(it.get("text")) and not _has(sec3, it["text"]):
             rep.hard(r, f"the text of item {it['id']!r} is not in `What to do`")
         if isinstance(it.get("concerns"), list) and it["concerns"] and all(_isstr(x) for x in it["concerns"]):      # C12
@@ -1312,7 +1341,7 @@ def _text_checks(data, text, rep, skip=None):
         for row in it.get("shown") if isinstance(it.get("shown"), list) else []:
             if isinstance(row, dict) and _isstr(row.get("text")) and _isstr(row.get("label")) and not (_has(sec3, row["text"]) and _has(sec3, row["label"])):
                 rep.hard(r, f"the shown row {row['label']!r} of item {it['id']!r} is not in `What to do`")
-        _item_line_checks(it, sec3.split("\n"), rep)
+        _item_line_checks(it, sec3.split("\n"), rep, kids_of.get(it["id"], ()))
         g = it.get("group")
         if _isstr(g) and g != it["id"]:
             if g in {i["id"] for i in items}:

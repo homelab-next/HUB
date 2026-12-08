@@ -209,14 +209,14 @@ class Kit:
             return False, "no document was written"
         problems, notes = self.judged[path]
         problems, notes = problems + self.alone[path][0], notes + self.alone[path][1]
+        notes = [n for n in notes if "more than two screens" not in n]      # 4.1 (A2): the length is a note (R12): reported, never a failure
         if problems or notes:
             return False, "; ".join([*problems, *notes][:4])
-        if phasedoc.screens(path.read_text(encoding="utf-8")) > 2:
-            return False, "sections 1 to 5 take more than two screens"
         stdout = self.data(self.inputs)[1]
         if stdout != data:
             return False, "--json and the file's data block differ"
-        return True, ""
+        screens = phasedoc.screens(path.read_text(encoding="utf-8"))
+        return True, (f"sections 1 to 5 take {screens} screens (a note, never a failure)" if screens > 2 else "")
 
     def _first(self):
         folder = self.folder("cycle1")
@@ -238,6 +238,7 @@ class Kit:
         if second["changes"] or second["proposed"] != first["proposed"]:
             return False, "handed its own first document, `changes` is not empty"
         problems, notes = self.judged[second_path]
+        notes = [n for n in notes if "more than two screens" not in n]          # 4.1 (A2): the length is only reported
         return not (problems or notes), "; ".join([*problems, *notes][:4])
 
     def rule_changes_exact(self):

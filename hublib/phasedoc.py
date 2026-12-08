@@ -16,6 +16,7 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
+PATCH = 1                         # revision 4.1 (docs/decisions.md): five small fixes, none changes the revision
 REVISION = 4                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
@@ -48,7 +49,8 @@ MAX_BYTES = SIZE_LIMITS["phase-document"]
 MAX_DEPTH = 24
 SCREEN_LINES = 40
 SCREEN_WIDTH = 120
-GROUP_CAP = 60
+GROUP_CAP = 160                                        # 4.1 (A3): a `group` heading; a lane heading keeps LANE_CAP
+LANE_CAP = 60
 LISTS = ("built_from", "items", "assumptions", "gaps", "for_a_person", "changes", "proposed", "asked", "answers", "read",
          "unused", "suggested_timing")
 KEYS = ("schema", "library", "version", "case", "made_at", "headline", "built_from", "revised_from", "items", "assumptions",
@@ -437,7 +439,31 @@ def beside_shown(text):
 COLUMNS = 4                                           # D11: at most this many `shown` labels become columns of a table
 
 
-def item_line(item, columns=()):
+def proposal_kids(items):
+    """{parent ID: [proposed children]} of one part of section 3 (4.1, A5): an item in state `proposed` whose `group` is the ID of another
+    item of the part is not a row of its own; its parent's line under the table ends with `Proposals: <ID>, <ID>`. Not so for a proposed
+    item that is itself the parent of another, or whose parent is such a child."""
+    ids = {i.get("id") for i in items}
+    cands = [i for i in items if i.get("state") == "proposed" and isinstance(i.get("group"), str) and i["group"] in ids
+             and i["group"] != i.get("id")]
+    cand_ids = {i.get("id") for i in cands}
+    parents = {i.get("group") for i in items if isinstance(i.get("group"), str)}
+    out = {}
+    for i in cands:
+        if i["group"] not in cand_ids and i.get("id") not in parents:
+            out.setdefault(i["group"], []).append(i)
+    return out
+
+
+def proposal_kid_ids(items):
+    """The IDs of the proposed children that are not rows (`proposal_kids`), over a whole list of items split into work and legend."""
+    out = set()
+    for part in ([i for i in items if i.get("legend") is not True], [i for i in items if i.get("legend") is True]):
+        out |= {k.get("id") for kids in proposal_kids(part).values() for k in kids}
+    return out
+
+
+def item_line(item, columns=(), proposals=()):
     """The one line printed under the tables of a group for an item (C1, D11): `<ID>: <label>: <text>; <label>: <text>`, the item's ID,
     then the rows in this order, joined by `; `: each `shown` row whose label is not a column of its table, then `Why: <because>` for a
     recommendation, then each `beside` row (its text cut, `beside_shown`). Empty when the item has none of these."""
@@ -446,6 +472,8 @@ def item_line(item, columns=()):
     if item.get("recommended") is True:
         parts.append(f"Why: {item.get('because', '')}")
     parts += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
+    if proposals:                                           # 4.1 (A5): the proposed children, last
+        parts.append("Proposals: " + ", ".join(str(p) for p in proposals))
     return f"{item.get('id', '')}: " + "; ".join(parts) if parts else ""
 
 
@@ -459,7 +487,9 @@ def _tables(items):
     """The lines of one part of section 3 (the work, or the legend): group by group; in a group the items with no lane first, then each
     lane under its heading (D6); table by table per kind, a child under its parent."""
     out = []
-    order = display_order(items)
+    kids_of = proposal_kids(items)
+    gone = {k.get("id") for kids in kids_of.values() for k in kids}
+    order = display_order([i for i in items if i.get("id") not in gone])
     by_heading, heads = {}, []
     for entry in order:
         if entry[2] not in by_heading:
@@ -479,7 +509,6 @@ def _tables(items):
         for entry in entries:
             if lane_of[id(entry)] not in lanes:
                 lanes.append(lane_of[id(entry)])
-        lines = []
         for lane in lanes:
             part = [e for e in entries if lane_of[id(e)] == lane]
             if not part:
@@ -497,6 +526,7 @@ def _tables(items):
                 tables[owner].append(entry)
             for kind in kinds:
                 rows = tables[kind]
+                lines = []
                 states = sorted({e[0].get("state", "") for e in rows})
                 held = sorted({e[0].get("kind", "") for e in rows}, key=lambda k: (k != kind, k))
                 why = any(e[0].get("recommended") for e in rows)
@@ -527,11 +557,11 @@ def _tables(items):
                     mine = {r.get("label"): r.get("text") for r in item.get("shown") or [] if isinstance(r, dict)}
                     line += [mine.get(label, "") for label in labels]
                     body.append(line)
-                    lines.append(item_line(item, labels))
+                    lines.append(item_line(item, labels, [k.get('id') for k in kids_of.get(item.get('id'), [])]))
                 out += _table(head, body)
-        lines = [x for x in lines if x]
-        if lines:
-            out += [""] + lines
+                lines = [x for x in lines if x]                  # 4.1 (A4): the lines of a table are printed directly under it
+                if lines:
+                    out += [""] + lines
     return out[1:] if out and out[0] == "" else out
 
 
@@ -1255,12 +1285,12 @@ def _data_problems(data, registry, file=None):
         if isinstance(item.get("group"), str):
             group_of[ident] = item["group"]
             if not _oneline(item["group"]) or len(item["group"]) > GROUP_CAP:
-                add(f"{label}: group is a short heading or the ID of another item")
+                add(f"{label}: group is a heading of at most {GROUP_CAP} characters or the ID of another item")
             if item["group"] == ident:
                 add(f"{label} is grouped under itself")
         if "lane" in item:                                   # D6: where the item is listed in its group; not in the hash
-            if not _oneline(item["lane"]) or len(item["lane"]) > GROUP_CAP:
-                add(f"{label}: lane is a short heading, one line of at most {GROUP_CAP} characters")
+            if not _oneline(item["lane"]) or len(item["lane"]) > LANE_CAP:
+                add(f"{label}: lane is a short heading, one line of at most {LANE_CAP} characters")
             if isinstance(item.get("group"), str) and item["group"] != ident and item["group"] in {i.get("id") for i in data.get("items", [])}:
                 add(f"{label}: an item grouped under another item takes that item's lane and carries none of its own")
         if "for" in item:                                    # D7: the module the item is addressed to
@@ -1484,12 +1514,15 @@ def _text_problems(data, above, skip=()):
         found += _line_problems(data.get("items", []), work)
         found += _lane_problems(data.get("items", []), work)
         flat = _norm("\n".join(work))
+        gone_ = proposal_kid_ids(data.get("items", []))
         for item in data.get("items", []):
+            if item.get("id") in gone_:
+                continue
             for row in item.get("shown") or []:
                 if isinstance(row, dict) and not (_norm(row.get("text", "")) in flat and _norm(row.get("label", "")) in flat):
                     found.append(f"the shown row {_short(row.get('label'))} of {_short(item.get('id'))} is not in the text")
         for item in data.get("items", []):               # C12: the concerns are the `Concerns` cell of the item's row
-            if item.get("concerns"):
+            if item.get("concerns") and item.get("id") not in gone_:
                 row_ = _row_at(work, item.get("id"))
                 if row_ is None or ", ".join(map(str, item["concerns"])) not in _cells(work[row_]):
                     found.append(f"the concerns of {_short(item.get('id'))} are not the cell `Concerns` of its row")
@@ -1531,19 +1564,30 @@ def _line_problems(items, work):
         cells = _cells(line)
         if cells[:2] == ["ID", "What"] and len([c for c in cells if c not in FIXED_COLUMNS]) > COLUMNS:
             found.append(f"a table has more than {COLUMNS} columns of `shown` labels: the rest go on the line under the table")
+    kids = {}
+    for part in ([i for i in items if i.get("legend") is not True], [i for i in items if i.get("legend") is True]):
+        kids.update(proposal_kids(part))
+    gone = {k.get("id") for ks in kids.values() for k in ks}
     for item in items:
         ident = item.get("id")
+        if ident in gone:
+            continue                                         # 4.1 (A5): a proposed child is no row; its parent's line names it
         tail = []
         if item.get("recommended") is True:
             tail.append(f"Why: {item.get('because', '')}")
         tail += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
+        if kids.get(ident):
+            tail.append("Proposals: " + ", ".join(str(k.get("id")) for k in kids[ident]))
         shown = [f"{r.get('label', '')}: {r.get('text', '')}" for r in item.get("shown") or [] if isinstance(r, dict)]
-        lines = [x for x in work if x.startswith(f"{ident}: ") and not x.startswith("|")]
+        at_ = _row_at(work, ident)
+        end_ = next((n for n in range((at_ or 0) + 1, len(work)) if work[n].startswith("*") or work[n] == LEGEND_HEADING), len(work)) \
+            if at_ is not None else len(work)
+        lines = [x for x in work[(at_ + 1 if at_ is not None else 0):end_] if x.startswith(f"{ident}: ") and not x.startswith("|")]   # 4.1 (A4)
         if tail:
             end = "; ".join(tail)
             good = [x for x in lines if x.endswith(end) and _is_run(x[len(f"{ident}: "):len(x) - len(end)], shown)]
             if not good:
-                found.append(f"{_short(ident)} has beside rows or is a recommendation and `What to do` has no line `ID: label: text; ...` for it")
+                found.append(f"{_short(ident)} has beside rows, proposals or is a recommendation and `What to do` has no line `ID: label: text; ...` for it directly under its table")
             else:
                 lines = good
         row = _row_at(work, ident)
@@ -1929,6 +1973,8 @@ def _input_problems(data, loaded, registry):
             if key in held:
                 if ident is not None and ident not in held[key]:
                     add(f"item {_short(item.get('id'))} has a beside row for {_short(ident)}, which its input does not hold")
+            elif key in {r.get("sha256") for r in data.get("built_from", []) if r.get("kind") == "answer"}:
+                pass                                        # D9 (4.1): an answer asked for directly is named by its row of built_from
             elif old is None or row not in carried.get(item.get("id"), {}).get("beside", []):
                 add(f"item {_short(item.get('id'))} has a beside row whose input was never handed in")
     if old is not None and not view:

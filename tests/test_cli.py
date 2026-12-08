@@ -87,7 +87,8 @@ class Show(unittest.TestCase):
 
     def test_screens_is_reported(self):
         code, doc, _ = inproc_json(["show", DOC])
-        self.assertEqual(doc["data"]["screens"], 1)
+        self.assertEqual(doc["data"]["screens"], phasedoc.screens(Path(DOC).read_text(encoding="utf-8")))     # 41 lines: one over a screen (4.1, A4)
+        self.assertEqual(doc["data"]["screens"], 2)
 
     def test_not_a_document(self):
         d = tmp(self)

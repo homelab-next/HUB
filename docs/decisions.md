@@ -233,3 +233,24 @@ library only, changed from the contract text) both follow; `tests/test_rulings.p
   PLANS's rejected steps that return under a new ID, its unbuilt limits from owner text, EVAL's repeated `For` label, LEARN's and EVAL's
   beside lines costing screen lines (two screens is a note, 17.12.18), LEARN's `Scored` rows naming a new ledger by hash (the item is its
   hash; `beside` is outside it).
+
+## Revision 4.1 of part 17, 2026-12-08
+
+Five small fixes found by the PLANS and LEARN modules. `part17_revision` stays 4; `hub describe --json` adds `part17_patch: 1`. Each is
+written into `docs/contract-17.md` (17.3) and has a test.
+
+- **E1 The two checkers agreed on D9 in the text and disagreed in the code.** `phasedoc.check` rejected a `beside` row that names an answer
+  the module obtained by asking (a `built_from` row of kind `answer`, named `answer-<asked id>.json`); the independent checker accepted it,
+  as D9 says. The independent checker was right: `phasedoc.check` now accepts it, and the agreement test holds the case.
+- **E2 The kit reports the length and never fails it.** The kit rule `document-passes-check` counted "more than two screens" as a failure;
+  it is a note (R12). The rule passes a longer document and says how many screens it takes.
+- **E3 A `group` heading may be up to 160 characters** (it was 60, which forced a module to cut a goal's text with "..."). The renderer prints
+  it whole. A `lane` heading keeps its 60.
+- **E4 The line under a table is under that table.** The line `<ID>: <label>: <text>; ...` (further `shown` rows, `Why`, `beside` rows) was
+  printed once at the end of a group, so the line of a row of the first table could follow a later lane's table. Each table's lines now
+  follow that table; the checker looks for the line between the row and the next heading, lane or table.
+- **E5 A proposed child is listed once.** An item in state `proposed` whose `group` is another item's ID is printed under "Needs a person"
+  and, under its parent, only as the last part of the parent's line, `Proposals: <ID>, <ID>`, not as a table row of its own (the LEARN module
+  printed each proposal twice). A proposed item that is itself a parent, or whose parent is such a child, stays a row. The checkers read the
+  text without a row, a text cell, a `Concerns` cell or `shown` cells for such a child.
+

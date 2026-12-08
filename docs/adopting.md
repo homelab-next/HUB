@@ -165,6 +165,8 @@ Module notes 0.1.0. Case C-1. Made 2026-12-08T09:00:00Z.
 |---|---|---|---|
 | NOTE-001 | Look again at the first note. | hunt:T1059, reporting | Five reports sent. |
 
+NOTE-001: Score: partly
+
 *Waits for a person*
 
 **note** (every row below is proposed)
@@ -172,8 +174,6 @@ Module notes 0.1.0. Case C-1. Made 2026-12-08T09:00:00Z.
 | ID | What | State |
 |---|---|---|
 | NOTE-002 | Retire the first note. | proposed |
-
-NOTE-001: Score: partly
 
 ### How to read this
 
@@ -216,7 +216,7 @@ Nothing was asked of another module.
 ## 9. Data
 
 ```json phase-document/1
-{"answers":[],"asked":[],"assumptions":[],"built_from":[{"kind":"folder","members":1,"name":"records","sha256":"b0a15ff31860a4bf41cc9adbc10db56d515eb79f378e756827421d5ed3fa36ae"}],"case":"C-1","changes":[],"for_a_person":[{"id":"NOTE-002","kind":"proposal","text":"Take or leave: Retire the first note."}],"gaps":[],"headline":"One note to look at again; one waits for a person.","items":[{"beside":[{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","label":"Score","text":"partly"}],"concerns":["hunt:T1059","reporting"],"for":"plans","id":"NOTE-001","kind":"note","measure":{"id":"M-01","indicator":"reports sent","kind":"mop","target":{"op":"at-least","value":5},"target_in_words":null},"rests_on":[{"id":"ROW-notes-NOTE-001","input":"b0a15ff31860a4bf41cc9adbc10db56d515eb79f378e756827421d5ed3fa36ae","member":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa"}],"sha256":"669812a10ed3c9974af7bab1a889d090f8b18e2d55da989fe90e841261825613","shown":[{"label":"Success","text":"Five reports sent."}],"state":"current","text":"Look again at the first note."},{"id":"NOTE-002","kind":"note","lane":"Waits for a person","rests_on":[],"sha256":"c115d2c264c7285110cdb723ed3f2d1a4886ec08f947df5eb005727c02cb46ec","state":"proposed","text":"Retire the first note."},{"id":"WORD-read","kind":"word","legend":true,"rests_on":[],"sha256":"0455e26899ef51a4f3f82252882c2cd08f2b4747946dd8cfded72d4abe230b9e","state":"current","text":"A note marked proposed waits for a person: take it or leave it."}],"library":"notes","made_at":"2026-12-08T09:00:00Z","proposed":[{"cause":{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","kind":"ledger-row","name":"ledger.toml"},"change":"added","id":"NOTE-002","item":null,"text":"Retire the first note."}],"read":[],"revised_from":null,"schema":"phase-document/1","sha256":"89659d5df35e705e2cde1063d705420b9c3d894f78c44ac4c9f7132c38af2acd","suggested_timing":[],"text_sha256":"54a1b36664181a284539fbf4f80868eff87b617bb3be05bbbc26f07606698e11","unused":[],"version":"0.1.0"}
+{"answers":[],"asked":[],"assumptions":[],"built_from":[{"kind":"folder","members":1,"name":"records","sha256":"b0a15ff31860a4bf41cc9adbc10db56d515eb79f378e756827421d5ed3fa36ae"}],"case":"C-1","changes":[],"for_a_person":[{"id":"NOTE-002","kind":"proposal","text":"Take or leave: Retire the first note."}],"gaps":[],"headline":"One note to look at again; one waits for a person.","items":[{"beside":[{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","label":"Score","text":"partly"}],"concerns":["hunt:T1059","reporting"],"for":"plans","id":"NOTE-001","kind":"note","measure":{"id":"M-01","indicator":"reports sent","kind":"mop","target":{"op":"at-least","value":5},"target_in_words":null},"rests_on":[{"id":"ROW-notes-NOTE-001","input":"b0a15ff31860a4bf41cc9adbc10db56d515eb79f378e756827421d5ed3fa36ae","member":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa"}],"sha256":"669812a10ed3c9974af7bab1a889d090f8b18e2d55da989fe90e841261825613","shown":[{"label":"Success","text":"Five reports sent."}],"state":"current","text":"Look again at the first note."},{"id":"NOTE-002","kind":"note","lane":"Waits for a person","rests_on":[],"sha256":"c115d2c264c7285110cdb723ed3f2d1a4886ec08f947df5eb005727c02cb46ec","state":"proposed","text":"Retire the first note."},{"id":"WORD-read","kind":"word","legend":true,"rests_on":[],"sha256":"0455e26899ef51a4f3f82252882c2cd08f2b4747946dd8cfded72d4abe230b9e","state":"current","text":"A note marked proposed waits for a person: take it or leave it."}],"library":"notes","made_at":"2026-12-08T09:00:00Z","proposed":[{"cause":{"id":"ROW-notes-NOTE-001","input":"0a738c71413dfd7b6be6a3e6f30943232b7348bf9c4ce2596f7d52b0cc5111fa","kind":"ledger-row","name":"ledger.toml"},"change":"added","id":"NOTE-002","item":null,"text":"Retire the first note."}],"read":[],"revised_from":null,"schema":"phase-document/1","sha256":"73101d9af8ffc80f139081fa9376fab04704ddc00d34fe25e9d748d9291fcd4c","suggested_timing":[],"text_sha256":"9b5f0b1be524a063dea7095df572587ee78c648bec65b7657a92d50fe22c30b6","unused":[],"version":"0.1.0"}
 ```
 ````
 
@@ -458,7 +458,7 @@ and the two must agree. The rules, in order:
 | `out-needs-made-at` | `--out` without `--made-at` is exit 2 and writes nothing |
 | `never-overwrites` | an existing file is exit 1 and is untouched; the name is `<TOKEN>_<time>.md` |
 | `exit-codes` | an unusable input, a hand-edited text and a hand-edited data block are exit 3 |
-| `document-passes-check` | the independent checker finds no problem and no note, from the file alone and with the inputs; two screens |
+| `document-passes-check` | the independent checker finds no problem and no note, from the file alone and with the inputs; the length is reported, never a failure |
 | `second-call-changes-nothing` | handed its own first document, nothing changes |
 | `changes-are-exact` | with an input changed, `changes` is exactly the difference |
 | `every-change-has-a-cause` | each change and proposal has a cause among the inputs |

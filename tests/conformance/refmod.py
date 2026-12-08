@@ -4,7 +4,7 @@ It is the reference the conformance kit is proved against. It reads the owner's 
 earlier document. A line of the owner's text becomes a note only through a proposal; a proposal a person has not taken leaves
 the note `proposed`. Run as `python refmod.py [--break RULE] [--with MODE] phase|describe ...`. `--break RULE` makes the module break one rule
 on purpose, so that the kit can be shown to catch it; every rule has one. `--with MODE` makes it do something more that the rules allow:
-`frees-next` (an outcome handed in for a note also causes a change to the NEXT note: D5) and `asking` (it asks a sibling, read-only, as
+`frees-next` (an outcome handed in for a note also causes a change to the NEXT note: D5) and `long` (ninety more gaps, so the document takes more than two screens: 4.1, A2) and `asking` (it asks a sibling, read-only, as
 `--ask FILE` says: the file stands for the sibling's answer; D9). By default it asks nothing, so the rule `a-saved-answer-replays-exactly`
 is not run against it; with `asking` its `describe` lists `phase.asks` (and so the kit rejects it: only PLANS may ask, and only PATH).
 """
@@ -254,6 +254,9 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
         if "outcome-edits" in brk:
             items[ref["id"]] = {**items[ref["id"]], "state": "retired", "detail": rec["result"]}
             cause[ref["id"]] = {"kind": "lesson", "input": inp.sha256, "id": inputs.lesson_id(inp.sha256)}
+    if "long" in modes:                              # 4.1 (A2): a document of more than two screens is a note, never a failure
+        gaps += [{"id": f"GAP-L{n:03d}", "text": f"A filler line, number {n}.", "closes": "nothing: it only makes the document longer",
+                  "for": "hub"} for n in range(90)]
     if "frees-next" in modes:                        # D5: an outcome for one note may cause a change to ANOTHER, never to the one it names
         for ident, inp, rec in sorted(freed, key=lambda f: f[0]):
             later = sorted(i for i in items if i > ident and items[i]["kind"] == "note" and items[i]["state"] == "current")

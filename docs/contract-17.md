@@ -4,7 +4,7 @@ Date: 2026-12-08. **Part 17, revision 4.** Status: built in HUB slice 1; amended
 "Rulings on part 17, 2026-12-08"), again after the first two adoptions by the amendments of "Amendments to part 17 after the first two
 adoptions, 2026-12-08" (A1 to A12, which make revision 2), and again after three adoptions by the changes of "Revision 3 of part 17,
 2026-12-08" (C1 to C16, which make revision 3), and again after five adoptions by the changes of "Revision 4 of part 17, 2026-12-08" (D1 to
-D13, which make revision 4). A library says which revision its vendored spine follows; `hub describe --json`
+D13, which make revision 4), and by five small fixes, "Revision 4.1 of part 17, 2026-12-08" (E1 to E5; `part17_revision` stays 4 and `hub describe --json` adds `part17_patch: 1`). A library says which revision its vendored spine follows; `hub describe --json`
 prints the revision (`part17_revision`). This part is added to the shared contract every library carries. HUB holds the one copy the others
 are tested against. Every shape a library writes is named here exactly; where a rule is a numbered clarification it is in 17.12.
 
@@ -129,6 +129,14 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
   line (`Why: ...` and the `beside` rows) exactly.
   Every `beside` row is carried text: exempt from the hash rule and from the scan for a path, a name or a clock time, like a `carried`
   row (17.8), and so is its text as printed, cut or not. The checker looks for the line.
+- **The line under a table belongs to that table (4.1, A4).** The line `<ID>: ...` of an item (above) is printed directly under THE TABLE whose
+  row names the item: after that table and before the next lane heading, table heading or group heading, never after a later lane's table. A
+  group with several lanes or several tables has the lines of each table under that table.
+- **A proposed child is listed once (4.1, A5).** An item in state `proposed` whose `group` is the ID of another item of the same part (work or
+  legend) is not a row of any table: it is printed under "Needs a person" (section 2) and, under its parent, only as the last part of the
+  parent's line under the table, `Proposals: <ID>, <ID>` (the IDs in the order of `items`, joined by `, `; the part follows `Why` and the
+  `beside` rows, joined by `; `). A parent with such children has that line even when it has nothing else for it. A proposed item that is
+  itself a parent, or whose parent is such a child, stays a row.
 - **A gap is printed once (C5).** Section 2 lists the gaps whose `for` is `person`, with what closes each (derived: below). Section 5
   lists the other gaps (for `hub` or a module) in its table, and ends with one line
   `N gap(s) for a person are listed under "Needs a person".` exactly when N, the number of gaps for a person, is more than 0: the words are
@@ -245,8 +253,8 @@ item carried forward from `revised_from` that names an input no longer handed in
 given the inputs, verifies that each row's `input` is the hash of an input (a folder member's hash is allowed) and that the input holds
 its `id` where the row has one.
 
-**groups.** An item may carry `group`: the `id` of another item of the same document, or a short heading text (one line, at most 60
-characters). A `group` that is the ID of an item of the document is that item; any other value is a heading. A group is never an item's
+**groups.** An item may carry `group`: the `id` of another item of the same document, or a short heading text (one line, at most 160
+characters; 4.1, A3). A `group` that is the ID of an item of the document is that item; any other value is a heading, printed whole. A group is never an item's
 own ID and never a cycle. The text renders an item under its group: an item grouped under another item is printed directly under it, and
 items that share a heading are printed together under that heading. An item with no `group` is printed with the other items with no
 heading, in the order of `items`. An item and the item it is grouped under are both legend items or both not (17.3, A1). Section 3 is laid out
@@ -759,3 +767,7 @@ The changes after five adoptions (revision 4, `docs/decisions.md`, "Revision 4 o
 D2 the registry for `plans` and `eval`: 17.7. D3 two reader bugs: 17.12.35. D4 size limits by kind: 17.4. D5 an outcome never changes the item it names:
 17.5, 17.3. D6 `lane`: 17.3. D7 `for`: 17.3 Rows. D8 `member`: 17.3 Rows. D9 answers are inputs either way: 17.10. D10 `not_taken_in`: 17.3 Rows,
 17.5. D11 narrow tables: 17.3. D12 small clarifications: 17.3 Rows. D13 the rest of the notes: 17.12.36 to 17.12.39.
+
+The fixes of revision 4.1 (`docs/decisions.md`, "Revision 4.1 of part 17"): E1 `phasedoc.check` accepts a `beside` row that names an answer asked
+for directly (17.10, D9). E2 the kit reports the length of a document and never fails it (17.3, R12). E3 a `group` heading is at most 160
+characters (17.3 Rows, groups). E4 the line under a table is under that table (17.3). E5 a proposed child is listed once (17.3).

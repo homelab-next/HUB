@@ -121,6 +121,7 @@ def build():
         },
         "phase": None,
         "part17_revision": phasedoc.REVISION,
+        "part17_patch": phasedoc.PATCH,
         "phase_describe_keys": dict(PHASE_KEYS),
         "private_inputs": [],
         "exit": {"0": "done", "1": "refused or a failed check", "2": "input it does not know", "3": "served, with a note"},

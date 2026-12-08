@@ -333,7 +333,7 @@ class R9Groups(Both):
         self.assertEqual(self.judge(text)[0:3:2], ([], []))
 
     def test_a_group_is_another_item_or_a_short_heading_never_itself_nor_a_cycle(self):
-        for groups in (["NOTE-001"], ["NOTE-002", "NOTE-001"], ["x" * 61]):
+        for groups in (["NOTE-001"], ["NOTE-002", "NOTE-001"], ["x" * 161]):
             d = data(items=self.items(groups), proposed=[], gaps=[], read=[])
             mine, _, theirs, _ = self.judge(phasedoc.make(d, strict=False))
             self.assertTrue(mine and theirs, groups)
@@ -867,7 +867,7 @@ class C1Beside(Both):
         self.assertIn("NOTE-002: Outcome: partly: asked, no reply yet", work.split("\n"))
         head = next(line for line in work.split("\n") if line.startswith("| ID"))
         self.assertNotIn("Outcome", head)
-        self.assertLess(work.index("| NOTE-003 |"), work.index("NOTE-002: Outcome"))
+        self.assertLess(work.index("NOTE-002: Outcome"), work.index("| NOTE-003 |"))        # 4.1 (A4): under its own table, before the next lane's
         several = copy.deepcopy(self.second)
         several["items"][1]["beside"] = [{"label": "Outcome", "text": "done", "input": self.outcome}, {"label": "Issue", "text": "unclear", "input": self.outcome}]
         self.assertIn("NOTE-002: Outcome: done; Issue: unclear", phasedoc.render_text(several).split("\n"))
