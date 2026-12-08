@@ -1,5 +1,5 @@
 """The small invented case the reference module and the shipped examples are made from: an owner's text, three proposals (one by a
-model and not taken), a cycle, two outcomes, an issue, a decision (by a model, so it counts for nothing) and a second cycle. Roles, not persons; nothing real."""
+model and not taken), a cycle, two outcomes, an issue, two decisions (one by a model, so it counts for nothing, and one by a person) and a second cycle. Roles, not persons; nothing real."""
 import subprocess
 import sys
 from pathlib import Path
@@ -19,10 +19,11 @@ The mission is to be quick.
 LINES = {"check": 2, "ask": 3, "archive": 4}
 
 
-def proposal(line, text, by, taken_by, becomes_text, ident=None):
+def proposal(line, text, by, taken_by, becomes_text, ident=None, pid="prop"):
     form = records.form("proposal", library="notes", file="owner.txt", text=text, line=line)
     form = form.replace('by = "person:"', f'by = "{by}"').replace('taken_by = ""', f'taken_by = "{taken_by}"')
     form = form.replace('kind = ""', 'kind = "note"').replace('text = ""', f'text = "{becomes_text}"')
+    form = form.replace('id = ""   # a plain token', f'id = "{pid}"   # a plain token', 1)
     if ident:
         form = form.replace('id = ""   # optional', f'id = "{ident}"   # optional')
     return form
@@ -38,7 +39,7 @@ def write_cycle1(folder, ask_text="Ask the owner of the source list to confirm i
             ("proposal-1.toml", "check", "person:analyst-1", "person:lead-1", "Check the weekly figures against the source list."),
             ("proposal-2.toml", "ask", "person:analyst-1", "person:lead-1", ask_text),
             ("proposal-3.toml", "archive", "model:drafter", "", "Archive the old report.")):
-        (folder / "proposals" / name).write_text(proposal(LINES[key], lines[LINES[key] - 1], by, taken, text), encoding="utf-8")
+        (folder / "proposals" / name).write_text(proposal(LINES[key], lines[LINES[key] - 1], by, taken, text, pid=f"prop-{key}"), encoding="utf-8")
     return [folder / "owner.txt", folder / "proposals"]
 
 
@@ -82,8 +83,12 @@ def build(case_folder):
                                            **{'kind = ""': 'kind = "unclear"', 'what = ""': 'what = "it is not clear who the owner is"',
                                               **stamp("2026-12-10T15:30:00Z")}), encoding="utf-8")
     (hub / "decision-1.toml").write_text(fill(records.form("decision", library="notes", id=archive["id"], sha256=archive["sha256"]),
-                                              **{'decision = ""': 'decision = "accept"', 'by = "person:"': 'by = "model:reviewer-bot"',
+                                              **{'id = ""   # a plain token': 'id = "dec-1"   # a plain token', 'decision = ""': 'decision = "accept"', 'by = "person:"': 'by = "model:reviewer-bot"',
                                                  'made_at = ""': 'made_at = "2026-12-12T10:00:00Z"'}), encoding="utf-8")
+    (hub / "decision-2.toml").write_text(fill(records.form("decision", library="notes", id=archive["id"], sha256=archive["sha256"]),
+                                              **{'id = ""   # a plain token': 'id = "dec-2"   # a plain token', 'decision = ""': 'decision = "accept"',
+                                                 'by = "person:"': 'by = "person:lead-1"', 'made_at = ""': 'made_at = "2026-12-13T10:00:00Z"',
+                                                 '# proposal = ""   # the ID': f'proposal = "{archive["id"]}"   # the ID'}), encoding="utf-8")
     write_cycle1(case_folder, ask_text="Ask the owner of the source list to confirm it, in writing.")
     run_phase([case_folder / "owner.txt", work, hub, first_path, "--case", CASE, "--made-at", T2, "--out", case_folder])
     return items

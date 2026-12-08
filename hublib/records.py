@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import phasedoc, registry as registry_module
 from .canon import plain, sha256
-from .text import HEX, TEXT_CAP, is_one_line, is_time
+from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time
 
 OUTCOME, ISSUE, PROPOSAL, DECISION = "phase-outcome/1", "phase-issue/1", "phase-proposal/1", "phase-decision/1"
 SCHEMAS = {"outcome": OUTCOME, "issue": ISSUE, "proposal": PROPOSAL, "decision": DECISION}
@@ -29,8 +29,8 @@ MAX_BYTES = 200_000
 KEYS = {
     OUTCOME: {"schema", "item", "document", "result", "what", "values", "evidence", "by", "made_at"},
     ISSUE: {"schema", "item", "phase", "kind", "what", "by", "made_at"},
-    PROPOSAL: {"schema", "source", "becomes", "by", "taken_by"},
-    DECISION: {"schema", "about", "decision", "reason", "by", "made_at"},
+    PROPOSAL: {"schema", "id", "source", "becomes", "by", "taken_by"},
+    DECISION: {"schema", "id", "about", "decision", "reason", "by", "made_at"},
 }
 
 
@@ -109,6 +109,7 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
     if schema == PROPOSAL:
         return (f"# {PROPOSAL}: turns a line of the owner's text into an item. Until a person takes it, the item is only proposed.\n"
                 f"schema = {_s(PROPOSAL)}\n"
+                f"id = \"\"   # a plain token you choose, used once among the proposals and decisions handed in\n"
                 f"by = \"person:\"   # who proposed it: person:, model: or persona:\n"
                 f"taken_by = \"\"   # the person who took it, or empty. Only a person: counts.\n\n"
                 f"[source]\nfile = {_s(file)}\ntext = {_s(text)}   # the line's own text\n"
@@ -119,11 +120,13 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
         return (f"# {DECISION}: a person's decision about one item, until part 19 defines the hub's own. It names the item, not "
                 f"the document it was read in.\n"
                 f"schema = {_s(DECISION)}\n"
+                f"id = \"\"   # a plain token you choose, used once among the proposals and decisions handed in\n"
                 f"decision = \"\"   # {', '.join(DECISIONS)}\n"
                 f"reason = \"\"   # one line; required for reject\n"
                 f"by = \"person:\"   # a model's decision counts for nothing\n"
                 f"made_at = \"\"   # UTC, YYYY-MM-DDTHH:MM:SSZ\n\n"
-                + ref_block("about"))
+                f"[about]\nlibrary = {_s(library)}\nitem = {_s(id)}\nitem_sha256 = {_s(sha256)}\n"
+                f"# proposal = \"\"   # the ID of the proposed row this accepts or rejects\n")
     raise ValueError("not a record of the family")
 
 
@@ -160,6 +163,32 @@ def _item_ref(ref, label, registry):
     if not isinstance(ref.get("sha256"), str) or not HEX.fullmatch(ref["sha256"]):
         found.append(f"{label}.sha256 is the item's own hash: 64 hex digits")
     return found
+
+
+def _about(ref, registry):
+    if not isinstance(ref, dict):
+        return ["about is the item decided: its library, item, item_sha256 and, where there is one, proposal"]
+    found = [f"about has the key {_short(k)}, which is not one of library, item, item_sha256, proposal" for k in ref
+             if k not in ("library", "item", "item_sha256", "proposal")]
+    module = registry.find(ref.get("library")) if isinstance(ref.get("library"), str) else None
+    if module is None:
+        found.append("about.library is not a module of the registry")
+    elif module["token"] != ref["library"]:
+        found.append(f"about.library is an alias: the token is {module['token']}")
+    if not (isinstance(ref.get("item"), str) and TOKEN.fullmatch(ref["item"])):
+        found.append("about.item is the item's own ID, a plain token")
+    if not isinstance(ref.get("item_sha256"), str) or not HEX.fullmatch(ref["item_sha256"]):
+        found.append("about.item_sha256 is the item's own hash: 64 hex digits")
+    if "proposal" in ref and not (isinstance(ref["proposal"], str) and TOKEN.fullmatch(ref["proposal"])):
+        found.append("about.proposal is the ID of a proposed row, a plain token")
+    return found
+
+
+def _id(record):
+    value = record.get("id")
+    if not (isinstance(value, str) and TOKEN.fullmatch(value)):
+        return ["id is a plain token the writer chooses"]
+    return []
 
 
 def _principal(record, key, need_person=False):
@@ -231,6 +260,7 @@ def problems(record, registry=None):
             found.append(f"phase is an alias: the token is {module['token']}")
         found += _word(record, "kind", ISSUE_KINDS) + _line(record, "what") + _principal(record, "by") + _time(record, "made_at")
     elif schema == PROPOSAL:
+        found += _id(record)
         source, becomes = record.get("source"), record.get("becomes")
         if not isinstance(source, dict):
             found.append("source is the file's name and the line's own text")
@@ -263,7 +293,7 @@ def problems(record, registry=None):
         if taken not in (None, "") and not (isinstance(taken, str) and PRINCIPAL.fullmatch(taken)):
             found.append("taken_by is a principal, or left empty")
     elif schema == DECISION:
-        found += _item_ref(record.get("about"), "about", registry)
+        found += _id(record) + _about(record.get("about"), registry)
         found += _word(record, "decision", DECISIONS)
         found += _line(record, "reason", required=record.get("decision") == "reject")
         found += _principal(record, "by") + _time(record, "made_at")
@@ -298,10 +328,12 @@ def locate(record, document):
     """(the item of a document, how it compares) for the item an outcome or a decision names. Found by the item's ID: an item
     reworded since still is found, and the answer says so. `same`; `reworded` (the ID is there, the item's hash is not the one
     written down); `missing`. The item the record names is `item` of an outcome and an issue, `about` of a decision."""
-    ref = record.get("item") if record.get("schema") in (OUTCOME, ISSUE) else record.get("about")
+    decision = record.get("schema") == DECISION
+    ref = record.get("about") if decision else record.get("item")
     if not isinstance(ref, dict):
         return None, "missing"
+    ident, sha = (ref.get("item"), ref.get("item_sha256")) if decision else (ref.get("id"), ref.get("sha256"))
     for item in document.get("items", []):
-        if item.get("id") == ref.get("id"):
-            return item, "same" if item.get("sha256") == ref.get("sha256") else "reworded"
+        if item.get("id") == ident:
+            return item, "same" if item.get("sha256") == sha else "reworded"
     return None, "missing"

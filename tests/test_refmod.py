@@ -27,10 +27,13 @@ class Cycles(unittest.TestCase):
         story.run_phase([*(self.inputs if inputs is None else inputs), self.first_path, *extra, "--made-at", story.T2, "--out", folder])
         return phasedoc.parse(self.last)[0]
 
-    def decision(self, item, word, by, reason="", sha=None):
+    def decision(self, item, word, by, reason="", sha=None, proposal=None):
         form = records.form("decision", library="notes", id=item["id"], sha256=sha or item["sha256"])
         form = form.replace('decision = ""', f'decision = "{word}"').replace('by = "person:"', f'by = "{by}"') \
-            .replace('made_at = ""', 'made_at = "2026-12-10T10:00:00Z"').replace('reason = ""', f'reason = "{reason}"')
+            .replace('made_at = ""', 'made_at = "2026-12-10T10:00:00Z"').replace('reason = ""', f'reason = "{reason}"') \
+            .replace('id = ""   # a plain token', f'id = "dec-{word}-{by.split(":")[0]}"   # a plain token', 1)
+        if proposal:
+            form = form.replace('# proposal = ""', f'proposal = "{proposal}"')
         return write(self.d, f"hub/{word}-{by.split(':')[0]}.toml", form)
 
     def test_the_first_cycle(self):
@@ -43,9 +46,10 @@ class Cycles(unittest.TestCase):
 
     def test_a_person_accepts_a_proposed_item_and_it_stays_set_without_the_decision(self):
         item = self.by_text["Archive the old report."]
-        two = self.second(self.decision(item, "accept", "person:lead-1"))
+        two = self.second(self.decision(item, "accept", "person:lead-1", proposal=item["id"]))
         self.assertEqual(next(i for i in two["items"] if i["id"] == item["id"])["state"], "current")
-        self.assertEqual([(c["item"], c["change"], c["cause"]["kind"]) for c in two["changes"]], [(item["id"], "changed", "decision")])
+        self.assertEqual([(c["item"], c["change"], c["cause"]["kind"]) for c in two["changes"]], [(item["id"], "added", "decision")])
+        self.assertEqual(two["proposed"], [])
         self.assertEqual(two["for_a_person"], [r for r in two["for_a_person"] if r["kind"] == "gap"])
         later = folder = self.d / "three"
         folder.mkdir()
@@ -61,13 +65,16 @@ class Cycles(unittest.TestCase):
         self.assertEqual(next(i for i in two["items"] if i["id"] == item["id"])["state"], "retired")
         two = self.second(self.decision(item, "accept", "model:bot"))
         self.assertEqual(next(i for i in two["items"] if i["id"] == item["id"])["state"], "proposed")
-        self.assertTrue(any("counts for nothing" in u["why"] for u in two["unused"]))
+        self.assertTrue(any("counts for nothing" in u["why"] and u["fault"] is False for u in two["unused"]))
+        self.assertIn("counts-for-nothing", [r["effect"] for r in two["read"]])
 
     def test_a_decision_on_an_item_that_changed_is_not_applied(self):
         item = self.by_text["Archive the old report."]
         two = self.second(self.decision(item, "accept", "person:lead-1", sha="a" * 64))
         self.assertEqual(next(i for i in two["items"] if i["id"] == item["id"])["state"], "proposed")
-        self.assertTrue(any("changed since" in u["why"] for u in two["unused"]))
+        self.assertEqual([(r["kind"], r["effect"]) for r in two["read"] if r["kind"] == "decision"], [("decision", "stale")])
+        stale = [r for r in two["for_a_person"] if r["text"] == phasedoc.STALE]
+        self.assertEqual([r["kind"] for r in stale], ["decision"])
 
     def test_the_owners_file_handed_in_again_without_the_line_retires_the_note_with_that_cause(self):
         write(self.d, "owner.txt", "Check the weekly figures against the source list.\nAsk the owner of the source list to confirm it.\n")
@@ -92,8 +99,8 @@ class Cycles(unittest.TestCase):
             .replace('by = "person:"', 'by = "person:operator"').replace('made_at = ""', 'made_at = "2026-12-10T10:00:00Z"')
         two = self.second(write(self.d, "hub/issue.toml", form))
         self.assertEqual(two["changes"], [])
-        self.assertEqual([p["item"] for p in two["proposed"]], [item["id"]])
-        self.assertIn(("decision", f"P-{item['id']}"), {(r["kind"], r["ref"]) for r in two["for_a_person"]})
+        self.assertEqual([p["item"] for p in two["proposed"]], [None, item["id"]])     # the new item still waits; the issue only proposes
+        self.assertIn(("decision", f"P-{item['id']}"), {(r["kind"], r["id"]) for r in two["for_a_person"]})
 
     def test_a_proposal_that_is_not_whole_is_an_unusable_input(self):
         bad = write(self.d, "proposals/proposal-9.toml", 'schema = "phase-proposal/1"\n')

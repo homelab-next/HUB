@@ -1,5 +1,6 @@
 # phase-decision/1: a person's decision about one item, until part 19 defines the hub's own. It names the item, not the document it was read in.
 schema = "phase-decision/1"
+id = "dec-1"   # a plain token you choose, used once among the proposals and decisions handed in
 decision = "accept"   # accept, reject
 reason = ""   # one line; required for reject
 by = "model:reviewer-bot"   # a model's decision counts for nothing
@@ -7,5 +8,6 @@ made_at = "2026-12-12T10:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
 
 [about]
 library = "notes"
-id = "NOTE-001"
-sha256 = "de9857fa1c6afb81f70d71bd0c50f305448e72205862e4837075d322be5a30e1"
+item = "NOTE-001"
+item_sha256 = "243d147d09ba6fa48982893cb5c3ee088c450c5c8e3bb6ad234e4b4a2c99ff30"
+# proposal = ""   # the ID of the proposed row this accepts or rejects

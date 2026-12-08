@@ -1,5 +1,6 @@
 # phase-proposal/1: turns a line of the owner's text into an item. Until a person takes it, the item is only proposed.
 schema = "phase-proposal/1"
+id = "prop-check"   # a plain token you choose, used once among the proposals and decisions handed in
 by = "person:analyst-1"   # who proposed it: person:, model: or persona:
 taken_by = "person:lead-1"   # the person who took it, or empty. Only a person: counts.
 

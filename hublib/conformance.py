@@ -14,14 +14,15 @@ import os
 import subprocess
 from pathlib import Path
 
-from . import describe, inputs as inputs_module, phasedoc, records, registry as registry_module
+from . import describe, inputs as inputs_module, lint, phasedoc, records, registry as registry_module
 from .text import HEX
 
 T1, T2, T3 = "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z", "2026-12-22T09:00:00Z"
 CASE = "C-0001"
 RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
          "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
-         "every-change-has-a-cause", "outcome-never-edits-an-item", "describe-says-17-7", "no-path-machine-or-account")
+         "every-change-has-a-cause", "outcome-never-edits-an-item", "describe-says-17-7", "checkers-agree",
+         "no-path-machine-or-account")
 
 
 class Result:
@@ -39,6 +40,8 @@ class Kit:
         self.registry = registry or registry_module.default()
         self.token = token
         self.count = 0
+        self.disagree = []
+        self.judged, self.alone = {}, {}
 
     # ---- running
     def folder(self, name):
@@ -68,12 +71,29 @@ class Kit:
         except ValueError:
             return code, None, out
 
+    def judge(self, path, paths=None):
+        """(problems, notes) of a document by the independent checker (hublib.lint): the oracle of the kit. `phasedoc.check`
+        is asked too; the two must agree on whether there is a problem, and a difference is kept for `checkers-agree`."""
+        table = self.registry.table()
+        if paths is None:
+            oracle = lint.check_file(path, table)
+            builder = phasedoc.check(path, registry=self.registry)
+        else:
+            oracle = lint.check_with_inputs(path, [str(p) for p in paths], table)
+            builder = phasedoc.check(path, paths, registry=self.registry)
+        if bool(oracle[0]) != bool(builder[0]):
+            self.disagree.append(f"{Path(path).name}: the independent checker says {oracle[0][:2]}, the library's says {builder[0][:2]}")
+        return oracle
+
     def document(self, paths, made_at, folder):
-        """(exit code, the path of the file written, its data) for a call with --out."""
+        """(exit code, the path of the file written, its data) for a call with --out. The document is judged on the way."""
         code, out, err = self.phase(paths, made_at, "--out", folder)
         name = phasedoc.file_name(self.token, made_at)
         path = Path(folder) / name
         data = phasedoc.parse(path)[0] if path.is_file() else None
+        if data is not None:
+            self.alone[path] = self.judge(path)                     # from the file alone ...
+            self.judged[path] = self.judge(path, paths)             # ... and given the inputs
         return code, path, data
 
     # ---- the rules
@@ -93,8 +113,8 @@ class Kit:
         if data is None:
             return False, "--json did not print JSON"
         text = self.phase(self.inputs, T1)[1]
-        if text != phasedoc.render(data):
-            return False, "the printed text is not what the data renders to"
+        if phasedoc.text_hash(phasedoc.text_above(text)) != data.get("text_sha256"):
+            return False, "the printed text is not the text that text_sha256 is the hash of"
         if raw != phasedoc.canonical(data).decode("utf-8") + "\n":
             return False, "--json is not the canonical JSON of the data block"
         if data.get("sha256") != phasedoc.data_hash(data):
@@ -123,7 +143,7 @@ class Kit:
             return False, f"no input at all: exit {code}; gaps are not a fault, exit 0"
         folder = self.folder("gaps")
         c, path, _ = self.document(self.inputs[1:], T1, folder)
-        found = phasedoc.check(path, self.inputs[1:])
+        found = self.judged.get(path, (["no document"], []))
         return (not found[0]), "; ".join(found[0][:3])
 
     def rule_bad_path(self):
@@ -185,11 +205,11 @@ class Kit:
         code, path, data = self.document(self.inputs, T1, folder)
         if data is None:
             return False, "no document was written"
-        problems, notes = phasedoc.check(path, self.inputs, registry=self.registry)
+        problems, notes = self.judged[path]
+        problems, notes = problems + self.alone[path][0], notes + self.alone[path][1]
         if problems or notes:
             return False, "; ".join([*problems, *notes][:4])
-        text, _ = path.read_text(encoding="utf-8"), None
-        if phasedoc.screens(text) > 2:
+        if phasedoc.screens(path.read_text(encoding="utf-8")) > 2:
             return False, "sections 1 to 5 take more than two screens"
         stdout = self.data(self.inputs)[1]
         if stdout != data:
@@ -215,9 +235,7 @@ class Kit:
             return False, "handed its own first document, the items changed"
         if second["changes"] or second["proposed"] != first["proposed"]:
             return False, "handed its own first document, `changes` is not empty"
-        if "Nothing changed since" not in second_path.read_text(encoding="utf-8"):
-            return False, "the document does not say nothing changed"
-        problems, notes = phasedoc.check(second_path, [*self.inputs, path], registry=self.registry)
+        problems, notes = self.judged[second_path]
         return not (problems or notes), "; ".join([*problems, *notes][:4])
 
     def rule_changes_exact(self):
@@ -229,13 +247,13 @@ class Kit:
         code, third_path, third = self.document(paths, T3, folder)
         if third is None:
             return False, f"the call with changed inputs gave exit {code} and no document"
-        problems, notes = phasedoc.check(third_path, paths, registry=self.registry)
+        problems, notes = self.judged[third_path]
         if problems:
             return False, "; ".join(problems[:4])
         if not third["changes"] and not third["proposed"]:
             return False, "an input changed and nothing in the document says so"
         want = phasedoc.diff(first, third)
-        got = [{k: r[k] for k in ("item", "change", "fields")} for r in third["changes"]]
+        got = [{k: r[k] for k in ("item", "change")} for r in third["changes"]]
         return got == want, "" if got == want else "`changes` is not exactly the difference of the items"
 
     def rule_every_change_has_a_cause(self):
@@ -250,7 +268,7 @@ class Kit:
             cause = row.get("cause")
             if not isinstance(cause, dict) or cause.get("kind") not in phasedoc.CAUSES:
                 return False, f"the change of {row.get('item')} has no cause of the kinds of 17.5"
-            if cause.get("input") not in known:
+            if cause.get("input") not in known and row in data["changes"]:
                 return False, f"the cause of {row.get('item')} is not among the inputs"
         return True, ""
 
@@ -273,6 +291,12 @@ class Kit:
         if second["items"] != first["items"] or second["changes"]:
             return False, "an outcome edited an item"
         return True, ""
+
+    def rule_checkers_agree(self):
+        """The independent checker and the library's own agree, for every document the kit made, on problem or none."""
+        if self.disagree:
+            return False, "; ".join(self.disagree[:3])
+        return True, f"{len(self.judged)} documents judged"
 
     def rule_no_machine(self):
         secrets = {str(self.work), str(Path.home()), *(str(Path(p).resolve().parent) for p in self.inputs),
@@ -315,7 +339,7 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("exit-codes", kit.rule_exit_codes), ("document-passes-check", kit.rule_document_passes_check),
              ("second-call-changes-nothing", kit.rule_second_call), ("changes-are-exact", kit.rule_changes_exact),
              ("every-change-has-a-cause", kit.rule_every_change_has_a_cause), ("outcome-never-edits-an-item", kit.rule_outcome_never_edits),
-             ("describe-says-17-7", kit.rule_describe)]
+             ("describe-says-17-7", kit.rule_describe), ("checkers-agree", kit.rule_checkers_agree)]
     results = []
     for name, step in steps:
         try:

@@ -20,7 +20,7 @@ class Examples(unittest.TestCase):
         self.assertEqual(make_examples.main([str(made)]), 0)
         self.assertEqual(files(made), files(EXAMPLES))
         self.assertEqual(sorted(files(EXAMPLES)), sorted(["case/NOTES_20261208T090000Z.md", "case/NOTES_20261215T090000Z.md",
-                                                          "case/owner.txt", "case/hub/decision-1.toml", "case/hub/issue-1.toml",
+                                                          "case/owner.txt", "case/hub/decision-1.toml", "case/hub/decision-2.toml", "case/hub/issue-1.toml",
                                                           "case/hub/outcome-1.toml", "case/hub/outcome-2.toml",
                                                           "case/proposals/proposal-1.toml", "case/proposals/proposal-2.toml",
                                                           "case/proposals/proposal-3.toml"]))
@@ -35,20 +35,25 @@ class Examples(unittest.TestCase):
         self.assertEqual(phasedoc.check(TWO, [CASE / "owner.txt", CASE / "proposals", CASE / "hub", ONE]), ([], []))
         self.assertEqual(phasedoc.check(TWO), ([], []))
 
-    def test_the_model_proposal_is_not_taken_and_waits_for_a_person(self):
-        for path in (ONE, TWO):
-            data = phasedoc.parse(path)[0]
-            item = next(i for i in data["items"] if i["text"] == "Archive the old report.")
-            self.assertEqual(item["state"], "proposed")
-            self.assertIn(("proposal", item["id"]), {(r["kind"], r["ref"]) for r in data["for_a_person"]})
-            self.assertIn("Take or leave: Archive the old report.", path.read_text(encoding="utf-8").split("## 3.")[0])
+    def test_the_model_proposal_is_not_taken_and_waits_for_a_person_until_a_person_decides(self):
+        data = phasedoc.parse(ONE)[0]
+        item = next(i for i in data["items"] if i["text"] == "Archive the old report.")
+        self.assertEqual(item["state"], "proposed")
+        self.assertIn(("proposal", item["id"]), {(r["kind"], r["id"]) for r in data["for_a_person"]})
+        self.assertIn("Take or leave: Archive the old report.", ONE.read_text(encoding="utf-8").split("## 3.")[0])
+        self.assertEqual([r["item"] for r in data["proposed"]], [None])
+        two = phasedoc.parse(TWO)[0]                    # a person's decision takes it; a model's counts for nothing
+        item = next(i for i in two["items"] if i["id"] == item["id"])
+        self.assertEqual(item["state"], "current")
+        self.assertEqual(sorted(r["effect"] for r in two["read"] if r["kind"] == "decision"), ["applied", "counts-for-nothing"])
 
     def test_cycle_two_changed_almost_nothing(self):
         one, two = phasedoc.parse(ONE)[0], phasedoc.parse(TWO)[0]
-        self.assertEqual([(r["item"], r["change"]) for r in two["changes"]], [("NOTE-002", "changed")])
+        self.assertEqual([(r["item"], r["change"], r["cause"]["kind"]) for r in two["changes"]],
+                         [("NOTE-001", "added", "decision"), ("NOTE-002", "changed", "proposal")])
         self.assertEqual(two["revised_from"], {"name": ONE.name, "sha256": one["sha256"]})
-        same = [i for i in two["items"] if i["id"] != "NOTE-002"]
-        self.assertEqual(same, [i for i in one["items"] if i["id"] != "NOTE-002"])
+        same = [i for i in two["items"] if i["id"] not in ("NOTE-001", "NOTE-002")]
+        self.assertEqual(same, [i for i in one["items"] if i["id"] not in ("NOTE-001", "NOTE-002")])
         self.assertEqual(phasedoc.verify_changes(one, two, two["changes"]), [])
 
     def test_an_outcome_naming_an_item_later_reworded_is_found_by_its_id(self):
@@ -66,6 +71,7 @@ class Examples(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertEqual(records.problems(records.read(path)[0]), [])
         self.assertFalse(records.counts(records.read(CASE / "hub" / "decision-1.toml")[0])[0])
+        self.assertTrue(records.counts(records.read(CASE / "hub" / "decision-2.toml")[0])[0])
         taken = {p.name: records.taken(records.read(p)[0]) for p in (CASE / "proposals").glob("*.toml")}
         self.assertEqual(taken, {"proposal-1.toml": True, "proposal-2.toml": True, "proposal-3.toml": False})
 

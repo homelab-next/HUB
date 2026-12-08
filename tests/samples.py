@@ -19,17 +19,22 @@ def data(**over):
             phasedoc.new_item("NOTE-003", "note", "Retire the old report.", state="proposed"),
             phasedoc.new_item("TASK-001", "task", "Do the first thing.", detail="routine"),
         ],
-        "assumptions": [{"id": "A-1", "text": "The figures are weekly.", "stands_in_for": "the period"}],
+        "assumptions": [{"id": "A-1", "text": "The figures are weekly.", "stands_for": "the period"}],
         "gaps": [{"id": "G-1", "text": "No owner is named.", "closes": "name an owner", "for": "person"},
                  {"id": "G-2", "text": "No source list.", "closes": "hand in the list", "for": "hub"}],
-        "changes": [], "proposed": [], "asked": [], "answers": [],
-        "read": [{"kind": "lesson", "input": H3, "id": "LRN-0001", "done": "nothing", "changed": False}],
+        "changes": [], "asked": [], "answers": [],
+        "proposed": [{"id": "NOTE-003", "item": None, "change": "added", "text": "Retire the old report.",
+                      "cause": {"kind": "proposal", "input": H3, "id": "prop-3", "name": "proposal-3.toml"}}],
+        "read": [{"kind": "lesson", "input": H3, "id": "LRN-0001", "effect": "nothing-to-change"}],
         "unused": [{"name": "junk.bin", "why": "not text", "fault": True}],
         "suggested_timing": [{"text": "weekly, on a Monday", "label": "suggestion"}],
     }
     base.update(over)
+    if "proposed" not in over:               # the default proposed row goes with the default proposed item
+        base["proposed"] = [r for r in base["proposed"] if any(i.get("id") == r["id"] and i.get("state") == "proposed"
+                                                               for i in base["items"] if isinstance(i, dict))]
     return copy.deepcopy(base)
 
 
 def made(**over):
-    return phasedoc.make(data(**over))
+    return phasedoc.make(data(**over), strict=False)

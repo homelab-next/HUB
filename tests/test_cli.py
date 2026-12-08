@@ -109,7 +109,7 @@ class Forms(unittest.TestCase):
     def test_decision_new(self):
         code, out, _ = inproc(["decision", "new", DOC, "NOTE-001"])
         record, _ = records.read(out)
-        self.assertEqual((code, record["schema"], record["about"]["id"]), (0, "phase-decision/1", "NOTE-001"))
+        self.assertEqual((code, record["schema"], record["about"]["item"]), (0, "phase-decision/1", "NOTE-001"))
 
     def test_issue_new_with_and_without_a_document(self):
         record, _ = records.read(inproc(["issue", "new", DOC, "NOTE-001"])[1])

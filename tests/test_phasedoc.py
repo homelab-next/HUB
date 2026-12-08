@@ -65,7 +65,7 @@ class Shape(unittest.TestCase):
 
     def test_section_two_lists_every_gap_and_proposal_for_a_person(self):
         d = block_of(made())
-        kinds = {(r["kind"], r["ref"]) for r in d["for_a_person"]}
+        kinds = {(r["kind"], r["id"]) for r in d["for_a_person"]}
         self.assertEqual(kinds, {("gap", "G-1"), ("proposal", "NOTE-003")})
         two = made().split("## 3.")[0]
         self.assertIn("G-1", two)
@@ -73,12 +73,14 @@ class Shape(unittest.TestCase):
         self.assertNotIn("G-2", two)
 
     def test_a_proposed_change_is_a_decision_waited_for(self):
-        row = {"id": "P-1", "item": "NOTE-001", "text": "Drop it.", "cause": {"kind": "lesson", "input": H3}}
-        d = block_of(made(proposed=[row]))
-        self.assertIn(("decision", "P-1"), {(r["kind"], r["ref"]) for r in d["for_a_person"]})
+        row = {"id": "P-1", "item": "NOTE-001", "change": "changed", "text": "Drop it.",
+               "cause": {"kind": "lesson", "input": H3, "id": "LRN-0001"}}
+        new = data()["proposed"]
+        d = block_of(made(proposed=[*new, row]))
+        self.assertIn(("decision", "P-1"), {(r["kind"], r["id"]) for r in d["for_a_person"]})
 
     def test_nothing_waiting_says_so(self):
-        text = made(items=[], gaps=[], proposed=[])
+        text = made(items=[], gaps=[])
         self.assertIn("Nothing waits for a person.", text)
 
     def test_a_legend_once_per_kind_and_alike_rows_are_a_table(self):
@@ -110,18 +112,18 @@ class Shape(unittest.TestCase):
         self.assertIn(H3, eight)
 
     def test_a_lesson_that_changes_nothing_is_one_line(self):
-        read = [{"kind": "lesson", "input": H3, "id": f"LRN-000{i}", "done": "nothing", "changed": False} for i in range(1, 5)]
+        read = [{"kind": "lesson", "input": H3, "id": f"LRN-000{i}", "effect": "nothing-to-change"} for i in range(1, 5)]
         text = made(read=read)
         lines = [l for l in text.split("## 9.")[0].splitlines() if "LRN-" in l]
         self.assertEqual(len(lines), 1)
         self.assertIn("Read and changed nothing:", lines[0])
-        text = made(read=read + [{"kind": "lesson", "input": H3, "id": "LRN-0009", "done": "added NOTE-004", "changed": True}])
-        self.assertIn("Read and acted on:", text)
+        text = made(read=read + [{"kind": "lesson", "input": H3, "id": "LRN-0009", "effect": "applied"}])
+        self.assertIn("Read and acted on or set aside:", text)
         self.assertEqual(len([l for l in text.split("## 9.")[0].splitlines() if "LRN-0009" in l]), 1)
 
     def test_first_document_and_no_change_say_so(self):
         self.assertIn("first of its kind", made())
-        d = data(revised_from={"name": "NOTES_20261201T100000Z.md", "sha256": H3})
+        d = data(revised_from={"name": "NOTES_20261201T100000Z.md", "sha256": H3}, items=[], gaps=[])
         self.assertIn("Nothing changed since NOTES_20261201T100000Z.md.", phasedoc.make(d))
 
     def test_screens_counts_forty_lines_of_one_hundred_and_twenty(self):
@@ -157,8 +159,9 @@ class ItemHash(unittest.TestCase):
         base.update(kw)
         return base
 
-    def test_it_covers_kind_text_and_the_ids_it_rests_on(self):
+    def test_it_covers_id_kind_text_and_the_ids_it_rests_on(self):
         base = phasedoc.item_sha256(self.item())
+        self.assertNotEqual(base, phasedoc.item_sha256(self.item(id="X-2")))
         self.assertNotEqual(base, phasedoc.item_sha256(self.item(kind="j")))
         self.assertNotEqual(base, phasedoc.item_sha256(self.item(text="u")))
         self.assertNotEqual(base, phasedoc.item_sha256(self.item(rests_on=[{"input": H1, "id": "A-2"}])))
@@ -166,7 +169,9 @@ class ItemHash(unittest.TestCase):
     def test_it_does_not_cover_the_input_hashes_or_the_state(self):
         base = phasedoc.item_sha256(self.item())
         self.assertEqual(base, phasedoc.item_sha256(self.item(rests_on=[{"input": H2, "id": "A-1"}])))
-        self.assertEqual(base, phasedoc.item_sha256(self.item(state="retired", detail="x")))
+        self.assertEqual(base, phasedoc.item_sha256(self.item(state="retired")))
+        for key, value in (("detail", "x"), ("group", "g"), ("recommended", True), ("because", "y")):
+            self.assertNotEqual(base, phasedoc.item_sha256(self.item(**{key: value})))
 
     def test_a_new_upstream_document_does_not_change_the_item(self):
         a = phasedoc.make(data(items=[phasedoc.new_item("N-1", "note", "t", rests_on=[{"input": H1, "id": "A"}])]))
@@ -278,13 +283,13 @@ class DataRules(unittest.TestCase):
         self.assertTrue(any(word in p for p in found), found)
 
     def test_library_must_be_a_token_of_the_registry(self):
-        self.has(self.problems(library="nosuch"), "not in the registry")
+        self.has(self.problems(library="nosuch"), "not a module of the registry")
         self.has(self.problems(library="strat2task"), "alias")
 
     def test_state_is_one_of_three(self):
         d = data()
         d["items"][0]["state"] = "done"
-        self.has(checked(phasedoc.make(d), self)[0], "state is not one of")
+        self.has(checked(phasedoc.make(d, strict=False), self)[0], "state is not one of")
 
     def test_an_id_has_the_shape_of_the_library(self):
         self.has(self.problems(items=[phasedoc.new_item("n-1", "note", "t")]), "shape")
@@ -299,11 +304,11 @@ class DataRules(unittest.TestCase):
     def test_a_recommendation_needs_a_reason(self):
         d = data()
         d["items"][1].pop("because")
-        self.has(checked(phasedoc.make(d), self)[0], "no reason")
+        self.has(checked(phasedoc.make(d, strict=False), self)[0], "because")
 
     def test_every_gap_says_what_would_close_it_and_for_whom(self):
         self.has(self.problems(gaps=[{"id": "G-1", "text": "x", "closes": "", "for": "person"}]), "close")
-        self.has(self.problems(gaps=[{"id": "G-1", "text": "x", "closes": "y", "for": "nobody"}]), "for is")
+        self.has(self.problems(gaps=[{"id": "G-1", "text": "x", "closes": "y", "for": "nobody"}]), "not a module of the registry")
         self.assertEqual(self.problems(gaps=[{"id": "G-1", "text": "x", "closes": "y", "for": "learn"}]), [])
         self.has(self.problems(gaps=[{"id": "G-1", "text": "x", "closes": "y", "for": "attackhunt"}]), "alias")
 
@@ -311,20 +316,20 @@ class DataRules(unittest.TestCase):
         self.has(self.problems(suggested_timing=[{"text": "monthly", "label": "plan"}]), "suggestion")
 
     def test_every_built_from_row_has_a_hash_and_a_name_with_no_path(self):
-        self.has(self.problems(built_from=[{"name": "a.txt", "kind": "text"}]), "no hash")
+        self.has(self.problems(built_from=[{"name": "a.txt", "kind": "text"}]), "sha256 is missing")
         self.has(self.problems(built_from=[{"name": "dir/a.txt", "kind": "text", "sha256": H1}]), "no folder path")
-        self.has(self.problems(built_from=[{"name": "a", "kind": "folder", "sha256": H1}]), "count")
+        self.has(self.problems(built_from=[{"name": "a", "kind": "folder", "sha256": H1}]), "count of its members")
         self.has(self.problems(built_from=[{"name": "a", "kind": "weird", "sha256": H1}]), "kind")
 
     def test_every_change_names_a_cause(self):
         old = data()
         new = data(items=[*old["items"], phasedoc.new_item("NOTE-004", "note", "New.")])
         new["revised_from"] = {"name": "NOTES_20261201T100000Z.md", "sha256": H3}
-        new["changes"] = [{"item": "NOTE-004", "change": "added", "fields": []}]
-        self.has(checked(phasedoc.make(new), self)[0], "no cause")
-        new["changes"][0]["cause"] = {"kind": "proposal", "input": H1}
+        new["changes"] = [{"item": "NOTE-004", "change": "added"}]
+        self.has(checked(phasedoc.make(new, strict=False), self)[0], "cause is missing")
+        new["changes"][0]["cause"] = {"kind": "proposal", "input": H1, "id": "prop-9"}
         self.assertEqual(checked(phasedoc.make(new), self)[0], [])
-        new["changes"][0]["cause"] = {"kind": "proposal", "input": "9" * 64}
+        new["changes"][0]["cause"] = {"kind": "proposal", "input": "9" * 64, "id": "prop-9"}
         self.assertEqual(checked(phasedoc.make(new), self)[0], [])      # a folder is among the inputs: a member may be the cause
         new["built_from"] = new["built_from"][:1]
         self.has(checked(phasedoc.make(new), self)[0], "not among what the document was built from")
@@ -340,30 +345,28 @@ class DataRules(unittest.TestCase):
         self.has(self.problems(asked=asked), "no answer and no gap")
         gap = {"id": "G-3", "text": "No answer.", "closes": "ask path", "for": "path", "question": "Q-1"}
         self.assertEqual(self.problems(asked=asked, gaps=[gap]), [])
-        self.assertEqual(self.problems(asked=asked, answers=[{"question": "Q-1", "sha256": H1}]), [])
-        self.has(self.problems(asked=asked, answers=[{"question": "Q-9", "sha256": H1}]), "not asked")
+        self.assertEqual(self.problems(asked=asked, answers=[{"asked": "Q-1", "input": H1}]), [])
+        self.has(self.problems(asked=asked, answers=[{"asked": "Q-9", "input": H1}]), "not asked")
 
     def test_no_machine_path_or_clock_time_and_the_family_names_are_fine(self):
-        for what, text in (("path", "Look in /srv/data/tables"), ("clock", "Started at 2026-12-08T10:15:00Z"),
-                           ("host", "Run on testhost today"), ("account", "Owned by testuser")):
+        for what, text, word in (("path", "Look in /srv/data/tables", "absolute path"),
+                                 ("clock", "Started at 2026-12-08T10:15:00Z", "clock time"),
+                                 ("host", "Run on testhost today", "the machine or the account"),
+                                 ("account", "Owned by testuser", "the machine or the account")):
             with self.subTest(what):
-                problems, notes = checked(made(items=[phasedoc.new_item("NOTE-001", "note", text)]), self)
-                self.assertEqual(problems, [])
-                self.assertTrue(notes, "no inputs: a note that it may be handed-in text")
+                problems, _ = checked(made(items=[phasedoc.new_item("NOTE-001", "note", text)]), self)
+                self.has(problems, word)
+                # a row that carries what was handed in is not scanned (R8)
+                carried = phasedoc.new_item("NOTE-001", "note", text, carried=True)
+                self.assertEqual(checked(made(items=[carried]), self), ([], []))
         ok = made(headline="Revised from NOTES_20261201T100000Z.md", items=[phasedoc.new_item("NOTE-001", "note", "and/or 12:30 or 3/4")])
         self.assertEqual(checked(ok, self), ([], []))
 
-    def test_a_path_that_no_input_holds_is_a_problem_and_one_that_an_input_holds_is_not(self):
-        folder = tmp(self)
-        given = write(folder, "owner.txt", "Look in /srv/data/tables for the list\n")
-        from hublib import inputs
-        row = inputs.built_from([given])[0]
-        d = data(built_from=[row], items=[phasedoc.new_item("NOTE-001", "note", "Look in /srv/data/tables for the list")])
-        problems, _ = checked(phasedoc.make(d), self, inputs=[given])
-        self.assertEqual(problems, [])
-        d = data(built_from=[row], items=[phasedoc.new_item("NOTE-001", "note", "Look in /srv/other/tables")])
-        problems, _ = checked(phasedoc.make(d), self, inputs=[given])
-        self.has(problems, "absolute path")
+    def test_a_name_may_hold_what_a_path_holds(self):
+        row = {"name": "a.txt", "kind": "text", "sha256": H1}
+        d = data(built_from=[row], unused=[{"name": "/srv/x/y", "why": "not text", "fault": True}])
+        found, _ = checked(phasedoc.make(d, strict=False), self)
+        self.assertEqual([p for p in found if "absolute path" in p], [])
 
     def test_the_real_machine_names_are_looked_for_by_default(self):
         names = phasedoc.machine_names()
@@ -385,34 +388,52 @@ class Compare(unittest.TestCase):
         new = json.loads(json.dumps(old))
         return old, new
 
+    @staticmethod
+    def reword(item, text):
+        item["text"] = text
+        item["sha256"] = phasedoc.item_sha256(item)
+
     def test_diff_is_the_difference_in_items(self):
         old, new = self.pair()
         self.assertEqual(phasedoc.diff(old, new), [])
-        new["items"][0]["text"] = "Reworded."
+        self.reword(new["items"][0], "Reworded.")
         new["items"][1]["state"] = "retired"
         new["items"].append(phasedoc.new_item("NOTE-009", "note", "Added."))
-        rows = {(r["item"], r["change"]): r["fields"] for r in phasedoc.diff(old, new)}
-        self.assertEqual(rows, {("NOTE-001", "changed"): ["text"], ("NOTE-002", "retired"): ["state"], ("NOTE-009", "added"): []})
+        new["items"][-1]["sha256"] = phasedoc.item_sha256(new["items"][-1])
+        new["items"][2]["state"] = "current"                      # a proposed item that a person took is `added`
+        rows = {(r["item"], r["change"]) for r in phasedoc.diff(old, new)}
+        self.assertEqual(rows, {("NOTE-001", "changed"), ("NOTE-002", "retired"), ("NOTE-003", "added"), ("NOTE-009", "added")})
 
-    def test_a_dropped_item_is_removed_and_a_problem(self):
+    def test_a_proposed_item_is_never_in_changes_and_a_new_one_current_or_retired_is(self):
+        old, new = self.pair()
+        new["items"].append(dict(phasedoc.new_item("NOTE-010", "note", "New, proposed.", state="proposed")))
+        new["items"].append(dict(phasedoc.new_item("NOTE-011", "note", "New, retired.", state="retired")))
+        self.assertEqual(phasedoc.diff(old, new), [{"item": "NOTE-011", "change": "retired"}])
+
+    def test_a_dropped_item_is_a_problem(self):
         old, new = self.pair()
         new["items"].pop()
-        self.assertEqual(phasedoc.diff(old, new), [{"item": "TASK-001", "change": "removed", "fields": []}])
-        cause = {"kind": "decision", "input": H1}
-        found = phasedoc.verify_changes(old, new, [{"item": "TASK-001", "change": "removed", "fields": [], "cause": cause}])
+        found = phasedoc.verify_changes(old, new, [])
         self.assertTrue(any("never dropped" in p for p in found))
+
+    def test_a_retired_item_does_not_come_back_nor_a_current_one_become_proposed_again(self):
+        old, new = self.pair()
+        old["items"][0]["state"] = "retired"
+        self.assertTrue(any("never reused" in p for p in phasedoc.verify_changes(old, new, [])))
+        old, new = self.pair()
+        new["items"][0]["state"] = "proposed"
+        self.assertTrue(any("proposed again" in p for p in phasedoc.verify_changes(old, new, [])))
 
     def test_verify_changes_is_exact(self):
         old, new = self.pair()
-        new["items"][0]["text"] = "Reworded."
-        cause = {"kind": "owner-line", "input": H1}
-        good = [{"item": "NOTE-001", "change": "changed", "fields": ["text"], "cause": cause}]
+        self.reword(new["items"][0], "Reworded.")
+        cause = {"kind": "owner-line", "input": H1, "id": "ln-000000000000"}
+        good = [{"item": "NOTE-001", "change": "changed", "cause": cause}]
         self.assertEqual(phasedoc.verify_changes(old, new, good), [])
         self.assertTrue(phasedoc.verify_changes(old, new, []))                                      # missing
-        self.assertTrue(phasedoc.verify_changes(old, new, good + [{"item": "NOTE-002", "change": "changed", "fields": ["text"], "cause": cause}]))
+        self.assertTrue(phasedoc.verify_changes(old, new, good + [{"item": "NOTE-002", "change": "changed", "cause": cause}]))
         self.assertTrue(phasedoc.verify_changes(old, new, good + good))                              # twice
-        self.assertTrue(phasedoc.verify_changes(old, new, [dict(good[0], fields=["state"])]))        # wrong keys
-        self.assertTrue(phasedoc.verify_changes(old, new, [{k: v for k, v in good[0].items() if k != "cause"}]))
+        self.assertTrue(phasedoc.verify_changes(old, new, [dict(good[0], change="added")]))          # the wrong word
 
 
 class WithInputs(unittest.TestCase):
@@ -439,7 +460,7 @@ class WithInputs(unittest.TestCase):
     def test_every_built_from_hash_matches_an_input(self):
         other = write(self.folder, "other.txt", "different\n")
         found, _ = self.check(self.made(), inputs=[other])
-        self.assertTrue(any("no input's" in p for p in found))
+        self.assertTrue(any("no input handed in" in p for p in found), found)
 
     def test_rests_on_names_an_item_its_input_holds(self):
         item = phasedoc.new_item("NOTE-001", "note", "Check.", rests_on=[{"input": self.sha, "id": "ln-000000000000"}])
@@ -454,23 +475,22 @@ class WithInputs(unittest.TestCase):
             phasedoc.new_item("NOTE-001", "note", "Check, reworded.", rests_on=[{"input": self.sha, "id": self.lid}])],
                       gaps=[], assumptions=[], read=[], unused=[], suggested_timing=[],
                       revised_from={"name": "NOTES_20261201T100000Z.md", "sha256": d1["sha256"]})
-        second["built_from"] = sorted(self.rows + [{"name": "NOTES_20261201T100000Z.md", "kind": "document", "sha256": d1["sha256"]}],
+        second["built_from"] = sorted(self.rows + [{"name": "NOTES_20261201T100000Z.md", "kind": "phase-document", "sha256": d1["sha256"]}],
                                       key=lambda r: r["name"])
         found, _ = checked(phasedoc.make(second), self, inputs=[self.owner, earlier])
         self.assertTrue(any("no row for it" in p for p in found), found)
-        second["changes"] = [{"item": "NOTE-001", "change": "changed", "fields": ["sha256", "text"],
-                              "cause": {"kind": "owner-line", "input": self.sha, "id": self.lid}}]
+        second["changes"] = [{"item": "NOTE-001", "change": "changed",
+                              "cause": {"kind": "upstream-item", "input": d1["sha256"], "id": "NOTE-001"}}]
         self.assertEqual(checked(phasedoc.make(second), self, inputs=[self.owner, earlier])[0], [])
         second["changes"][0]["cause"]["input"] = "9" * 64
         found, _ = checked(phasedoc.make(second), self, inputs=[self.owner, earlier])
         self.assertTrue(any("not among the inputs" in p for p in found))
 
-    def test_without_the_earlier_document_a_note_says_it_cannot_be_checked(self):
+    def test_a_revised_from_that_is_not_among_the_inputs_is_a_problem(self):
         d = data(built_from=self.rows, revised_from={"name": "NOTES_20261201T100000Z.md", "sha256": H3}, items=[], gaps=[],
                  assumptions=[], read=[], unused=[], suggested_timing=[])
         found, notes = self.check(phasedoc.make(d))
-        self.assertEqual(found, [])
-        self.assertTrue(any("not handed in" in n for n in notes))
+        self.assertTrue(any("revised_from" in p for p in found), found)
 
 
 if __name__ == "__main__":

@@ -16,8 +16,9 @@ from .text import norm
 
 MAX_BYTES = phasedoc.MAX_BYTES
 MAX_MEMBERS = 1000
-MAX_LINE = 2000
-KINDS = phasedoc.INPUT_KINDS
+MAX_RECORD = 200_000
+KINDS = ("document", "record", "folder", "catalogue", "answer", "text", "unused")
+ROW_KIND = {"document": "phase-document", "unused": "unusable"}   # the names of 17.4 in `built_from`
 RECORD_KINDS = ("record", "document", "catalogue", "answer")
 CATALOGUE = "library-catalogue/1"
 ANSWER = "library-answer/1"
@@ -32,7 +33,7 @@ class Input:
         self.members, self.why, self.fault, self.children, self.edited_text = members, why, fault, list(children), edited_text
 
     def row(self):
-        row = {"name": self.name, "kind": self.kind, "sha256": self.sha256}
+        row = {"name": self.name, "kind": ROW_KIND.get(self.kind, self.kind), "sha256": self.sha256}
         if self.kind == "folder":
             row["members"] = self.members
         return row
@@ -43,7 +44,13 @@ class Input:
 
 def line_id(line):
     """The ID of a line of the owner's text: its own text, folded, hashed. An edit elsewhere in the file does not move it."""
-    return "ln-" + sha256_bytes(norm(line[:MAX_LINE]).encode("utf-8"))[:12]
+    return "ln-" + sha256_bytes(norm(line).encode("utf-8"))[:12]
+
+
+def lesson_id(record_hash):
+    """The lesson ID of a phase-issue/1 (17.12): `iss-` and the first 12 hex digits of the SHA-256 of `iss:` and the record's hash,
+    so that the ID is not itself a prefix of a hash."""
+    return "iss-" + sha256_bytes(("iss:" + record_hash).encode("utf-8"))[:12]
 
 
 def source_lines(text):
@@ -87,6 +94,8 @@ def read_file(path):
         return _unused(name, "not text", sha256_bytes(raw))
     suffix = path.suffix.lower()
     if suffix in (".json", ".toml"):
+        if len(raw) > MAX_RECORD:
+            return _unused(name, f"too large for a record (the limit is {MAX_RECORD} bytes)", sha256_bytes(raw))
         try:
             if suffix == ".json":
                 value = phasedoc.loads(text)
@@ -102,7 +111,7 @@ def read_file(path):
         if data.get("sha256") != phasedoc.data_hash(data):
             return _unused(name, "a phase document whose data was edited by hand", sha256_bytes(raw))
         found = Input(name, "document", data["sha256"], data)
-        if full != phasedoc.render(data):
+        if phasedoc.edited(full, data):
             found.edited_text = True
         return found
     if any("block" in f and "no block" not in f for f in faults):
@@ -221,18 +230,54 @@ class Loaded:
         return [i.row() for i in self.items if i.sha256]
 
     def unused(self):
-        """The `unused` rows for what could not be used. Each has name, why, and fault: true where 17.2 says exit 3."""
+        """The `unused` rows for what could not be used: {name, why, fault}. fault is true where 17.2 says exit 3: an input that
+        cannot be read, a cut at a limit, an edit of the text by hand."""
         rows = []
-        for i in self.items:
+        for i in self._all():
             if i.kind == "unused":
                 rows.append({"name": i.name, "why": i.why, "fault": True})
             elif i.kind == "folder":
-                rows += [{"name": i.name, "why": why, "fault": why.startswith(("cut", ))
-                          or "look like records" in why} for why in i.why]
+                rows += [{"name": i.name, "why": why, "fault": why.startswith("cut") or "look like records" in why}
+                         for why in i.why]
             if i.edited_text:
                 rows.append({"name": i.name, "why": "its text was edited by hand: the data was used, the text was not",
                              "fault": True})
         return rows
+
+    def ids_by_hash(self):
+        """{hash: the IDs the input holds}: the items of a document, the line IDs of a text, the IDs of a catalogue's items, the
+        `id` of a record (a phase-issue/1 has `iss-` and 12 hex digits of its hash), and for a folder those of its members."""
+        found = {}
+        for i in self._all():
+            if not i.sha256:
+                continue
+            ids = set()
+            if i.kind == "document":
+                ids = {x.get("id") for x in i.value.get("items", []) if isinstance(x.get("id"), str)}
+            elif i.kind == "text":
+                ids = {line_id(line) for _, line in i.lines()}
+            elif i.kind == "catalogue":
+                ids = {x.get("id") for x in i.value.get("items", []) if isinstance(x, dict) and isinstance(x.get("id"), str)}
+            elif i.kind in ("record", "answer"):
+                ids = {i.value["id"]} if isinstance(i.value.get("id"), str) else set()
+                if i.value.get("schema") == "phase-issue/1":
+                    ids.add(lesson_id(i.sha256))
+            elif i.kind == "folder":
+                for child in i.children:
+                    ids |= self._ids_of_child(child)
+            found.setdefault(i.sha256, set()).update(ids)
+        return found
+
+    @staticmethod
+    def _ids_of_child(child):
+        if child.kind == "document":
+            return {x.get("id") for x in child.value.get("items", []) if isinstance(x.get("id"), str)}
+        if child.kind == "catalogue":
+            return {x.get("id") for x in child.value.get("items", []) if isinstance(x, dict) and isinstance(x.get("id"), str)}
+        ids = {child.value["id"]} if isinstance(child.value, dict) and isinstance(child.value.get("id"), str) else set()
+        if isinstance(child.value, dict) and child.value.get("schema") == "phase-issue/1":
+            ids.add(lesson_id(child.sha256))
+        return ids
 
     def recheck(self, old, item):
         """Whether an item of the earlier document `old` still holds (17.4, 'not handed in is not taken back'):
@@ -293,8 +338,8 @@ def match_proposal(proposal, loaded):
     files = [i for i in loaded.texts() if i.name == source["file"]]
     if not files:
         return Match("file-not-handed-in")
-    want = norm(source["text"][:MAX_LINE])
-    hits = [(i, n, line) for i in files for n, line in i.lines() if norm(line[:MAX_LINE]) == want]
+    want = norm(source["text"])
+    hits = [(i, n, line) for i in files for n, line in i.lines() if norm(line) == want]
     if not hits:
         return Match("line-gone")
     hint = source.get("line")

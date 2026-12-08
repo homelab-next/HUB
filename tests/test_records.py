@@ -6,6 +6,7 @@ from .samples import H1, H2
 from .support import tmp, write
 
 REF = {"library": "plans", "id": "PLN-0001", "sha256": H1}
+ABOUT = {"library": "plans", "item": "PLN-0001", "item_sha256": H1}
 WHEN = "2026-12-08T10:00:00Z"
 
 
@@ -24,14 +25,14 @@ def issue(**over):
 
 
 def proposal(**over):
-    base = {"schema": "phase-proposal/1", "source": {"file": "owner.txt", "text": "Check the figures.", "sha256": H1, "line": 3},
+    base = {"schema": "phase-proposal/1", "id": "prop-1", "source": {"file": "owner.txt", "text": "Check the figures.", "sha256": H1, "line": 3},
             "becomes": {"library": "notes", "kind": "note", "text": "Check the figures."}, "by": "model:drafter", "taken_by": ""}
     base.update(over)
     return base
 
 
 def decision(**over):
-    base = {"schema": "phase-decision/1", "about": dict(REF), "decision": "accept", "reason": "", "by": "person:reviewer",
+    base = {"schema": "phase-decision/1", "id": "dec-1", "about": dict(ABOUT), "decision": "accept", "reason": "", "by": "person:reviewer",
             "made_at": WHEN}
     base.update(over)
     return base

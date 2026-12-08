@@ -25,6 +25,10 @@ class Registry:
         token = self.alias.get(word) if isinstance(word, str) else None
         return self.modules.get(token)
 
+    def table(self):
+        """The registry as the data a checker reads: {"module": [one table per module]} (kinds as a table of shapes)."""
+        return {"module": [dict(m) for m in self.modules.values()]}
+
     def tokens(self):
         return sorted(self.modules)
 
