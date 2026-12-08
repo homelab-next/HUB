@@ -1751,7 +1751,7 @@ def _check_proposal(rec, rep, reg):
             rep.hard(r, f"becomes.kind is not an item kind of {mod['token']}")
         elif not _line(bec.get("kind")):
             rep.hard(r, "becomes.kind is one line")
-        if "id" in bec and not _token(bec["id"]):
+        if bec.get("id") not in (None, "") and not _token(bec["id"]):
             rep.hard(r, "becomes.id is a plain token")
         if mod is not None and bec.get("id") and _isstr(bec.get("kind")):
             shape = reg.shape(mod["token"], bec["kind"])
