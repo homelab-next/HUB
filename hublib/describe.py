@@ -21,6 +21,9 @@ PHASE_KEYS = {
     "complete_input": "the input that, when complete, lets it answer with no gaps",
 }
 
+# an optional key (17.3, A8): a module that prints a view of its document for one reader says how to ask for one
+VIEW_KEY = "view"
+
 
 def phase_problems(said):
     """What a module's describe lacks of 17.7: [] when the `phase` key says everything."""
@@ -40,6 +43,12 @@ def phase_problems(said):
         for key in ("id_shape", "same_thing"):
             if isinstance(phase.get(key), dict) and set(phase["item_kinds"]) != set(phase[key]):
                 found.append(f"phase.{key} has an entry for each item kind and no other")
+    if VIEW_KEY in phase:
+        view = phase[VIEW_KEY]
+        if not (isinstance(view, dict) and set(view) == {"option", "values"} and isinstance(view["option"], str)
+                and view["option"].startswith("--") and isinstance(view["values"], list) and view["values"]
+                and all(isinstance(v, str) and v for v in view["values"])):
+            found.append("phase.view is {option: `--...`, values: a list of the values to try}")
     if isinstance(phase.get("inputs"), list):
         found += [f"phase.inputs names {x}, which is not a kind of 17.4" for x in phase["inputs"] if x not in phasedoc.INPUT_KINDS]
     return found
@@ -91,6 +100,7 @@ def build():
             "outcome_results": list(records.RESULTS), "issue_kinds": list(records.ISSUE_KINDS),
         },
         "phase": None,
+        "part17_revision": phasedoc.REVISION,
         "phase_describe_keys": dict(PHASE_KEYS),
         "private_inputs": [],
         "exit": {"0": "done", "1": "refused or a failed check", "2": "input it does not know", "3": "served, with a note"},

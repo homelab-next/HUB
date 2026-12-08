@@ -36,7 +36,13 @@ class Input:
         row = {"name": self.name, "kind": ROW_KIND.get(self.kind, self.kind), "sha256": self.sha256}
         if self.kind == "folder":
             row["members"] = self.members
+        if self.is_view():
+            row["view_of"] = self.value["view_of"]              # A8: a module handed a view names what it is a view of
         return row
+
+    def is_view(self):
+        """Whether this is a phase document that is a view (A8): it carries `view_of`. A view is read, never `revised_from`."""
+        return self.kind == "document" and isinstance(self.value, dict) and "view_of" in self.value
 
     def lines(self):
         return source_lines(self.text) if self.kind == "text" else []
@@ -62,8 +68,32 @@ def _unused(name, why, sha=None):
     return Input(name, "unused", sha=sha, why=why, fault=True)
 
 
-def _from_value(name, raw, value):
+def row_ids(record):
+    """The IDs of the rows a record holds (A4): the text `row` of each object of its list `row` (a ledger such as `eval-ledger/1`)."""
+    rows = record.get("row") if isinstance(record, dict) else None
+    return {r["row"] for r in rows if isinstance(r, dict) and isinstance(r.get("row"), str)} if isinstance(rows, list) else set()
+
+
+def _encodable(value):
+    """Whether every text in a value (keys too) can be encoded as UTF-8: no lone surrogate."""
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+    if isinstance(value, dict):
+        return all(_encodable(k) and _encodable(v) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return all(_encodable(v) for v in value)
+    return True
+
+
+def _from_value(name, raw, value, registry=None):
+    registry = registry or registry_module.default()
     schema = value.get("schema") if isinstance(value, dict) else None
+    if not _encodable(value):
+        return _unused(name, "its text cannot be encoded as UTF-8 (a lone surrogate)", sha256_bytes(raw))
     if not isinstance(schema, str):
         return _unused(name, "a record with no schema", sha256_bytes(raw))
     if schema == phasedoc.SCHEMA:
@@ -72,12 +102,12 @@ def _from_value(name, raw, value):
         return Input(name, "catalogue", sha256(value), value)
     if schema == ANSWER:
         return Input(name, "answer", sha256(value), value)
-    if schema in registry_module.default().schemas():
+    if schema in registry.schemas():
         return Input(name, "record", sha256(value), value)
-    return _unused(name, f"the schema {phasedoc._short(schema)} is not one the registry lists", sha256_bytes(raw))
+    return _unused(name, "the schema is not one the registry lists", sha256_bytes(raw))
 
 
-def read_file(path):
+def read_file(path, registry=None):
     path = Path(path)
     name = path.name
     try:
@@ -105,7 +135,7 @@ def read_file(path):
                 value = plain(tomllib.loads(text))
         except (ValueError, RecursionError):
             return _unused(name, "cannot be read as " + suffix[1:].upper(), sha256_bytes(raw))
-        return _from_value(name, raw, plain(value))
+        return _from_value(name, raw, plain(value), registry)
     full, data, faults, _ = phasedoc.read(text)
     if data is not None:
         if data.get("sha256") != phasedoc.data_hash(data):
@@ -119,7 +149,7 @@ def read_file(path):
     return Input(name, "text", sha256_bytes(raw), text=text)
 
 
-def read_folder(path):
+def read_folder(path, registry=None):
     path = Path(path)
     try:
         names = sorted(os.listdir(path))
@@ -132,7 +162,7 @@ def read_folder(path):
         if full.is_symlink() or not full.is_file():
             other += 1
             continue
-        child = read_file(full)
+        child = read_file(full, registry)
         if child.kind in RECORD_KINDS:
             children.append(child)
         elif child.kind == "unused" and full.suffix.lower() in (".json", ".toml", ".md"):
@@ -153,12 +183,12 @@ def read_folder(path):
     return found
 
 
-def read_input(path):
+def read_input(path, registry=None):
     path = Path(path)
     if path.is_dir():
-        return read_folder(path)
+        return read_folder(path, registry)
     if path.is_file():
-        return read_file(path)
+        return read_file(path, registry)
     return _unused(path.name or "input", "does not exist")
 
 
@@ -175,7 +205,8 @@ def missing(paths):
 class Loaded:
     """A set of inputs, read, de-duplicated and put in a fixed order (so that the order handed in changes nothing)."""
 
-    def __init__(self, items):
+    def __init__(self, items, registry=None):
+        self.registry = registry
         seen, out = set(), []
         for item in sorted(items, key=lambda i: (i.name, i.sha256 or "", i.kind)):
             key = (item.name, item.sha256, item.kind)
@@ -201,9 +232,10 @@ class Loaded:
 
     def documents_of(self, token, registry=None):
         """The documents of one module (a token or its alias), newest by made_at first: [(Input, data)]."""
-        registry = registry or registry_module.default()
+        registry = registry or self.registry or registry_module.default()
         mine = registry.find(token)
-        found = [(i, i.value) for i in self._all() if i.kind == "document" and registry.find(i.value.get("library")) is mine]
+        found = [(i, i.value) for i in self._all() if i.kind == "document" and not i.is_view()
+                 and registry.find(i.value.get("library")) is mine]
         return sorted(found, key=lambda pair: (pair[1].get("made_at") or "", pair[0].sha256), reverse=True)
 
     def records(self, schema):
@@ -260,6 +292,7 @@ class Loaded:
                 ids = {x.get("id") for x in i.value.get("items", []) if isinstance(x, dict) and isinstance(x.get("id"), str)}
             elif i.kind in ("record", "answer"):
                 ids = {i.value["id"]} if isinstance(i.value.get("id"), str) else set()
+                ids |= row_ids(i.value)
                 if i.value.get("schema") == "phase-issue/1":
                     ids.add(lesson_id(i.sha256))
             elif i.kind == "folder":
@@ -275,6 +308,7 @@ class Loaded:
         if child.kind == "catalogue":
             return {x.get("id") for x in child.value.get("items", []) if isinstance(x, dict) and isinstance(x.get("id"), str)}
         ids = {child.value["id"]} if isinstance(child.value, dict) and isinstance(child.value.get("id"), str) else set()
+        ids |= row_ids(child.value)
         if isinstance(child.value, dict) and child.value.get("schema") == "phase-issue/1":
             ids.add(lesson_id(child.sha256))
         return ids
@@ -311,14 +345,15 @@ class Loaded:
         return True
 
 
-def read_all(paths):
-    """Every path read; one that is bad is unused with its reason, never an exception."""
-    return Loaded([read_input(p) for p in paths])
+def read_all(paths, registry=None):
+    """Every path read; one that is bad is unused with its reason, never an exception. `registry`: the registry whose schemas make a
+    record (default: the packaged one); the set keeps it for `documents_of`."""
+    return Loaded([read_input(p, registry) for p in paths], registry)
 
 
-def built_from(paths):
-    """The rows of `built_from` for some paths: name (no folder path), kind, sha256, and the members of a folder."""
-    return read_all(paths).built_from()
+def built_from(paths, registry=None):
+    """The rows of `built_from` for some paths: name (no folder path), kind, sha256, the members of a folder, `view_of` of a view."""
+    return read_all(paths, registry).built_from()
 
 
 # ---------------------------------------------------------------- a proposal and the line it is about

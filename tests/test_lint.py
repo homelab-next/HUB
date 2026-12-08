@@ -200,10 +200,11 @@ class FromTheFile(Base):
                 d["items"][0]["state"] = word
             self.fires(self.lint_a(fn), "not one of current, proposed, retired")
 
-    def test_an_outcome_word_in_an_items_detail(self):
+    def test_an_outcome_word_in_an_items_detail_is_not_read(self):
         def fn(d):
             d["items"][0]["detail"] = "done"
-        self.fires(self.lint_a(fn), "outcome word (done)")
+            L.rehash_item(d["items"][0])
+        self.assertEqual(self.lint_a(fn), [])               # A2: detail is data; no word of it is an outcome
 
         def fn2(d):
             d["items"][0]["outcome"] = "x"
@@ -339,15 +340,16 @@ class TheText(Base):
         path = self.remake(self.w["a"], fn)
         self.assertEqual(CF(path)[0], [])
         d, text, _ = lint.read_document(path)[0], lint.read_document(path)[1], 0
-        unmarked = (text.replace("| P-9 | step | Try a new form | proposed |", "| P-9 | step | Try a new form | current |")
-                    .replace("Proposed, not applied:", "Others:").replace("Take or leave P-9", "P-9").replace("| (new) |", "| (new) |"))
-        self.fires(lint.check_text(d, unmarked), "not marked as proposed")
+        unmarked = text.replace("| P-9 | step | Try a new form | proposed |", "| P-9 | step | Try a new form | current |")
+        self.fires(lint.check_text(d, unmarked), "its row does not say so")
+        elsewhere = text.replace("### Proposed, not applied", "### Others")
+        self.fires(lint.check_text(d, elsewhere), "Proposed, not applied")
 
     def test_nothing_in_proposed_is_printed_as_applied(self):
-        t = self.w["b_text"].replace("Proposed, not applied:", "Applied too:").replace("| Change | Proposal |", "| Change | Text |")
-        self.fires(lint.check_text(self.w["b"], t), "'PR-1' is proposed")
-        t2 = self.w["b_text"].replace("| PR-1 | P-2 | changed |", "| PR-1 | P-2 | applied |")
-        self.fires(lint.check_text(self.w["b"], t2), "reads as applied")
+        t = self.w["b_text"].replace("### Proposed, not applied", "### Applied too")
+        self.fires(lint.check_text(self.w["b"], t), "Proposed, not applied")
+        t2 = self.w["b_text"].replace("### Proposed, not applied\n\n", "").replace("\n## 7.", "\n### Proposed, not applied\n\n## 7.", 1)
+        self.fires(lint.check_text(self.w["b"], t2), "is not under")
 
     def test_a_proposal_is_not_in_changes(self):
         def fn(d):

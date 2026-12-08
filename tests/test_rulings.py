@@ -144,7 +144,8 @@ class R3ItemHash(Both):
         self.assertEqual(lint.item_hash(item), want)
         self.assertEqual(json.loads(pre), json.loads(canon({"id": "NOTE-002", "kind": "note", "text": item["text"], "detail": None,
                                                                 "group": None, "rests_on": ["ln-1a2b3c4d5e6f", "ln-9c1e04a7b3d2"],
-                                                                "recommended": True, "because": item["because"]})))
+                                                                "recommended": True, "because": item["because"], "legend": False,
+                                                                "shown": None, "measure": None})))
 
     def test_not_the_state_not_the_input_hashes_and_an_absent_key_is_null(self):
         item = {"id": "N-1", "kind": "k", "text": "t", "state": "current", "rests_on": [{"input": H1, "id": "A"}]}
@@ -427,12 +428,12 @@ class R14FirstLines(Both):
 class R15Clarifications(Both):
     def test_every_clarification_is_numbered_and_the_two_sides_follow_the_ones_that_can_be_tried(self):
         numbers = re.findall(r"^(\d+)\. \*\*", CONTRACT.split("## 17.12 Clarifications")[1], re.M)
-        self.assertEqual(numbers, [str(n) for n in range(1, 21)])
+        self.assertEqual(numbers, [str(n) for n in range(1, 27)])
         base = self.example("NOTES_20261208T090000Z.md")
         tries = {"1": lambda d: d["gaps"].append({"id": "G-9", "text": "two  spaces", "closes": "y", "for": "hub"}),
                  "2": lambda d: d["gaps"].append({"id": "-bad", "text": "x", "closes": "y", "for": "hub"}),
                  "5": lambda d: d["built_from"].append(dict(d["built_from"][0])),
-                 "17": lambda d: d["items"][0].update(detail="done")}
+                 "17": lambda d: d["items"][0].update(detail="two  spaces")}
         for number, fn in tries.items():
             with self.subTest(number):
                 mine, _, theirs, _ = self.judge(self.forge(base, fn))

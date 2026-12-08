@@ -84,9 +84,11 @@ language = "python"
 status = "built"
 title = "Lessons learned: records, root causes and proposals"
 aliases = []
-schemas = ["learn-analysis/1", "learn-decision/1", "learn-lesson/1", "learn-proposal/1"]
+schemas = ["improvement/1", "learn-analysis/1", "learn-decision/1", "learn-lesson/1", "learn-proposal/1"]
 [module.kinds]
 lesson = "LRN-[0-9]{4,}"
+lead = "LED-[0-9]{4,}"
+look = "LOK-[0-9]{4,}"
 proposal = "PRP-[0-9]{4,}"
 analysis = "ANC-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
@@ -220,15 +222,18 @@ name = "EVAL"
 package = "evallib"
 command = "eval"
 language = "python"
-status = "outline"
+status = "built"
 title = "Effectiveness, Variances, Assessment, Ledger: how to score what was done against what was planned"
 aliases = []
-schemas = []
+schemas = ["eval-ledger/1"]
 [module.kinds]
-row = ""
-measure = ""
-word = ""
-rule = ""
+row = "ROW-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
+measure-row = "MEAS-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
+objective = "OBJ-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
+found = "F-[0-9a-f]{8}"
+before = "B-[0-9a-f]{8}"
+word = "WORD-(item|measure|objective)-[a-z-]+"
+rule = "RULE-[0-9]{2}"
 
 [[module]]
 token = "path"
@@ -281,3 +286,5 @@ aliases = []
 schemas = []
 [module.kinds]
 note = "NOTE-[0-9]{3,}"
+task = "TASK-[0-9]{3,}"
+word = "WORD-[a-z]+"

@@ -94,7 +94,6 @@ RECORD_ALLOWED = {
     ("becomes.id", "delete"): "the item's own ID is optional",
     ("document", "delete"): "a hint, and so is optional",
     ("values.*.unit", "delete"): "a unit may be left out",
-    ("becomes.kind", "change"): "a library's own word",
     ("becomes.text", "change"): "the library's own schema: not known to the checker",
     ("source.text", "change"): "the line's own text: only the owner's file repeats it",
     ("source.line", "change"): "the line number is a hint: an edit elsewhere must not orphan the proposal",

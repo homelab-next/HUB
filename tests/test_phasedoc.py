@@ -89,10 +89,10 @@ class Shape(unittest.TestCase):
         text = made(items=items)
         self.assertEqual(text.count("**note** ("), 1)
         self.assertEqual(text.count("**task** ("), 1)
-        self.assertIn("every note below is current", text)
+        self.assertIn("every row below is current", text)
         rows = [l for l in text.split("## 4.")[0].splitlines() if l.startswith("| NOTE-") or l.startswith("| TASK-")]
         self.assertEqual(len(rows), 4)
-        self.assertEqual(text.count("| ID | What |"), 3)
+        self.assertEqual(text.count("| ID | What |"), 2)        # table by table per kind (A10): the notes are one table
 
     def test_state_and_reason_columns_only_where_they_differ(self):
         text = made()

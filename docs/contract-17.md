@@ -1,8 +1,10 @@
 # The family contract, part 17: phase documents
 
-Date: 2026-12-08. Status: built in HUB slice 1 and amended the same day by the designer's rulings (`docs/decisions.md`, "Rulings on
-part 17, 2026-12-08"). This part is added to the shared contract every library carries. HUB holds the one copy the others are tested
-against. Every shape a library writes is named here exactly; where a rule is a numbered clarification it is in 17.12.
+Date: 2026-12-08. **Part 17, revision 2.** Status: built in HUB slice 1; amended the same day by the designer's rulings (`docs/decisions.md`,
+"Rulings on part 17, 2026-12-08") and again after the first two adoptions by the amendments of "Amendments to part 17 after the first two
+adoptions, 2026-12-08" (A1 to A12, which make revision 2). A library says which revision its vendored spine follows; `hub describe --json`
+prints the revision (`part17_revision`). This part is added to the shared contract every library carries. HUB holds the one copy the others
+are tested against. Every shape a library writes is named here exactly; where a rule is a numbered clarification it is in 17.12.
 
 ## 17.1 What a phase module is
 
@@ -84,15 +86,33 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
 **rules for the reader's sake**:
 
 - What is the same for every item of a kind is printed once, in a short legend, never on each item.
-- Hashes and hash prefixes appear only in the data block and in section 8.
+- **The legend goes after the work (A1).** An item may carry `legend: true`: words, rules, definitions, anything that explains how to read or
+  act on the other items. In "What to do" the actionable items (those without `legend: true`) are printed first; then, when there is any
+  legend item, one sub-heading line `### How to read this` and the legend items under it. A legend item is never printed before an
+  actionable item, and an actionable item never after the sub-heading. Legend items do not count toward the two screens of sections 1 to 5.
+- Hashes and hash prefixes appear only in the data block and in section 8 (a row marked `carried` is exempt, 17.8).
 - Rows that are alike are a table, not a list of bullet groups.
-- Items that concern the same thing are grouped under it, by `group` (below); a lesson that changes nothing is one line in section 8.
-- A proposed item or change is printed marked as proposed, never as applied.
+- **Grouping (A10).** Items that concern the same thing are grouped under it, by `group` (below). Items are printed group by group first
+  (R9): the items with no heading, then each heading in the order of its first item; inside a group, table by table, one table for each kind
+  of the group's top-level items in the order the kinds first appear. An item whose `group` is the ID of another item is printed in the
+  table of that item, directly under it (its ID cell starts with `↳ `), never in a separate table far away: a lead is printed with its
+  steps beneath it. A table has the columns ID and What; Kind only when the table holds more than one kind; State only when not every row is
+  `current`; Why only when a row is recommended; then one column for each distinct `shown` label of its rows (below).
+- **What is printed from an item (A3).** `detail` is data for programs and is never printed. An item may carry `shown`: a list of `label` and
+  `text` pairs that the module wants a reader to see beside the item (for example label `For`, text `plans`). The renderer prints `shown`
+  as extra table columns, one column for each distinct label within a table, and nothing else of the item but its ID, text, state and
+  reason. The checker looks for each `shown` text and label in "What to do".
+- **Success is stated only where there is something to state (A6).** A "what success would look like" text is printed only for an item that
+  carries a `measure` or a `shown` row labelled `Success`. A constant such as "as worded" on every row is not printed. The renderer prints
+  what `shown` holds and nothing more: this rule is for the module that composes the `shown` rows (EVAL's guide, or any module that
+  states success).
+- A proposed item or change is printed under the sub-heading for proposals, never as applied (17.5, 17.8): see "What changed".
 - A screen is 40 lines of at most 120 characters (a longer line counts as the lines it wraps to). The text of sections 1 to 5 is meant
   to fit on two screens, 80 such lines, counted from the first line to the line before the heading of section 6, trailing blank lines
-  not counted. A longer document is a note for the checker, not a problem; a library's own test may make it a failure.
+  not counted, and the legend (from the line `### How to read this` to the line before the heading of section 4) not counted. A longer
+  document is a note for the checker, not a problem; a library's own test may make it a failure.
 - The layout of the tables and legends is the module's own. The checkers look for what the data holds (IDs, texts, markers, headings), not
-  for a layout.
+  for a layout, and never for the words of a text (17.8).
 
 **the data block**, one canonical JSON line (17.4 says what canonical is):
 
@@ -114,9 +134,11 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
 | `unused` | inputs not used, and why; each says whether it is a fault (17.2); an input used only as an earlier version has `role: earlier` |
 | `suggested_timing` | timing the module would suggest, each labelled a suggestion |
 | `text_sha256` | the SHA-256 of the text above the block: the UTF-8 bytes of the file from its first character up to, not including, the opening fence line of the data block, line ends as `\n`. It is covered by `sha256` |
+| `view_of`, `view_for` | present only in a view (below): the data hash of the full document, and the reader it was narrowed for |
 | `sha256` | SHA-256 of the canonical JSON of every key above, `text_sha256` included. this, the DATA HASH, is "the hash of the document" wherever another record names one. Editing the text does not change it; it does make `text_sha256` stop matching |
 
-Every key is present; a list with nothing in it is `[]`. No other key is allowed.
+Every key is present, except `view_of` and `view_for`, which are present together or not at all; a list with nothing in it is `[]`. No
+other key is allowed.
 
 **text_sha256 and the hand edit.** A reader recomputes `text_sha256` from the file. A mismatch means the text was changed by hand and the
 data was not. It is a note, never a problem; it is an `unused` row with `fault: true` for whoever is handed that file; that reader still
@@ -130,16 +152,18 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 
 | Row | Keys | Meaning |
 |---|---|---|
-| `built_from` | `{name, kind, sha256, members?}` | `name`: the input's name as given, no folder path. `kind`: one of `phase-document`, `record`, `folder`, `catalogue`, `answer`, `text`, `unusable`. `sha256`: the input's hash (17.4). `members`: for a folder, and only a folder, the count of members read |
+| `built_from` | `{name, kind, sha256, members?, view_of?}` | `name`: the input's name as given, no folder path. `kind`: one of `phase-document`, `record`, `folder`, `catalogue`, `answer`, `text`, `unusable`. `sha256`: the input's hash (17.4). `members`: for a folder, and only a folder, the count of members read. `view_of`: for a `phase-document` that is a view (below), and only then, the data hash of the full document it views |
 | `revised_from` | `{name, sha256}` | the name of the earlier document and its data hash |
-| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: a word of the library's own, never an outcome word. `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `sha256`: the item hash (below) |
+| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: one line of data for programs, never printed (17.3, A3). `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `legend`: `true` or absent: the item explains how to read or act on the others (17.3, A1). `shown`: a list of `shown` rows, what a reader sees beside the item. `measure`: a `measure` row. `sha256`: the item hash (below) |
+| `shown` row | `{label, text}` | `label`: one line of 1 to 40 characters, not `ID`, `Kind`, `What`, `State` or `Why`, and used once in the item. `text`: one line, not empty. In an item that is not `carried`, a `text` holds no hash-like run (7 or more hex digits in a row, at least one of them a digit): a hash or an ID of a line is shown only in a `carried` row |
+| `measure` row | `{id, kind, indicator, target, target_in_words}` | a measure an item carries, so that any module hands EVAL one. `id`: a plain token. `kind`: `mop` or `moe`. `indicator`: one line, not empty. `target`: a whole number, `true` or `false`, an object of the keys `op` (`at-least`, `at-most` or `equals`) and `value` (a whole number), or null. `target_in_words`: one line or null. A decimal target is null, with `target_in_words` saying it; the family has no floating-point number. The renderer does not print a `measure`: a module that wants one read puts it in `shown` |
 | `rests_on` row | `{input, id}` | `input`: the input's hash as in `built_from` (a folder member's hash is allowed); `id`: the item, catalogue entry, line (`ln-` ID) or record in that input |
 | assumption | `{id, text, stands_for}` | `stands_for`: what the assumption stands in for |
 | gap | `{id, text, closes, for, question?}` | `for`: `person`, `hub`, or a module token of the registry (not an alias). `question`: the `id` of an unanswered question in `asked` that this gap is about |
 | `for_a_person` row | `{kind, id, text}` | `kind`: `gap` (`id` is a gap's ID), `proposal` (`id` is the ID of a `proposed` row whose `item` is null: a new item to take or leave), `decision` (`id` is the ID of a `proposed` row whose `item` is not null, or the ID of a `read` row whose effect is `stale`) |
 | `changes` row | `{item, change, cause}` | `item`: an item's ID. `change`: `added`, `changed` or `retired` |
 | `proposed` row | `{id, item, change, text, cause}` | `id`: see 17.5. `item`: the ID of the existing item the change is to, or null for a proposed new item. `change`: as in `changes`; a new item is `added`. `text`: the proposal in one line |
-| cause | `{kind, input, id?, name?}` | `kind`: `upstream-item`, `decision`, `lesson`, `proposal`, `owner-line`, `answer`. `input`: the hash of the input that holds the cause (a folder member's hash is allowed). `id`: what it names in that input: the upstream item's ID, the decision's or proposal's `id`, the lesson's ID, the line's `ln-` ID, the asked question's ID for an `answer`; present for every kind but `answer`. `name`: the input's name, so that no hash is printed in the text |
+| cause | `{kind, input, id?, name?}` | `kind`: `upstream-item`, `decision`, `lesson`, `proposal`, `owner-line`, `answer`, `outcome`, `issue`, `ledger-row`, `record`. `input`: the hash of the input that holds the cause (a folder member's hash is allowed); for `outcome`, `issue`, `ledger-row` and `record` the hash of the handed-in record, or of the folder member. `id`: what it names in that input: the upstream item's ID, the decision's or proposal's `id`, the lesson's ID, the line's `ln-` ID, the asked question's ID for an `answer`; for `outcome`, `issue`, `ledger-row` and `record`: the record's own `id` where it has one, for a `ledger-row` the `row` value of the row, else it is omitted. Present for every kind but `answer`, `outcome`, `issue` and `record` (and required for a `ledger-row`). `name`: the input's name, so that no hash is printed in the text |
 | `read` row | `{kind, input, id, effect}` | `kind`: `decision` or `lesson`. `input`: the hash of the record. `id`: its ID. `effect`: `applied`, `nothing-to-change`, `stale` or `counts-for-nothing` |
 | `unused` row | `{name, why, fault, role?}` | `name`: the input's name (for a folder member, the file's name). `why`: one line. `fault`: true or false (17.2). `role`: `earlier` where it applies |
 | `asked` row | `{id, module, question}` | `module`: a module token |
@@ -150,19 +174,26 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 row (`proposal` when its `item` is null, `decision` when not); one `decision` row for each `read` row whose effect is `stale`, whose
 `text` is exactly `a decision no longer matches what it was made about`. No other rows, none twice. Each row's `text` is shown in section 2.
 
-**an item's hash and what it rests on.** The item's `sha256` is the SHA-256 of the canonical JSON of exactly these eight keys, with
-`rests_on` the sorted list of the IDs only (no input hashes), `recommended` `false` when it is absent, and any other absent key `null`:
+**an item's hash and what it rests on.** The item's `sha256` is the SHA-256 of the canonical JSON of exactly these eleven keys, with
+`rests_on` the sorted list of the IDs only (no input hashes), `recommended` `false` when it is absent, `legend` `false` when it is absent,
+and any other absent key `null` (`shown` is the list as given, in order; `measure` the object as given):
 
-    {"id", "kind", "text", "detail", "group", "rests_on", "recommended", "because"}
+    {"id", "kind", "text", "detail", "group", "rests_on", "recommended", "because", "legend", "shown", "measure"}
 
 It does NOT cover `state`: a retirement is a `changes` row, not a content change; and it does not cover `carried`. It does not cover the
 input hashes: otherwise a new upstream document would change every downstream item, and carry-forward would fail. A worked example. The
 item `NOTE-002`, kind `note`, text `Ask the owner of the source list to confirm it.`, state `current`, recommended with reason `the list
-has two owners`, resting on the lines `ln-9c1e04a7b3d2` and `ln-1a2b3c4d5e6f` of some inputs, has the preimage (one line, keys sorted)
+has two owners`, resting on the lines `ln-9c1e04a7b3d2` and `ln-1a2b3c4d5e6f` of some inputs, no legend, no `shown`, no `measure`, has the
+preimage (one line, keys sorted)
 
-    {"because":"the list has two owners","detail":null,"group":null,"id":"NOTE-002","kind":"note","recommended":true,"rests_on":["ln-1a2b3c4d5e6f","ln-9c1e04a7b3d2"],"text":"Ask the owner of the source list to confirm it."}
+    {"because":"the list has two owners","detail":null,"group":null,"id":"NOTE-002","kind":"note","legend":false,"measure":null,"recommended":true,"rests_on":["ln-1a2b3c4d5e6f","ln-9c1e04a7b3d2"],"shown":null,"text":"Ask the owner of the source list to confirm it."}
 
-and its `sha256` is `2488822f13d2353033d9c8898236317c087d2dd466d0e98f95be40b1336345d0`; the same item with state `retired` has the same hash.
+and its `sha256` is `8c43f46cfd8b139b7f098b82b6aeda04848f26f90eb42db6b1ccf10f34be8c17`; the same item with state `retired` has the same hash. The same item as a legend item (`legend: true`) with
+`shown` `[{"label":"For","text":"plans"}]` has the preimage
+
+    {"because":"the list has two owners","detail":null,"group":null,"id":"NOTE-002","kind":"note","legend":true,"measure":null,"recommended":true,"rests_on":["ln-1a2b3c4d5e6f","ln-9c1e04a7b3d2"],"shown":[{"label":"For","text":"plans"}],"text":"Ask the owner of the source list to confirm it."}
+
+and its `sha256` is `1540be59b9ac3a46dc4e7821916d19dce7229a94c31b7cfbdcf07d411bedbff4`.
 
 **an item's state is one of three words,** the same in every module: `current`, `proposed` (suggested by a
 model, or awaiting a decision; shown, never relied on: no item that is not itself proposed rests on a proposed item of an input), `retired`.
@@ -171,7 +202,16 @@ A library may add a `detail` word of its own beside it. What was DONE about an i
 **groups.** An item may carry `group`: the `id` of another item of the same document, or a short heading text (one line, at most 60
 characters). A `group` that is the ID of an item of the document is that item; any other value is a heading. A group is never an item's
 own ID and never a cycle. The text renders an item under its group: an item grouped under another item is printed directly under it, and
-items that share a heading are printed together under that heading. An item with no `group` is printed where the order of `items` puts it.
+items that share a heading are printed together under that heading. An item with no `group` is printed with the other items with no
+heading, in the order of `items`. An item and the item it is grouped under are both legend items or both not (17.3, A1). Section 3 is laid out
+by the rules of 17.3 ("Grouping").
+
+**a view (A8).** A module may print a view of its document for one reader (LEARN's `--for TOKEN`). A view is a phase document that carries
+`view_of`, the data hash of the full document it narrows, and `view_for`, one line saying for whom. A view is not a case document: it is
+never written with `--out` (a call that asks for one is exit 2), is never `revised_from`, and a module handed a view reads it for what it
+holds and names `view_of` in the `built_from` row of that input. A view holds fewer items than the document it views and keeps `revised_from`
+as it was; the checker accepts that, and checks nothing about `changes` in it (no comparison with the earlier document, no item dropped).
+A module that prints views says so in `describe --json`, `phase.view`: `{"option": "--for", "values": [...]}`.
 
 **An item's ID** has the library's own shape, declared in `describe` and in the registry: a plain token (17.12.2). It stays the same across
 cycles and is never reused.
@@ -186,7 +226,7 @@ cycles and is never reused.
 | a catalogue snapshot | `library-catalogue/1` | what exists in another library: to ground items and check references |
 | an answer from a sibling | `library-answer/1`: what a sibling printed for a question in `asked` | recorded in `answers` |
 | the owner's own text | any other text or Markdown file | as numbered source lines: see below |
-| anything else | not text, too large, unreadable; a `.json` or `.toml` with no or an unlisted `schema` or that cannot be read; a document whose data was changed by hand | listed under `unused` with the reason and `fault: true`; kind `unusable` in `built_from` when it has a hash |
+| anything else | not text, too large, unreadable; a `.json` or `.toml` with no or an unlisted `schema` or that cannot be read or cannot be encoded as UTF-8 (a lone surrogate); a document whose data was changed by hand | listed under `unused` with the reason and `fault: true`; kind `unusable` in `built_from` when it has a hash |
 
 **what an input is hashed as** (the `sha256` of its `built_from` row, and what a `rests_on` or a cause names):
 
@@ -198,6 +238,11 @@ cycles and is never reused.
 - a folder: the SHA-256 of the canonical JSON of the sorted list of `[name, hash]` of its readable records, read one level deep, at most
   1000 members; `members` is the count read. A stray file is ignored; a `.json`, `.toml` or `.md` file in it that cannot be read is a
   fault. A cause or a `rests_on` row may name a member's hash instead of the folder's.
+
+**the IDs an input holds** (what a `rests_on` row or a cause may name): a phase document, its items' IDs; the owner's text, its lines' `ln-`
+IDs; a catalogue, its items' IDs; a record, its `id` where it has one (a `phase-issue/1` has the lesson ID of 17.12.9); a record that holds a
+list `row` of objects (a ledger, such as `eval-ledger/1`), the text `row` of each of them; a folder, those of its members. A record that has
+no `id` may still be a cause by its hash alone (17.5).
 
 The canonical JSON is the one of the family contract part 9: keys sorted, the separators `,` and `:`, UTF-8 with non-ASCII characters as
 they are, no floating-point number, no NaN. Inputs are put in a fixed order (by name, then hash, then kind); the same input handed in twice
@@ -247,10 +292,10 @@ space and `. _ @ -`. A bare name is not a principal.
 hash; a document with no `made_at` is oldest). Its token and its aliases are the same module, and a document in a folder counts. Older
 ones are `unused` with `role: earlier` and `fault: false`, and may be read to find what an outcome was written against. A document handed
 in whose data was changed by hand is not a document: it is `unusable`. One whose text was changed by hand is used and is `unused` with
-`fault: true`.
+`fault: true`. A view (17.3) is never an earlier document: it is read, and is neither `revised_from` nor listed `earlier`.
 
 **Not handed in is not taken back.** An item is retired only when the input it rested on was handed in again and no longer holds it, or a
-decision retires it. An input simply left out this time changes nothing; the item is kept and section 5 says it could not be re-checked.
+decision retires it, or a record of the kinds of 17.5 (an outcome, an issue, a ledger row, a record) that settles it is among the inputs. An input simply left out this time changes nothing; the item is kept and section 5 says it could not be re-checked.
 "Handed in again" means an input with the same `name` as the one the earlier document's `built_from` lists for the hash the item rested on.
 A renamed file is a new input: the old name is not handed in, and nothing is retired because of it.
 
@@ -271,14 +316,20 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
   a `proposed` row, whose `id` is a plain token that no item has. A proposed row waits there, carried unchanged, until a decision removes it or
   makes it current.
 - **Every change has a cause** that is among the inputs: an upstream item, a decision, a lesson, a taken proposal, a line of the owner's
-  file, or an answer. A change with no cause fails the check. The kind says what the `id` names (rows, above). A cause of kind
+  file, an answer, or (A4) a record: an `outcome`, an `issue`, a `ledger-row` (a row of a ledger such as `eval-ledger/1`) or any other
+  `record`. For these four the cause's `input` is the hash of the handed-in record (or of the folder member) and its `id` is the record's
+  own `id` where it has one, for a `ledger-row` the row's `row` value, else it is omitted; a record that has no `id` is a cause by its hash
+  alone. With the inputs at hand a checker verifies that the record exists, that it is of the schema the kind says (`outcome`:
+  `phase-outcome/1`, `issue`: `phase-issue/1`), that a `ledger-row`'s ledger holds that row, and that the `id` is the record's own. These
+  causes let a module make, change or retire an item of its own from what a record says (a lead from a ledger row); they never let an outcome
+  edit the item the outcome is about. A change with no cause fails the check. The kind says what the `id` names (rows, above). A cause of kind
   `proposal` makes an item and only a person's taken proposal counts; `owner-line` is used only for a retirement, because the file was
   handed in again without the line; `decision` is a `person:` decision about that item; a `lesson` never changes an item on its own (see
   below). A cause of a `proposed` row that is carried unchanged from `revised_from` may name an input that is no longer handed in.
 - **what is applied and what is only proposed.** Applied: what the inputs settle by themselves: an upstream item changed or was
   retired; a person took a proposal; a decision was made. Proposed only: anything that is a judgement, such as a lesson suggesting an
   objective be dropped. It waits in `proposed` for a decision; a lesson as the cause of a change needs a `person:` decision among the inputs.
-- **what was done does not change the plan.** An outcome never edits an item. Outcomes go to EVAL.
+- **what was done does not change the plan.** An outcome never edits an item of the plan it is about. Outcomes go to EVAL.
 - **what a decision or a taken proposal set stays set** in later cycles without being handed in again,
   because the item now holds it. It changes only when a later input changes it.
 
@@ -301,6 +352,13 @@ two items the same; which catalogues it draws on; which siblings it may ask; whi
 content and which are case work; and the input that, when complete, lets it answer with no gaps. The registry
 (`hublib/data/registry.toml`) holds each module's item kinds and ID shapes.
 
+**The registry is extensible (A7).** A library's `describe --json` `phase` block is the source for its own kinds and ID shapes; HUB's
+registry is the family's copy, and a test in each library holds the two equal. A library that adds a kind or a schema has HUB's registry
+extended with it (a record in `registry.toml`) before it ships. A checker that is given no registry entry for a kind notes it (`NOTE`: the
+kind has no ID shape in the registry, so its IDs were not shape-checked) and does not fail. A module that prints views names the option under
+`phase.view` (17.3). `hub describe --json` prints `part17_revision`: the revision of this text; a library can say which revision its
+vendored spine follows.
+
 ## 17.8 What the independent checker checks
 
 The checker is `hublib/lint.py`, written from this text alone. It imports the standard library only. It reads the registry as DATA through
@@ -311,19 +369,36 @@ data hash recomputes; `text_sha256` is present (its absence is a problem) and ma
 checker finds in the text is a note too); the text opens with `# ` and the headline, the module line, and every heading of 17.3 once, in
 order; every `built_from` row has a hash; every `changes` row names a cause; every item has an ID of the library's shape and one of the three
 states and a hash that recomputes; every gap says what would close it; `suggested_timing` rows are labelled; section 2 is exactly what is
-derived in 17.3; what the data holds is shown in the text; a proposed thing is marked as proposed; no hash appears above section 8; the file
-name, when it has the shape of 17.6, names the library and `made_at`.
+derived in 17.3; what the data holds is shown in the text; a proposed thing is printed under the sub-heading for proposals (below); the legend
+is printed after the work (17.3); no hash appears above section 8; the file name, when it has the shape of 17.6, names the library and
+`made_at`.
+
+**the checker reads structure, never wording (A2).** No check of either checker decides from the WORDS of a text that a proposal was
+applied, that an item is an outcome, that a thing is a recommendation or a suggestion, or anything else: a module's proposal, item, `shown`
+or `detail` text may hold any word (`done`, `applied`, `accepted`) and no workaround is needed. What is checked instead is structure only:
+
+- "Nothing in `proposed` is printed as applied": every `proposed` row's `id` appears in section 6 in a table row, under the sub-heading line
+  `### Proposed, not applied` (printed exactly when `proposed` is not empty), and in section 2 (17.3: derived); no `changes` row names that
+  `id`; and an item in state `proposed` appears in section 6 only under that sub-heading and in section 3 in a table row that holds a cell
+  equal to its state, `proposed`.
+- "Outcomes never appear as item state": the `state` key is one of the three words and that is all; `detail` and every text are not read for
+  words.
+- A recommendation is shown when its `because` is in the same table row as its ID; a suggested timing when its `text` is in section 8.
 
 **what must not appear.** An absolute path. The name of the machine or the account the checker runs as. A clock time other than
 `made_at`. These MAY appear: `made_at`; the family's file names; the `name` of an input (in `built_from`, `revised_from`, `unused` and a
 cause); and anything in a row marked `carried: true`. A row is `carried` when its text was copied from something handed in (a line of the
 owner's file, an outcome's `what`, a lesson's words); then the text is shown as given. The checker tells this from the file alone. The
-definitions are in 17.12.12.
+definitions are in 17.12.12. A carried row's strings are also taken out of the text before it is looked at for a hash, a path or a time
+(each replaced by a character that joins no token, so that what is left reads as it would not have in the text); a hash-like run or the ID of
+a line is shown only in a `carried` row (17.3, `shown`).
 
 Given the inputs as well: every `built_from` row matches an input and every input has a row; `revised_from` is the newest document of this
 module among the inputs; every `rests_on` names an item its input holds, or one carried from `revised_from`; `changes` is exactly the
 difference from `revised_from`; no item rests on something that was never handed in in any cycle (read: a row that no input holds must be
-carried from the same item of `revised_from`); every cause is held by its input; every input that could not be used, every earlier
+carried from the same item of `revised_from`); every cause is held by its input (for a cause of a record kind, 17.5: the record exists, its
+schema is the kind's, a `ledger-row`'s ledger holds the row, the `id` is the record's own); a `built_from` row of a view names the `view_of`
+the view holds; every input that could not be used, every earlier
 document, every outcome handed to a module that is not EVAL and every decision that counts for nothing is listed under `unused` with the
 right `fault`; every decision about this module is under `read`.
 
@@ -363,7 +438,8 @@ never done.
 
 **who says what success looks like.** EVAL does. A phase document says what is to be done.
 EVAL's guide says, for each row, what success would look like and how to score it, drawing on the measures and
-targets it was handed. The other modules do not print a "done looks like" line on their items.
+targets it was handed (an item's `measure`, 17.3), and prints that text only where there is something to state (17.3, A6). The checker
+does not read any text for "done looks like": what each module prints on its items is its own.
 
 ## 17.10 asking a sibling
 
@@ -395,7 +471,7 @@ of the ruling is given (docs/decisions.md).
    under `unused` with `fault: true`. The headline is one line. A text that is required is not empty.
 2. **A plain token** is a letter or digit, then up to 99 letters, digits and `. _ : @ -`. IDs of items, gaps, assumptions, questions,
    proposed rows, proposals and decisions are plain tokens; an item's ID also has the shape the registry lists for its kind (a kind the
-   registry does not list is not shape-checked). A module token is lower case, `[a-z][a-z0-9]{1,15}`, and is the registry's token, never an
+   registry does not list is not shape-checked, and the checker notes it: A7). A module token is lower case, `[a-z][a-z0-9]{1,15}`, and is the registry's token, never an
    alias. `library` and every `for`, `module` and `phase` that names a module is that token.
 3. **Every heading is printed.** Sections 2 to 9 are always printed, each under its exact heading line, in order. An empty section says so in
    one line. The data block is the canonical JSON on one line. A fence is a line that begins with three or more backticks at its first
@@ -427,14 +503,18 @@ of the ruling is given (docs/decisions.md).
 11. **Folding a line.** The folded text of a line of the owner's file is: NFKC; format characters (category Cf) removed; runs of white
     space folded to one space; control and surrogate characters removed; folded again; both ends stripped; case folded (Unicode
     `casefold`). A line's ID is `ln-` and the first 12 hex digits of the SHA-256 of the UTF-8 bytes of that.
-12. **What must not appear, exactly.** An *absolute path* is any of: a `/` that does not follow a letter, digit, `_`, `:`, `/`, `.`, `~`,
-    `@` or `-`, optionally after `~`, `.` or `..`, then path segments of letters, digits and `. @ + -` joined by `/`; a drive letter, a colon
-    and a `\` or `/`; `~/`; `\\host\`; `file://`. A *clock time* is `YYYY-MM-DDThh:mm` with or without seconds and a `Z`, or `hh:mm:ss`, or the
-    compact `YYYYMMDDThhmmssZ` that is not part of a family file name; a date alone and `12:30` are not. *The name of the machine or the
-    account* is the host name and the user name of the machine and account the checker runs as, those of at least 4 characters that are not
-    one of `root user admin test host localhost case demo data`, matched as a whole word without regard to case. The family's file names,
-    `made_at` and its compact form are removed before looking. These are looked for in every string of the data and in the text (with the
-    exempt strings of 17.8 taken out of it).
+12. **What must not appear, exactly.** A *token* is a run of characters that are not white space; the characters `( [ { < " ' \``, `,` and `;`
+    that open it do not belong to it, and one that follows them does start it. An *absolute path* (A9) is a token that STARTS with `/`
+    followed by a path segment (letters, digits and `. _ @ + -`) and then either another `/` or a segment that ends a file-like name (it
+    holds a `.` followed by a letter or digit); or one that starts with `~/`, a drive letter, a colon and a `\` or `/`, `\\host\`, or
+    `file://`. Written so: `/etc/hosts`, `/srv/data`, `/notes.txt`, `(/var/log/x)`, `~/work`, `C:\Users\x`, `D:/x`, `\\host\share` and
+    `file:///x` are paths. `a/b`, `and/or`, `1/2`, `look/plans/PLN-0004`, `a/b/c`, `https://example.org/a`, `./x`, a lone `/` and a bare
+    `/tmp` are not: a slash inside a key or a label is not a path, and the contract does not guess at a bare directory. A *clock time* is
+    `YYYY-MM-DDThh:mm` with or without seconds and a `Z`, or `hh:mm:ss`, or the compact `YYYYMMDDThhmmssZ` that is not part of a family file
+    name; a date alone and `12:30` are not. *The name of the machine or the account* is the host name and the user name of the machine and
+    account the checker runs as, those of at least 4 characters that are not one of `root user admin test host localhost case demo data`,
+    matched as a whole word without regard to case. The family's file names, `made_at` and its compact form are removed before looking. These
+    are looked for in every string of the data and in the text (with the exempt strings of 17.8 taken out of it).
 13. **Locators, principals and values.** A locator is `name:place`: a name starting with a letter, then up to 30 letters, digits and
     `+ . -`; a colon; then 1 to 200 characters with no white space, not an absolute path, and not beginning with `/`, `~` or `\`. Evidence
     holds 64-digit hashes and locators and nothing else. A decimal value is written as text. The `phase` of an issue and the `library` of
@@ -444,13 +524,30 @@ of the ruling is given (docs/decisions.md).
     item of `revised_from`. When the earlier document is not handed in, `revised_from` is null.
 16. **The word of a change.** See 17.5. A cause's `id` for an `owner-line` is the line's `ln-` ID, and the line must be one the item rested
     on and the handed-in file must no longer hold.
-17. **Detail.** A `detail` is one line and holds none of the words `done`, `done-differently`, `partly`, `not-done`, `not-applicable`,
-    `unknown`. An item of a module that is not EVAL has no text that begins `done looks like` or `success looks like`.
-18. **Two screens** is a note, never a problem, in both checkers (R12).
+17. **Detail.** A `detail` is one line, data for programs, never printed (A3). The checker reads its shape and not its words: no word of a
+    `detail`, a `text` or a `shown` is an outcome, and no text is read for "done looks like" (A2). The outcome words of 17.9 are the values
+    of an outcome's `result` and mean nothing anywhere else.
+18. **Two screens** is a note, never a problem, in both checkers (R12). The legend (17.3, A1) is not counted, and the note says so.
 19. **Where a hand edit lands.** When `text_sha256` does not match, a checker reports one note, and everything it finds wrong in the text is
     a note, not a problem: what it shows is the editor's. Everything it finds wrong in the data is a problem as always.
 20. **The kit's oracle.** `hublib/conformance.py` judges every document with `hublib.lint` and also with `phasedoc.check`, and fails the rule
     `checkers-agree` when one finds a problem and the other does not.
+21. **`--json` with `--out`** prints only the data block as one canonical line; the file is still written and its name is not printed. (A12;
+    EVAL and the reference module already did it.)
+22. **A reason never quotes an input.** An `unused` row's `why` says what was wrong and never holds text taken from the input: not the
+    schema it named, not a line of it (A12; EVAL stripped such text by hand, because the quoted schema was hostile text that the library's
+    own check then found a path or a time in). A library's own check reads the registry it is given (`phasedoc.check(path, inputs,
+    registry=...)`, default the packaged one) and reads the inputs with it; no global state needs patching (A11).
+23. **A text that cannot be encoded.** A JSON or TOML record that holds a lone surrogate (or any text that cannot be encoded as UTF-8) is
+    `unusable` with the reason, a `fault` row, exit 3, in both checkers and in the library; it is never a traceback (A11).
+24. **Carried text is exempt from the hash rule and cannot make a path (A12).** The strings of a `carried` row are exempt from the rule that
+    no hash appears above section 8 (a hash in an owner's line is shown as it was written); and the text that is left once they are taken
+    out never makes a token: each is replaced by a character that joins no token. A key written `look/plans/PLN-0004` is not read as a path
+    (A9), and neither is what is left of it.
+25. **A legend item groups with its own kind of item.** An item grouped under another item is a legend item exactly when that item is (A1,
+    A10): a legend item is never printed under an actionable one.
+26. **The measure of a view and the proposals sub-heading are structure.** `### Proposed, not applied` and `### How to read this` are
+    heading lines of the text: exact, on a line of their own, each at most once (A1, A2).
 
 ## 17.13 The rulings of 2026-12-08, where they sit
 
@@ -458,3 +555,9 @@ R1 named row shapes: 17.3 Rows. R2 `text_sha256`: 17.3. R3 the item hash: 17.3. 
 R6 exit 3: 17.2 and 17.4. R7 IDs for decisions and proposals: 17.4. R8 carried text: 17.3 and 17.8. R9 groups: 17.3. R10 ID shapes and
 the registry: 17.7, 17.8, 17.12.2. R11 time: 17.6. R12 a screen: 17.3 and 17.12.18. R13 owner lines: 17.4. R14 the first lines and the
 headings: 17.3. R15 the rest: 17.12.
+
+The amendments after the first two adoptions (revision 2): A1 the legend goes after the work: 17.3. A2 the checker reads structure, never
+wording: 17.8, 17.12.17. A3 what is printed from `detail`, and `shown`: 17.3. A4 causes may name records: 17.3 Rows, 17.4, 17.5. A5 a measure
+on an item: 17.3 Rows. A6 success stated only where there is something to state: 17.3, 17.9. A7 the registry is extensible: 17.7. A8 a narrowed
+view is not a case document: 17.3. A9 paths: 17.12.12. A10 grouping in the renderer: 17.3. A11 the surrogate bug and the registry argument:
+17.12.22, 17.12.23. A12 the clarifications 17.12.21 to 17.12.26.

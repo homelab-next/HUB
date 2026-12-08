@@ -16,11 +16,19 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
+REVISION = 2                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
 STATES = ("current", "proposed", "retired")
 CHANGES = ("added", "changed", "retired")
-CAUSES = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer")
+CAUSES = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer", "outcome", "issue", "ledger-row", "record")
+RECORD_CAUSES = ("outcome", "issue", "ledger-row", "record")        # A4: a cause that names a handed-in record
+MEASURE_KINDS = ("mop", "moe")
+MEASURE_OPS = ("at-least", "at-most", "equals")
+LEGEND_HEADING = "### How to read this"
+PROPOSED_HEADING = "### Proposed, not applied"
+SHOWN_RESERVED = ("ID", "Kind", "What", "State", "Why")
+SHOWN_LABEL_CAP = 40
 INPUT_KINDS = ("phase-document", "record", "folder", "catalogue", "answer", "text", "unusable")
 NEEDS = ("gap", "proposal", "decision")
 READ_KINDS = ("decision", "lesson")
@@ -36,13 +44,15 @@ LISTS = ("built_from", "items", "assumptions", "gaps", "for_a_person", "changes"
 KEYS = ("schema", "library", "version", "case", "made_at", "headline", "built_from", "revised_from", "items", "assumptions",
         "gaps", "for_a_person", "changes", "proposed", "asked", "answers", "read", "unused", "suggested_timing", "text_sha256",
         "sha256")
-_TOP = {"schema": str, "library": str, "version": str, "headline": str, "text_sha256": str, "sha256": str}
+OPTIONAL_KEYS = ("view_of", "view_for")                  # present together, only in a view (A8)
+_TOP = {"schema": str, "library": str, "version": str, "headline": str, "text_sha256": str, "sha256": str, "view_of": str, "view_for": str}
 _NULL = type(None)
 # 17.3 "Rows": key -> (types, required). A key that is not here, a missing required key or another type makes the data unusable.
 _ROW = {
-    "built_from": {"name": (str, 1), "kind": (str, 1), "sha256": (str, 1), "members": (int, 0)},
+    "built_from": {"name": (str, 1), "kind": (str, 1), "sha256": (str, 1), "members": (int, 0), "view_of": (str, 0)},
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
-              "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "sha256": (str, 1), "carried": (bool, 0)},
+              "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
+              "measure": (dict, 0), "sha256": (str, 1), "carried": (bool, 0)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
     "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "carried": (bool, 0)},
     "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "carried": (bool, 0)},
@@ -58,25 +68,32 @@ _ROW = {
 _CAUSE = {"kind": (str, 1), "input": (str, 1), "id": (str, 0), "name": (str, 0)}
 _REVISED = {"name": (str, 1), "sha256": (str, 1)}
 _REST = {"input": (str, 1), "id": (str, 1)}
+_SHOWN = {"label": (str, 1), "text": (str, 1)}
+_MEASURE = {"id": (str, 1), "kind": (str, 1), "indicator": (str, 1), "target": ((int, bool, dict, _NULL), 1),
+            "target_in_words": ((str, _NULL), 1)}
+_TARGET = {"op": (str, 1), "value": (int, 1)}
 FAMILY_NAME = re.compile(r"\b[A-Z0-9]{1,16}_[0-9]{8}T[0-9]{6}Z\.md\b")
 FILE_NAME = re.compile(r"([A-Za-z0-9]{1,16})_([0-9]{8}T[0-9]{6}Z)\.md")
-_PATH = re.compile(r"(?<![\w:/.~@-])(?:~|\.{1,2})?/(?:[\w.@+-]+/)*[\w.@+-]+|(?<![\w])[A-Za-z]:[\\/]|~/|file://|\\\\[\w.-]+\\")
+# A9: a path STARTS a token with `/`, a segment and another `/` or a file-like name; or `~/`, a drive letter path, a UNC path, `file://`
+_PATH = re.compile(r"(?<![^\s(\[{<\"'`,;])(?:/(?:[\w.@+-]+/|(?=[\w.@+-]*\.[\w@+-])[\w.@+-]+)|~/)|(?<![\w])[A-Za-z]:[\\/]|file://|\\\\[\w.-]+\\")
+_HASHLIKE = re.compile(r"(?<![0-9A-Fa-f])(?=[0-9a-fA-F]*[0-9])[0-9a-fA-F]{7,}(?![0-9A-Fa-f])")
 _CLOCK = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2})?Z?|(?<![0-9:])[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?![0-9:])")
 _COMPACT = re.compile(r"(?<![A-Za-z0-9_])[0-9]{8}T[0-9]{6}Z")
 _FENCE = re.compile(r"^(`{3,})(.*)$")
 NAME_STOPLIST = ("root", "user", "admin", "test", "host", "localhost", "case", "demo", "data")
-OUTCOME_WORDS = ("done", "done-differently", "partly", "not-done", "not-applicable", "unknown")
 
 
 # ---------------------------------------------------------------- the pieces
 
 def item_sha256(item):
-    """The hash of an item (17.3, R3): the canonical JSON of exactly id, kind, text, detail, group, rests_on (the sorted list
-    of the IDs only), recommended (false when absent) and because; an absent key is null. Not the state; not the input hashes."""
+    """The hash of an item (17.3, R3, A1, A3, A5): the canonical JSON of exactly id, kind, text, detail, group, rests_on (the sorted
+    list of the IDs only), recommended (false when absent), because, legend (false when absent), shown and measure; an absent key is
+    null. Not the state; not the input hashes."""
     ids = sorted(row.get("id") for row in item.get("rests_on", []) if isinstance(row, dict) and isinstance(row.get("id"), str))
     return sha256({"id": item.get("id"), "kind": item.get("kind"), "text": item.get("text"), "detail": item.get("detail"),
                    "group": item.get("group"), "rests_on": ids, "recommended": item.get("recommended") is True,
-                   "because": item.get("because")})
+                   "because": item.get("because"), "legend": item.get("legend") is True, "shown": item.get("shown"),
+                   "measure": item.get("measure")})
 
 
 def data_hash(data):
@@ -90,7 +107,7 @@ def text_hash(text):
 
 
 def new_item(id, kind, text, state="current", rests_on=(), recommended=False, because=None, detail=None, group=None,
-             carried=False):
+             carried=False, legend=False, shown=None, measure=None):
     """An item as a module builds it; `prepare` fills its sha256."""
     item = {"id": id, "kind": kind, "text": text, "state": state, "rests_on": [dict(row) for row in rests_on]}
     if recommended:
@@ -99,6 +116,12 @@ def new_item(id, kind, text, state="current", rests_on=(), recommended=False, be
         item["detail"] = detail
     if group:
         item["group"] = group
+    if legend:
+        item["legend"] = True
+    if shown:
+        item["shown"] = [dict(row) for row in shown]
+    if measure:
+        item["measure"] = dict(measure)
     if carried:
         item["carried"] = True
     return item
@@ -161,9 +184,11 @@ def shape_problems(data, final=True):
     """What is wrong with the shape of the data: the keys, types and rows of 17.3. Nothing about meaning."""
     if not isinstance(data, dict):
         return ["the data is not an object"]
-    found = [f"the key {_short(k)} is not one the document has" for k in data if k not in KEYS]
+    found = [f"the key {_short(k)} is not one the document has" for k in data if k not in KEYS and k not in OPTIONAL_KEYS]
     if final:
         found += [f"{key} is missing" for key in KEYS if key not in data]
+        if ("view_of" in data) != ("view_for" in data):
+            found.append("view_of and view_for are present together or not at all")
     for key, kind in _TOP.items():
         if key in data and not _is(data[key], kind):
             found.append(f"{key} is not a {kind.__name__}")
@@ -189,6 +214,14 @@ def shape_problems(data, final=True):
                     found += _row_problems(rest, _REST, f"{label}: rests_on") if isinstance(rest, dict) else [f"{label}: rests_on rows are objects"]
             if key in ("changes", "proposed") and isinstance(row.get("cause"), dict):
                 found += _row_problems(row["cause"], _CAUSE, f"{label}: cause")
+            if key == "items":
+                for number_, shown in enumerate(row.get("shown") if isinstance(row.get("shown"), list) else [], 1):
+                    found += _row_problems(shown, _SHOWN, f"{label}: shown row {number_}") if isinstance(shown, dict) \
+                        else [f"{label}: shown rows are objects"]
+                if isinstance(row.get("measure"), dict):
+                    found += _row_problems(row["measure"], _MEASURE, f"{label}: measure")
+                    if isinstance(row["measure"].get("target"), dict):
+                        found += _row_problems(row["measure"]["target"], _TARGET, f"{label}: measure target")
     return found
 
 
@@ -300,8 +333,9 @@ def _cause_text(cause):
 
 
 def display_order(items):
-    """[(item, depth, heading)] in the order section 3 prints them (17.3, R9). An item whose `group` is the ID of another item
-    is printed under that item (depth one more); items that share a heading text are printed together at the first of them."""
+    """[(item, depth, heading)] in the order one part of section 3 prints them (17.3 "Grouping", R9, A10): first the items with no
+    heading, then each heading in the order of its first item. An item whose `group` is the ID of another item of `items` is a child
+    of it: printed directly under it, at the depth one more, with its parent's heading. Items in a cycle of groups are still printed."""
     ids = {i.get("id") for i in items}
     kids, top = {}, []
     for item in items:
@@ -310,7 +344,7 @@ def display_order(items):
             kids.setdefault(group, []).append(item)
         else:
             top.append(item)
-    out, done, heads = [], set(), set()
+    out, done = [], set()
 
     def put(item, depth, heading):
         if item.get("id") in done:
@@ -320,62 +354,87 @@ def display_order(items):
         for kid in kids.get(item.get("id"), []):
             put(kid, depth + 1, heading)
 
+    heads = []
     for item in top:
         heading = item.get("group") if isinstance(item.get("group"), str) else None
-        if heading is None:
-            put(item, 0, None)
-        elif heading not in heads:
-            heads.add(heading)
-            for mate in top:
-                if mate.get("group") == heading:
-                    put(mate, 0, heading)
+        if heading is not None and heading not in heads:
+            heads.append(heading)
+    for heading in [None, *heads]:
+        for item in top:
+            if (item.get("group") if isinstance(item.get("group"), str) else None) == heading:
+                put(item, 0, heading)
     for item in items:                                # an item in a group cycle is still printed
         put(item, 0, None)
     return out
 
 
+def _tables(items):
+    """The lines of one part of section 3 (the work, or the legend): group by group, table by table per kind, a child under its parent."""
+    out = []
+    order = display_order(items)
+    by_heading, heads = {}, []
+    for entry in order:
+        if entry[2] not in by_heading:
+            by_heading[entry[2]] = []
+            heads.append(entry[2])
+        by_heading[entry[2]].append(entry)
+    for heading in heads:
+        entries = by_heading[heading]
+        if heading is not None:
+            out += ["", f"**{_cell(heading)}**"]
+        tables, kinds = {}, []
+        owner = None
+        for entry in entries:                                   # a table is a kind of a top-level item, with what is under it
+            if entry[1] == 0:
+                owner = entry[0].get("kind", "")
+                if owner not in tables:
+                    tables[owner] = []
+                    kinds.append(owner)
+            tables[owner].append(entry)
+        for kind in kinds:
+            rows = tables[kind]
+            states = sorted({e[0].get("state", "") for e in rows})
+            held = sorted({e[0].get("kind", "") for e in rows}, key=lambda k: (k != kind, k))
+            why = any(e[0].get("recommended") for e in rows)
+            labels = []
+            for e in rows:
+                for row in e[0].get("shown") or []:
+                    if isinstance(row, dict) and row.get("label") not in labels:
+                        labels.append(row.get("label"))
+            note = [f"every row below is {states[0]}" if len(states) == 1 else "the state of each row is shown"]
+            if why:
+                note.append("R marks a recommendation and gives its reason")
+            if any(e[1] for e in rows):
+                note.append("an arrow marks an item grouped under the one above it")
+            out += ["", f"**{', '.join(_cell(k) for k in held)}** (" + "; ".join(note) + ")", ""]
+            head = ["ID", "What"] + (["Kind"] if len(held) > 1 else []) + (["State"] if states != ["current"] else []) \
+                + (["Why"] if why else []) + [_cell(label) for label in labels]
+            body = []
+            for item, depth, _ in rows:
+                line = ["\u21b3 " * depth + item.get("id", ""), item.get("text", "")]
+                if len(held) > 1:
+                    line.append(item.get("kind", ""))
+                if states != ["current"]:
+                    line.append(item.get("state", ""))
+                if why:
+                    line.append("R: " + item.get("because", "") if item.get("recommended") else "")
+                mine = {r.get("label"): r.get("text") for r in item.get("shown") or [] if isinstance(r, dict)}
+                line += [mine.get(label, "") for label in labels]
+                body.append(line)
+            out += _table(head, body)
+    return out[1:] if out and out[0] == "" else out
+
+
 def _items_section(items):
+    """Section 3 (17.3): the actionable items, then `### How to read this` and the legend items (A1)."""
     if not items:
         return ["Nothing is asked to be done: there are no items."]
-    out, seen, last_heading = [], set(), None
-    order = display_order(items)
-    flags = {}
-    for kind in {i.get("kind", "") for i in items}:
-        every = [i for i in items if i.get("kind", "") == kind]
-        flags[kind] = (sorted({i.get("state", "") for i in every}), any(i.get("recommended") for i in every),
-                       any(i.get("detail") for i in every))
-    number = 0
-    while number < len(order):
-        kind, heading = order[number][0].get("kind", ""), order[number][2]
-        batch = []
-        while number < len(order) and order[number][0].get("kind", "") == kind and order[number][2] == heading:
-            batch.append(order[number])
-            number += 1
-        states, why, detail = flags[kind]
-        if heading is not None and heading != last_heading:
-            out += ["", f"**{_cell(heading)}**"]
-        last_heading = heading
-        if kind not in seen:
-            seen.add(kind)
-            legend = [f"every {kind} below is {states[0]}" if len(states) == 1 else f"the state of each {kind} is shown"]
-            if why:
-                legend.append("R marks a recommendation and gives its reason")
-            out += ["", f"**{kind}** (" + "; ".join(legend) + ")"]
-        out += [""]
-        shows_state = states != ["current"]
-        head = ["ID", "What"] + (["State"] if shows_state else []) + (["Why"] if why else []) + (["Detail"] if detail else [])
-        rows = []
-        for item, depth, _ in batch:
-            row = ["↳ " * depth + item.get("id", ""), item.get("text", "")]
-            if shows_state:
-                row.append(item.get("state", ""))
-            if why:
-                row.append("R: " + item.get("because", "") if item.get("recommended") else "")
-            if detail:
-                row.append(item.get("detail", ""))
-            rows.append(row)
-        out += _table(head, rows)
-    return out[1:] if out and out[0] == "" else out
+    work = [i for i in items if i.get("legend") is not True]
+    legend = [i for i in items if i.get("legend") is True]
+    out = _tables(work) if work else ["Nothing is asked to be done: only the way to read this follows."]
+    if legend:
+        out += ["", LEGEND_HEADING, ""] + _tables(legend)
+    return out
 
 
 def module_line(data):
@@ -417,7 +476,7 @@ def render_text(data):
         else:
             out.append("No item changed.")
     if proposed:
-        out += ["", "Proposed, not applied (each waits for a decision):", ""]
+        out += ["", PROPOSED_HEADING, "", "Each waits for a decision.", ""]
         out += _table(["ID", "Item", "Change", "Proposal", "Cause"],
                       [[r.get("id"), r.get("item") or "(a new item)", r.get("change"), r.get("text"), _cause_text(r.get("cause"))]
                        for r in proposed])
@@ -460,19 +519,40 @@ def render(data):
     return render_text(data) + "```" + LABEL + "\n" + canonical(data).decode("utf-8") + "\n```\n"
 
 
+def legend_lines(text):
+    """How many lines of the text sit in the legend of section 3 (A1): from the line `### How to read this` to the line before the
+    heading of section 4. Zero when there is no legend."""
+    count, inside = 0, False
+    for line in text.split("\n"):
+        if line.startswith("## 4.") or line.startswith("## 6."):
+            if inside:
+                break
+        if line == LEGEND_HEADING:
+            inside = True
+        if inside:
+            count += 1
+    return count
+
+
 def screen_lines(text):
     """The lines of sections 1 to 5 (everything before `## 6.`), a line of more than 120 characters counted as the lines it
-    wraps to."""
-    count = 0
+    wraps to. The legend (A1) is not counted: `legend_lines` says how many lines it takes, and `screens` skips them."""
+    count, inside = 0, False
     for line in text.split("\n"):
         if line.startswith("## 6."):
             break
-        count += max(1, math.ceil(len(line) / SCREEN_WIDTH))
+        if line.startswith("## 4."):
+            inside = False
+        if line == LEGEND_HEADING:
+            inside = True
+        if not inside:
+            count += max(1, math.ceil(len(line) / SCREEN_WIDTH))
     return count
 
 
 def screens(text):
-    """How many screens the text of sections 1 to 5 takes: a screen is 40 lines of at most 120 characters. At least one."""
+    """How many screens the text of sections 1 to 5 takes: a screen is 40 lines of at most 120 characters. At least one. The legend of
+    section 3 (the lines after `### How to read this`, A1) is skipped: it is how to read the document, not what to do."""
     return max(1, math.ceil(screen_lines(text) / SCREEN_LINES))
 
 
@@ -597,6 +677,10 @@ def read(source):
         return text, None, [*faults, f"the data block cannot be read: {error}"], []
     if not isinstance(data, dict) or data.get("schema") != SCHEMA:
         return text, None, [*faults, f"the data block is not {SCHEMA}"], []
+    try:
+        canonical(data)
+    except ValueError:
+        return text, None, [*faults, "the data block holds text that cannot be encoded as UTF-8"], []
     wrong = shape_problems(data)
     if wrong:
         return text, None, [*faults, f"the data cannot be used: {wrong[0]}"], []
@@ -753,6 +837,44 @@ def _module_ok(registry, word, label, problems):
         problems.append(f"{label} is an alias: the token is {module['token']}")
 
 
+def _shown_problems(item, label, add):
+    """The rules of `shown` and `measure` (17.3 Rows, A3, A5) that the shape does not say."""
+    seen = set()
+    for number, row in enumerate(item.get("shown") or [], 1):
+        if not isinstance(row, dict):
+            continue
+        name = row.get("label")
+        if not _oneline(name) or len(name) > SHOWN_LABEL_CAP or name in SHOWN_RESERVED:
+            add(f"{label}: shown row {number} needs a label of one to {SHOWN_LABEL_CAP} characters that no fixed column has")
+        if name in seen:
+            add(f"{label}: shown label {_short(name)} is used twice")
+        seen.add(name)
+        if not _oneline(row.get("text")):
+            add(f"{label}: shown row {number} needs its text in one line")
+        elif item.get("carried") is not True and isinstance(row.get("text"), str) and _HASHLIKE.search(row["text"]):
+            add(f"{label}: shown row {number} holds a hash-like run: that is shown only in a carried row")
+
+
+def _measure_problems(item, label, add):
+    measure = item.get("measure")
+    if not isinstance(measure, dict):
+        return
+    if not _token(measure.get("id")):
+        add(f"{label}: a measure's id is a plain token")
+    if measure.get("kind") not in MEASURE_KINDS:
+        add(f"{label}: a measure's kind is one of {', '.join(MEASURE_KINDS)}")
+    if not _oneline(measure.get("indicator")):
+        add(f"{label}: a measure needs its indicator in one line")
+    if isinstance(measure.get("target_in_words"), str) and not _oneline(measure["target_in_words"]):
+        add(f"{label}: target_in_words is one line or null")
+    target = measure.get("target")
+    if isinstance(target, dict):
+        if target.get("op") not in MEASURE_OPS:
+            add(f"{label}: a measure target's op is one of {', '.join(MEASURE_OPS)}")
+        if isinstance(target.get("value"), bool):
+            add(f"{label}: a measure target's value is a whole number")
+
+
 def _data_problems(data, registry, file=None):
     problems = []
     add = problems.append
@@ -765,6 +887,11 @@ def _data_problems(data, registry, file=None):
         add("made_at is not a UTC time")
     if not HEX.fullmatch(data.get("text_sha256", "")):
         add("text_sha256 is not 64 lower-case hex digits")
+    if "view_of" in data and not HEX.fullmatch(data["view_of"]):
+        add("view_of is not the 64-digit data hash of the full document")
+    if "view_for" in data and not _oneline(data["view_for"]):
+        add("view_for is not one line of text")
+    view = "view_of" in data
     _module_ok(registry, data.get("library"), f"library {_short(data.get('library'))}", problems)
     if file is not None and FILE_NAME.fullmatch(file):
         token, stamp = FILE_NAME.fullmatch(file).groups()
@@ -792,6 +919,8 @@ def _data_problems(data, registry, file=None):
             add(f"built_from row {number}: a folder, and only a folder, needs the count of its members")
         elif "members" in row and row["members"] < 0:
             add(f"built_from row {number}: the count of members is not negative")
+        if "view_of" in row and (row.get("kind") != "phase-document" or not HEX.fullmatch(row["view_of"])):
+            add(f"built_from row {number}: view_of is the data hash of the full document, and only a phase document is a view")
         if (name, row.get("sha256")) in seen_rows:
             add(f"built_from names {_short(name)} twice")
         seen_rows.add((name, row.get("sha256")))
@@ -822,18 +951,18 @@ def _data_problems(data, registry, file=None):
             add(f"{label}: a recommendation, and only a recommendation, has a because")
         elif "because" in item and not _oneline(item["because"]):
             add(f"{label} is a recommendation with no reason")
-        if "detail" in item:
-            words = set(re.findall(r"[a-z]+(?:-[a-z]+)*", item["detail"].lower())) & set(OUTCOME_WORDS)
-            if not _oneline(item["detail"]) or words:
-                add(f"{label}: detail is one line and holds no outcome word")
+        if "detail" in item and not _oneline(item["detail"]):
+            add(f"{label}: detail is one line")           # its words are never read (A2)
+        if "legend" in item and item["legend"] is not True:
+            add(f"{label}: legend is true or absent")
+        _shown_problems(item, label, add)
+        _measure_problems(item, label, add)
         if isinstance(item.get("group"), str):
             group_of[ident] = item["group"]
             if not _oneline(item["group"]) or len(item["group"]) > GROUP_CAP:
                 add(f"{label}: group is a short heading or the ID of another item")
             if item["group"] == ident:
                 add(f"{label} is grouped under itself")
-        if re.match(r"\s*(done|success) looks like\b", str(item.get("text", "")), re.I) and str(data.get("library")).casefold() != "eval":
-            add(f"{label} says what done looks like: only EVAL does")
         shape = registry.id_shape(data.get("library"), item.get("kind"))
         if shape is not None and not shape.fullmatch(ident):
             add(f"{label} is not of the shape of a {item.get('kind')} ID")
@@ -845,6 +974,9 @@ def _data_problems(data, registry, file=None):
                 add(f"{label}: rests_on names a row twice")
             rows.add((rest.get("input"), rest.get("id")))
         ids.add(ident)
+    for ident, group in group_of.items():
+        if group in items and (items[ident].get("legend") is True) != (items[group].get("legend") is True):
+            add(f"item {_short(ident)} is grouped under {_short(group)}: both are legend items or neither is")
     for ident, group in group_of.items():
         seen, at = {ident}, group
         while at in group_of and at in items:
@@ -933,8 +1065,8 @@ def _data_problems(data, registry, file=None):
     for key in want:
         if key not in have:
             add(f"section 2 does not list {key[0]} {_short(key[1])}")
-    # changes
-    for row in data.get("changes", []):
+    # changes (a view holds fewer items than the document it views: nothing is checked about its changes, A8)
+    for row in ([] if view else data.get("changes", [])):
         item = row.get("item")
         if item not in items:
             add(f"changes names {_short(item)}, which is not an item")
@@ -944,11 +1076,14 @@ def _data_problems(data, registry, file=None):
             state = items[item].get("state")
             if state == "proposed" or (row["change"] == "retired") != (state == "retired"):
                 add(f"the change of {_short(item)} ({row['change']}) does not fit its state {_short(state)}")
-    if len({r.get("item") for r in data.get("changes", [])}) != len(data.get("changes", [])):
+    if not view and len({r.get("item") for r in data.get("changes", [])}) != len(data.get("changes", [])):
         add("changes has two rows for one item")
-    if not data.get("revised_from") and data.get("changes"):
+    if not view and not data.get("revised_from") and data.get("changes"):
         add("changes holds rows but there is no earlier document to compare with")
-    for label, rows in (("the change", data.get("changes", [])), ("the proposed change", data.get("proposed", []))):
+    if not view:
+        for ident in sorted({r.get("id") for r in data.get("proposed", [])} & {r.get("item") for r in data.get("changes", [])}):
+            add(f"changes holds {_short(ident)}, which is only proposed")
+    for label, rows in (("the change", [] if view else data.get("changes", [])), ("the proposed change", data.get("proposed", []))):
         for row in rows:
             cause, name = row.get("cause"), _short(row.get("item") or row.get("id"))
             if cause.get("kind") not in CAUSES or not HEX.fullmatch(cause.get("input", "")):
@@ -956,7 +1091,7 @@ def _data_problems(data, registry, file=None):
                 continue
             if cause["input"] not in sha_in and not folders and label == "the change":
                 add(f"the cause of {label[4:]} of {name} is not among what the document was built from")
-            if cause["kind"] != "answer" and not _oneline(cause.get("id")):
+            if cause["kind"] not in ("answer", "outcome", "issue", "record") and not _oneline(cause.get("id")):
                 add(f"the cause of {label[4:]} of {name} says no ID")
             if cause["kind"] == "answer" and cause.get("id") not in asked:
                 add(f"the cause of {label[4:]} of {name} is an answer to a question that was not asked")
@@ -978,9 +1113,28 @@ HEADINGS = ("## 2. Needs a person", "## 3. What to do", "## 4. Assumptions", "##
 _HEXRUN = re.compile(r"(?<![0-9A-Fa-f])[0-9a-fA-F]{7,}(?![0-9A-Fa-f])")
 
 
-def _text_problems(data, above):
-    """The structure of the text that 17.3 fixes: the first line, the module line, each heading once and in order, and no hash or
-    hash prefix above section 8."""
+def _cells(line):
+    """The cells of a table row of the text, stripped, with `\\|` read as `|`."""
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]] if line.lstrip().startswith("|") else []
+
+
+def _row_at(lines, ident):
+    """The index of the first table row whose first cell, without the arrows that mark a child, is `ident`; None when there is none."""
+    for number, line in enumerate(lines):
+        cells = _cells(line)
+        if cells and cells[0].lstrip("\u21b3 ") == ident:
+            return number
+    return None
+
+
+def _norm(text):
+    return " ".join(str(text).replace("\\|", "|").split())
+
+
+def _text_problems(data, above, skip=()):
+    """The structure of the text that 17.3 fixes: the first line, the module line, each heading once and in order, the legend after the
+    work, the proposals under their sub-heading, what `shown` holds, and no hash or hash prefix above section 8 (a carried row's
+    strings, in `skip`, are exempt). Structure only: no word of any text is read (A2)."""
     lines = above.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
@@ -999,11 +1153,63 @@ def _text_problems(data, above):
     if at != sorted(at):
         found.append("the section headings are not in the order of 17.3")
     if len(at) == 8:
+        work = lines[at[1] + 1:at[2]]
+        found += _legend_problems(data.get("items", []), work, _norm)
+        found += _proposal_problems(data, work, lines[at[4] + 1:at[5]])
+        flat = _norm("\n".join(work))
+        for item in data.get("items", []):
+            for row in item.get("shown") or []:
+                if isinstance(row, dict) and not (_norm(row.get("text", "")) in flat and _norm(row.get("label", "")) in flat):
+                    found.append(f"the shown row {_short(row.get('label'))} of {_short(item.get('id'))} is not in the text")
+        scan = "\n".join(lines[:at[6]])
+        for string in sorted(skip, key=len, reverse=True):
+            scan = scan.replace(string, "\x00").replace(string.replace("|", "\\|"), "\x00")
         hashes = {v for v in _all_strings(data) if HEX.fullmatch(v)}
-        for token in _HEXRUN.findall("\n".join(lines[:at[6]])):
+        for token in _HEXRUN.findall(scan):
             if len(token) >= 32 or any(h.startswith(token.lower()) for h in hashes):
                 found.append("a hash or a hash prefix is printed above section 8")
                 break
+    return found
+
+
+def _legend_problems(items, work, norm):
+    """A1: with legend items the sub-heading is there once, after every actionable item and before every legend item; without, absent."""
+    found = []
+    marks = [n for n, line in enumerate(work) if line == LEGEND_HEADING]
+    legend = [i for i in items if i.get("legend") is True]
+    if len(marks) > 1 or bool(marks) != bool(legend):
+        found.append(f"`{LEGEND_HEADING}` is printed once when there are legend items, and not otherwise")
+    elif marks:
+        for item in items:
+            row = _row_at(work, item.get("id"))
+            if row is None:
+                continue
+            if (item.get("legend") is True) != (row > marks[0]):
+                found.append(f"the legend is printed after the work: {_short(item.get('id'))} is on the wrong side of `{LEGEND_HEADING}`")
+    return found
+
+
+def _proposal_problems(data, work, changed):
+    """A2: the proposed rows are under `### Proposed, not applied` of section 6, and no proposed item is printed as changed or as applied."""
+    found = []
+    proposed = data.get("proposed", [])
+    marks = [n for n, line in enumerate(changed) if line == PROPOSED_HEADING]
+    if len(marks) > 1 or bool(marks) != bool(proposed):
+        return [f"`{PROPOSED_HEADING}` is printed once when something is proposed, and not otherwise"]
+    for row in proposed:
+        at = _row_at(changed, row.get("id"))
+        if at is None or at < marks[0]:
+            found.append(f"proposed {_short(row.get('id'))} is not under `{PROPOSED_HEADING}` in `What changed`")
+    held = {r.get("id") for r in proposed} | {i.get("id") for i in data.get("items", []) if i.get("state") == "proposed"}
+    for ident in sorted(held):
+        at = _row_at(changed, ident)
+        if at is not None and marks and at < marks[0]:
+            found.append(f"{_short(ident)} is only proposed but is printed among the changes")
+    for item in data.get("items", []):
+        if item.get("state") == "proposed":
+            at = _row_at(work, item.get("id"))
+            if at is not None and "proposed" not in _cells(work[at]):
+                found.append(f"item {_short(item.get('id'))} is proposed but its row does not say so")
     return found
 
 
@@ -1026,7 +1232,8 @@ def check(path, inputs=None, registry=None, names=None):
     """(problems, notes) of a document file (17.3 and the builder side of 17.8). A problem fails the check: the data was edited
     by hand (its hash does not recompute), or a rule of 17.3 to 17.8 is broken. A note does not: the text was edited by hand (the
     data is still used), the text is longer than two screens, or something cannot be told from the file alone. `inputs`: the paths
-    the document was built from, for the checks that need them. `names`: the machine and account names to look for."""
+    the document was built from, for the checks that need them. `registry`: the registry to judge by, and to read the inputs with
+    (default: the packaged one; nothing global is read otherwise, A11). `names`: the machine and account names to look for."""
     registry = registry or registry_module.default()
     text, data, faults, notes = read(path)
     problems = list(faults)
@@ -1038,20 +1245,24 @@ def check(path, inputs=None, registry=None, names=None):
     if hand:
         notes.append("the text was edited by hand: it is not the text the data was made with; the data is still used")
     problems += _data_problems(data, registry, Path(path).name if isinstance(path, (str, os.PathLike)) and "\n" not in str(path) else None)
+    for kind in sorted({(data.get("library"), i.get("kind")) for i in data.get("items", [])}, key=str):
+        if registry.id_shape(*kind) is None:
+            notes.append(f"the kind {_short(kind[1])} of {_short(kind[0])} has no ID shape in the registry: its IDs were not shape-checked")
     if screen_lines(text) > 2 * SCREEN_LINES:
-        notes.append(f"sections 1 to 5 take {screen_lines(text)} lines: more than two screens")
+        notes.append(f"sections 1 to 5 take {screen_lines(text)} lines: more than two screens"
+                     + (f" (the legend, {legend_lines(text)} lines, is not counted)" if legend_lines(text) else ""))
     if inputs is not None:
         from . import inputs as inputs_module
-        problems_in, notes_in = _input_problems(data, inputs_module.read_all(inputs), registry)
+        problems_in, notes_in = _input_problems(data, inputs_module.read_all(inputs, registry), registry)
         problems += problems_in
         notes += notes_in
     pairs, skip = scannable(data)
     found = _leaks(pairs, data.get("made_at"), machine_names() if names is None else names)
     if not hand:
         above = text_above(text)
-        problems += _text_problems(data, above)
+        problems += _text_problems(data, above, skip)
         for string in sorted(skip, key=len, reverse=True):
-            above = above.replace(string, " ").replace(string.replace("|", "\\|"), " ")
+            above = above.replace(string, "\x00").replace(string.replace("|", "\\|"), "\x00")
         found += _leaks([("the text", above)], data.get("made_at"), machine_names() if names is None else names)
     problems += sorted(set(found))
     return problems, notes
@@ -1063,8 +1274,10 @@ def _person(value):
 
 def _input_problems(data, loaded, registry):
     """The checks that need the inputs: 17.8, 'given the inputs as well'."""
+    from . import inputs as inputs_module
     problems, notes = [], []
     add = problems.append
+    view = "view_of" in data
     module = registry.find(data.get("library"))
     token = module["token"] if module else data.get("library")
     every = list(loaded._all())
@@ -1152,12 +1365,12 @@ def _input_problems(data, loaded, registry):
                     add(f"item {_short(item.get('id'))} rests on something that was never handed in")
             else:
                 notes.append(f"item {_short(item.get('id'))} rests on an input that is not handed in")
-    if old is not None:
+    if old is not None and not view:
         problems += verify_changes(old, data, data.get("changes", []))
     # the causes
     person_accepts = {a.value["about"].get("item") for a in every if a.kind == "record" and a.value.get("schema") == "phase-decision/1"
                       and isinstance(a.value.get("about"), dict) and a.value.get("decision") == "accept" and _person(a.value.get("by"))}
-    for table, rows_ in (("changes", data.get("changes", [])), ("proposed", data.get("proposed", []))):
+    for table, rows_ in (("changes", [] if view else data.get("changes", [])), ("proposed", data.get("proposed", []))):
         for row in rows_:
             cause = row.get("cause", {})
             item_id = row.get("item") or row.get("id")
@@ -1218,11 +1431,24 @@ def _input_problems(data, loaded, registry):
             elif kind == "answer":
                 if not any(h.kind == "answer" for h in holders):
                     add(f"the cause of {name} is an answer its input is not")
+            elif kind in RECORD_CAUSES:
+                found = [h for h in holders if h.kind in ("record", "catalogue", "answer")]
+                schema = {"outcome": "phase-outcome/1", "issue": "phase-issue/1"}.get(kind)
+                if schema:
+                    found = [h for h in found if h.value.get("schema") == schema]
+                if kind == "ledger-row":
+                    found = [h for h in found if wanted in inputs_module.row_ids(h.value)]
+                if not found:
+                    add(f"the cause of {name} names a record its input does not hold ({kind})")
+                elif kind != "ledger-row":
+                    own = found[0].value.get("id")
+                    if (wanted or None) != (own if isinstance(own, str) else None):
+                        add(f"the cause of {name} names {_short(wanted)}: a {kind} cause names the record's own id, or none where it has none")
     return problems, notes
 
 
 def phasedoc_key(row):
-    return (row.get("name"), row.get("kind"), row.get("sha256"), row.get("members"))
+    return (row.get("name"), row.get("kind"), row.get("sha256"), row.get("members"), row.get("view_of"))
 
 
 def _holders(by_hash, key):

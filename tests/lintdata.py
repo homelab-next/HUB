@@ -31,11 +31,13 @@ def sha_bytes(raw):
 # ---- items and documents ---------------------------------------------------------------------------------------------
 
 def item_sha(item_row):
-    """The item hash of 17.3 (R3), read from the contract: the canonical JSON of exactly id, kind, text, detail, group, rests_on
-    (the sorted IDs only), recommended (false when absent) and because; an absent key is null."""
+    """The item hash of 17.3 (R3, A1, A3, A5), read from the contract: the canonical JSON of exactly id, kind, text, detail, group,
+    rests_on (the sorted IDs only), recommended (false when absent), because, legend (false when absent), shown and measure; an absent
+    key is null."""
     return sha({"id": item_row["id"], "kind": item_row["kind"], "text": item_row["text"], "detail": item_row.get("detail"),
                 "group": item_row.get("group"), "rests_on": sorted(r["id"] for r in item_row["rests_on"]),
-                "recommended": item_row.get("recommended") is True, "because": item_row.get("because")})
+                "recommended": item_row.get("recommended") is True, "because": item_row.get("because"),
+                "legend": item_row.get("legend") is True, "shown": item_row.get("shown"), "measure": item_row.get("measure")})
 
 
 def line_id(line):
@@ -86,7 +88,7 @@ def render(d):
     if d["changes"]:
         L += table(["Item", "Change", "Cause"], [[c["item"], c["change"], f"{c['cause']['kind']} {c['cause'].get('id', '')}"] for c in d["changes"]])
     if d["proposed"]:
-        L += ["", "Proposed, not applied:", ""]
+        L += ["", "### Proposed, not applied", ""]
         L += table(["Id", "Item", "Change", "Proposal"], [[p["id"], p["item"] or "(new)", p["change"], p["text"]] for p in d["proposed"]])
     if not d["changes"] and not d["proposed"]:
         L += ["Nothing changed."]
@@ -126,8 +128,9 @@ def md(d, text=None):
     return text + "```" + LABEL + "\n" + canon(d) + "\n```\n"
 
 
-# the registry as the checker reads it: data, no code (R10). Only the modules these fixtures name; no item kind has a shape.
-REGISTRY = {"module": [{"token": t, "aliases": [], "kinds": {}, "schemas": []} for t in ("plans", "goals", "path", "hunt", "eval", "learn")]
+# the registry as the checker reads it: data, no code (R10). Only the modules these fixtures name; the item kinds they use have a shape.
+REGISTRY = {"module": [{"token": t, "aliases": [], "kinds": {"step": ".+", "objective": ".+"}, "schemas": []}
+                       for t in ("plans", "goals", "path", "hunt", "eval", "learn")]
             + [{"token": "hub", "aliases": [], "kinds": {}, "schemas": ["lesson-example/1", "phase-decision/1", "phase-document/1",
                                                                        "phase-issue/1", "phase-outcome/1", "phase-proposal/1"]}]}
 
@@ -137,7 +140,7 @@ def registry_toml():
     out = []
     for m in REGISTRY["module"]:
         out += ["[[module]]", f'token = "{m["token"]}"', "aliases = []", "schemas = [" + ", ".join(f'"{x}"' for x in m["schemas"]) + "]",
-                "[module.kinds]", ""]
+                "[module.kinds]", *[f'{k} = "{v}"' for k, v in m["kinds"].items()], ""]
     return "\n".join(out)
 
 

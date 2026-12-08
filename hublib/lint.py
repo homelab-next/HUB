@@ -50,7 +50,14 @@ RESULTS = ("done", "done-differently", "partly", "not-done", "not-applicable")
 ISSUE_KINDS = ("blocked", "missing", "wrong", "unclear", "slow", "other")
 DECISIONS = ("accept", "reject")
 CHANGE_WORDS = ("added", "changed", "retired")
-CAUSE_KINDS = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer")
+CAUSE_KINDS = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer", "outcome", "issue", "ledger-row", "record")
+RECORD_CAUSES = ("outcome", "issue", "ledger-row", "record")     # 17.5 (A4): a cause that names a handed-in record
+MEASURE_KINDS = ("mop", "moe")
+MEASURE_OPS = ("at-least", "at-most", "equals")
+LEGEND_HEADING = "### How to read this"
+PROPOSED_HEADING = "### Proposed, not applied"
+SHOWN_RESERVED = ("ID", "Kind", "What", "State", "Why")
+SHOWN_LABEL_CAP = 40
 INPUT_KINDS = ("phase-document", "record", "folder", "catalogue", "answer", "text", "unusable")
 NEEDS = ("gap", "proposal", "decision")
 READ_KINDS = ("decision", "lesson")
@@ -61,8 +68,7 @@ HEADINGS = ("## 2. Needs a person", "## 3. What to do", "## 4. Assumptions", "##
 TOP_KEYS = ("schema", "library", "version", "case", "made_at", "headline", "built_from", "revised_from", "items",
             "assumptions", "gaps", "for_a_person", "changes", "proposed", "asked", "answers", "read", "unused",
             "suggested_timing", "text_sha256", "sha256")
-OUTCOME_WORDS = ("done", "done-differently", "partly", "not-done", "not-applicable", "unknown")
-SOFT_OUTCOME_WORDS = ("completed", "finished", "executed", "implemented", "failed", "skipped", "succeeded", "abandoned")
+OPTIONAL_KEYS = ("view_of", "view_for")           # present together, only in a view (17.3, A8)
 MAX_BYTES = 4_000_000
 MAX_RECORD_BYTES = 200_000
 MAX_DEPTH = 24
@@ -75,11 +81,16 @@ SCREEN_WIDTH = 120
 _N = type(None)
 # 17.3 "Rows": field -> (python types, required). A key that is not listed, a missing required key or another type is a problem.
 SPECS = {
-    "built_from": {"name": (str, 1), "kind": (str, 1), "sha256": (str, 1), "members": (int, 0)},
+    "built_from": {"name": (str, 1), "kind": (str, 1), "sha256": (str, 1), "members": (int, 0), "view_of": (str, 0)},
     "revised_from": {"name": (str, 1), "sha256": (str, 1)},
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
-              "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "sha256": (str, 1), "carried": (bool, 0)},
+              "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
+              "measure": (dict, 0), "sha256": (str, 1), "carried": (bool, 0)},
     "rests_on": {"input": (str, 1), "id": (str, 1)},
+    "shown": {"label": (str, 1), "text": (str, 1)},
+    "measure": {"id": (str, 1), "kind": (str, 1), "indicator": (str, 1), "target": ((int, bool, dict, _N), 1),
+                "target_in_words": ((str, _N), 1)},
+    "target": {"op": (str, 1), "value": (int, 1)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
     "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "carried": (bool, 0)},
     "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "carried": (bool, 0)},
@@ -103,12 +114,12 @@ FAMILY_NAME = re.compile(r"\b[A-Z0-9]{1,16}_[0-9]{8}T[0-9]{6}Z\.md\b")
 FENCE = re.compile(r"^(`{3,})(.*)$")
 PRINCIPAL = re.compile(r"(person|model|persona):[A-Za-z0-9][A-Za-z0-9 ._@-]{0,98}\Z")
 LOCATOR = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,30}:[^\s]{1,200}\Z")
-PATH = re.compile(r"(?<![\w:/.~@-])(?:~|\.{1,2})?/(?:[\w.@+-]+/)*[\w.@+-]+|(?<![\w])[A-Za-z]:[\\/]|~/|file://|\\\\[\w.-]+\\")
+# 17.12.12 (A9): a path STARTS a token with `/`, a segment and another `/` or a file-like name; or is `~/`, a drive letter path, a UNC path, `file://`
+PATH = re.compile(r"(?<![^\s(\[{<\"'`,;])(?:/(?:[\w.@+-]+/|(?=[\w.@+-]*\.[\w@+-])[\w.@+-]+)|~/)|(?<![\w])[A-Za-z]:[\\/]|file://|\\\\[\w.-]+\\")
+HASHLIKE = re.compile(r"(?<![0-9A-Fa-f])(?=[0-9a-fA-F]*[0-9])[0-9a-fA-F]{7,}(?![0-9A-Fa-f])")
 CLOCK = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2})?Z?|(?<![0-9:])[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?![0-9:])")
 COMPACT = re.compile(r"(?<![A-Za-z0-9_])[0-9]{8}T[0-9]{6}Z")
 NAME_STOPLIST = ("root", "user", "admin", "test", "host", "localhost", "case", "demo", "data")
-MARKER = re.compile(r"proposed|proposal|awaiting|not (?:yet )?applied|waits|waiting|suggested|pending|take or leave|decide", re.I)
-APPLIED = re.compile(r"\b(?:applied|adopted|accepted|done)\b", re.I)
 
 
 # ---- small things ----------------------------------------------------------------------------------------------------
@@ -325,11 +336,13 @@ def _ids_of(item):
 
 def item_hash(item):
     """17.3, the item hash: the canonical JSON of exactly id, kind, text, detail, group, rests_on (the sorted list of the IDs
-    only), recommended (false when absent) and because; an absent key is null. Not the state; not the input hashes."""
+    only), recommended (false when absent), because, legend (false when absent), shown and measure; an absent key is null. Not the
+    state; not the input hashes."""
     return _sha(canonical({"id": item.get("id"), "kind": item.get("kind"), "text": item.get("text"),
                            "detail": item.get("detail"), "group": item.get("group"),
                            "rests_on": sorted(i for i in _ids_of(item) if _isstr(i)),
-                           "recommended": item.get("recommended") is True, "because": item.get("because")}))
+                           "recommended": item.get("recommended") is True, "because": item.get("because"),
+                           "legend": item.get("legend") is True, "shown": item.get("shown"), "measure": item.get("measure")}))
 
 
 def fold(line):
@@ -501,11 +514,6 @@ def _open_doc(path):
 
 # ---- one document: its data -------------------------------------------------------------------------------------------
 
-def _outcome_word(s):
-    toks = re.findall(r"[a-z]+(?:-[a-z]+)*", s.lower())
-    return [t for t in toks if t in OUTCOME_WORDS], [t for t in toks if t in SOFT_OUTCOME_WORDS]
-
-
 def _module_check(rep, reg, word, where, rule="17.3"):
     """A module named in the data: a token, and with a registry one the registry lists, not by an alias."""
     if reg is None:
@@ -526,8 +534,14 @@ def _check_data(data, reg, rep, fname=None):
         if k not in data:
             rep.hard(r, f"required key {k!r} is missing")
     for k in data:
-        if k not in TOP_KEYS:
+        if k not in TOP_KEYS and k not in OPTIONAL_KEYS:
             rep.hard(r, f"the key {k!r} is not one the document has")
+    if ("view_of" in data) != ("view_for" in data):
+        rep.hard(r, "view_of and view_for are present together or not at all")
+    if "view_of" in data and not _hex(data["view_of"]):
+        rep.hard(r, "view_of is not the 64-digit data hash of the full document")
+    if "view_for" in data and not _line(data["view_for"]):
+        rep.hard(r, "view_for is not one line of text")
     if data.get("schema") != SCHEMA:
         rep.hard(r, f"schema is not {SCHEMA}")
     _module_check(rep, reg, data.get("library"), "library")
@@ -593,6 +607,8 @@ def _check_built_from(data, rep):
             rep.hard(r, f"{where}: a folder, and only a folder, has the count of members")
         elif "members" in row and row["members"] < 0:
             rep.hard(r, f"{where} counts a negative number of members")
+        if "view_of" in row and (row.get("kind") != "phase-document" or not _hex(row["view_of"])):
+            rep.hard(r, f"{where}: view_of is the data hash of the full document, and only a phase document is a view")
     return hashes
 
 
@@ -609,6 +625,42 @@ def _check_revised(data, built, folders, rep):
         rep.hard(r, "revised_from needs the 64-hex data hash of the earlier document")
     elif rev["sha256"] not in built and not folders:
         rep.hard(r, "revised_from is not among the inputs listed in built_from")
+
+
+def _check_shown_measure(it, where, rep):
+    """`shown` and `measure` (17.3 Rows): the labels, the texts, the hash-like runs of a row that is not carried, the measure's words."""
+    r = "17.3"
+    seen = set()
+    for j, row in enumerate(it.get("shown") if isinstance(it.get("shown"), list) else []):
+        if not isinstance(row, dict):
+            continue
+        label = row.get("label")
+        if not _line(label) or len(label) > SHOWN_LABEL_CAP or label in SHOWN_RESERVED:
+            rep.hard(r, f"{where}.shown[{j}] needs a label of 1 to {SHOWN_LABEL_CAP} characters that no fixed column has")
+        elif label in seen:
+            rep.hard(r, f"{where}.shown[{j}] repeats the label {label!r}")
+        seen.add(label)
+        if not _line(row.get("text")):
+            rep.hard(r, f"{where}.shown[{j}] needs its text in one line")
+        elif it.get("carried") is not True and HASHLIKE.search(row["text"]):
+            rep.hard(r, f"{where}.shown[{j}] holds a hash-like run: that is shown only in a carried row")
+    m = it.get("measure")
+    if not isinstance(m, dict):
+        return
+    if not _token(m.get("id")):
+        rep.hard(r, f"{where}.measure.id is a plain token")
+    if m.get("kind") not in MEASURE_KINDS:
+        rep.hard(r, f"{where}.measure.kind is one of {', '.join(MEASURE_KINDS)}")
+    if not _line(m.get("indicator")):
+        rep.hard(r, f"{where}.measure needs its indicator in one line")
+    if _isstr(m.get("target_in_words")) and not _line(m["target_in_words"]):
+        rep.hard(r, f"{where}.measure.target_in_words is one line or null")
+    t = m.get("target")
+    if isinstance(t, dict):
+        if t.get("op") not in MEASURE_OPS:
+            rep.hard(r, f"{where}.measure.target.op is one of {', '.join(MEASURE_OPS)}")
+        if isinstance(t.get("value"), bool):
+            rep.hard(r, f"{where}.measure.target.value is a whole number")
 
 
 def _check_items(data, reg, rep):
@@ -630,16 +682,11 @@ def _check_items(data, reg, rep):
             rep.hard(r, f"{where} needs a one-line text")
         if it.get("state") not in STATES:
             rep.hard(r, f"{where} state {it.get('state')!r} is not one of current, proposed, retired")
-        if "detail" in it:
-            d = it["detail"]
-            if not _line(d):
-                rep.hard(r, f"{where} detail is not a one-line word")
-            else:
-                words, soft = _outcome_word(d)
-                if words:
-                    rep.hard(r, f"{where} detail holds an outcome word ({words[0]}): what was done is never part of an item")
-                elif soft:
-                    rep.note(r, f"{where} detail holds {soft[0]!r}, which reads like an outcome")
+        if "detail" in it and not _line(it["detail"]):
+            rep.hard(r, f"{where} detail is not one line")         # its words are never read (A2)
+        if "legend" in it and it["legend"] is not True:
+            rep.hard(r, f"{where} legend must be true when present")
+        _check_shown_measure(it, where, rep)
         if "recommended" in it and it["recommended"] is not True:
             rep.hard(r, f"{where} recommended must be true when present")
         if (it.get("recommended") is True) != ("because" in it):
@@ -654,12 +701,10 @@ def _check_items(data, reg, rep):
                 rep.hard(r, f"{where} is grouped under itself")
             elif _token(iid):
                 groups[iid] = g
-        if _isstr(it.get("text")) and re.match(r"\s*(done|success) looks like\b", it["text"], re.I) and str(lib).casefold() != "eval":
-            rep.hard("17.9", f"{where} text is a `done looks like` line: only EVAL says what success looks like")
         if _hex(it.get("sha256")):
             try:
                 if it["sha256"] != item_hash(it):
-                    rep.hard(r, f"{where} sha256 does not recompute over id, kind, text, detail, group, the IDs it rests on, recommended and because")
+                    rep.hard(r, f"{where} sha256 does not recompute over id, kind, text, detail, group, the IDs it rests on, recommended, because, legend, shown and measure")
             except (ValueError, TypeError):
                 rep.hard(r, f"{where} cannot be hashed")
         else:
@@ -668,6 +713,12 @@ def _check_items(data, reg, rep):
             shape = reg.shape(lib, it.get("kind"))
             if shape is not None and not shape.fullmatch(iid):
                 rep.hard(r, f"{where} id {iid!r} is not of the shape of a {it.get('kind')} ID")
+        for j, row in enumerate(it.get("shown") if isinstance(it.get("shown"), list) else []):
+            _spec(rep, r, f"{where}.shown[{j}]", row, "shown")
+        if isinstance(it.get("measure"), dict):
+            _spec(rep, r, f"{where}.measure", it["measure"], "measure")
+            if isinstance(it["measure"].get("target"), dict):
+                _spec(rep, r, f"{where}.measure.target", it["measure"]["target"], "target")
         seen = set()
         for j, row in enumerate(it.get("rests_on") if isinstance(it.get("rests_on"), list) else []):
             if not _spec(rep, r, f"{where}.rests_on[{j}]", row, "rests_on"):
@@ -677,6 +728,9 @@ def _check_items(data, reg, rep):
             if (row.get("input"), row.get("id")) in seen:
                 rep.hard(r, f"{where}.rests_on[{j}] repeats a row")
             seen.add((row.get("input"), row.get("id")))
+    for iid, g in groups.items():
+        if g in out and (out[iid].get("legend") is True) != (out[g].get("legend") is True):
+            rep.hard(r, f"item {iid!r} is grouped under {g!r}: both are legend items or neither is")
     for iid, g in groups.items():
         at, seen = g, {iid}
         while at in groups and at in out:
@@ -744,7 +798,7 @@ def _check_cause(where, cause, built, folders, asked, rep, need_built):
         rep.hard(r, f"{where} cause names no input by its 64-hex hash")
     elif need_built and cause["input"] not in built and not folders:
         rep.hard(r, f"{where} cause is not among the inputs: its input is not in built_from")
-    if cause.get("kind") != "answer" and not _line(cause.get("id")):
+    if cause.get("kind") not in ("answer", "outcome", "issue", "record") and not _line(cause.get("id")):
         rep.hard(r, f"{where} cause names nothing in its input (`id`)")
     if cause.get("kind") == "answer" and cause.get("id") not in asked:
         rep.hard(r, f"{where} cause is an answer to a question that was not asked")
@@ -820,10 +874,14 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
     for key in want:
         if key not in have:
             rep.hard("17.8", f"section 2 (`for_a_person`) does not list {key[0]} {key[1]!r}")
-    # changes
+    # changes (a view holds fewer items than the document it views: nothing is checked about its changes, A8)
+    view = "view_of" in data
     rev = data.get("revised_from")
     seen = set()
-    for i, c in enumerate(_rows(rep, r, data, "changes")):
+    rows_changes = _rows(rep, r, data, "changes")
+    for ident in sorted({p_ for p_ in proposed} & {c.get("item") for c in rows_changes} if not view else []):
+        rep.hard("17.5", f"changes names {ident!r}, which is only proposed")
+    for i, c in enumerate([] if view else rows_changes):
         where = f"changes[{i}]"
         cid, word = c.get("item"), c.get("change")
         it = items.get(cid)
@@ -837,7 +895,7 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
             rep.hard("17.5", f"{where} is a second row for {cid!r}")
         seen.add(cid)
         _check_cause(where, c.get("cause"), built, folders, asked, rep, need_built=True)
-    if rev is None and data.get("changes"):
+    if rev is None and data.get("changes") and not view:
         rep.hard("17.5", "changes holds rows but there is no revised_from to compare with: a first document has none")
     # read, unused, suggested_timing
     for i, x in enumerate(_rows(rep, r, data, "read")):
@@ -877,25 +935,27 @@ def _module_line(data):
     return f"Module {g('library')} {g('version')}. Case {g('case') or 'none'}. Made {g('made_at') or 'time not given'}."
 
 
-def _context_marker(sl, n):
-    """A marker in the nearest heading above, or in the header row of the table the line sits in."""
-    if sl[n].lstrip().startswith("|"):
-        a = n
-        while a > 0 and sl[a - 1].lstrip().startswith("|"):
-            a -= 1
-        if MARKER.search(sl[a]):
-            return True
-    for a in range(n - 1, -1, -1):
-        if sl[a].startswith("#"):
-            return bool(MARKER.search(sl[a]))
-    return False
+def _cells(line):
+    """The cells of a table row of the text: stripped, `\\|` read as `|`; empty for a line that is not a row."""
+    if not line.lstrip().startswith("|"):
+        return []
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+
+
+def _row_at(lines, ident):
+    """The index of the first table row whose first cell (without the arrows that mark a child) is `ident`; None when there is none."""
+    for n, ln in enumerate(lines):
+        c = _cells(ln)
+        if c and c[0].lstrip("\u21b3 ") == ident:
+            return n
+    return None
 
 
 def _scan_hashes(data):
     return {s for _, s in _walk(data) if _isstr(s) and HEX64.match(s)}
 
 
-def _text_checks(data, text, rep):
+def _text_checks(data, text, rep, skip=None):
     """What the text above the block must show of the data (17.3, R14). Problems only, in `rep`."""
     r = "17.3"
     lines = text.split("\n")
@@ -944,8 +1004,12 @@ def _text_checks(data, text, rep):
         if _isstr(it.get("text")) and not _has(sec3, it["text"]):
             rep.hard(r, f"the text of item {it['id']!r} is not in `What to do`")
         if it.get("recommended") is True and _isstr(it.get("because")):
-            if not (_has(sec3, it["because"]) and re.search(r"recommend", sec3, re.I)):
-                rep.hard(r, f"recommendation {it['id']!r} is not marked as one with its because")
+            at_row = _row_at(sec3.split("\n"), it["id"])
+            if at_row is None or _norm(it["because"]) not in _norm(sec3.split("\n")[at_row]):
+                rep.hard(r, f"recommendation {it['id']!r} is not shown with its because in its own row")
+        for row in it.get("shown") if isinstance(it.get("shown"), list) else []:
+            if isinstance(row, dict) and _isstr(row.get("text")) and _isstr(row.get("label")) and not (_has(sec3, row["text"]) and _has(sec3, row["label"])):
+                rep.hard(r, f"the shown row {row['label']!r} of item {it['id']!r} is not in `What to do`")
         g = it.get("group")
         if _isstr(g) and g != it["id"]:
             if g in {i["id"] for i in items}:
@@ -1006,44 +1070,74 @@ def _text_checks(data, text, rep):
             if isinstance(row, dict) and _isstr(row.get("text")):
                 if not _has(body[6], row["text"]):
                     rep.hard(r, "a suggested timing is not in `What it was built from`")
-                elif not re.search(r"suggest", body[6], re.I):
-                    rep.hard(r, "suggested timing is printed without being called a suggestion")
+                elif _isstr(row.get("label")) and _norm(row["label"]).lower() not in _norm(body[6]).lower():
+                    rep.hard(r, "a suggested timing is printed without its label")
         for b in data.get("built_from") or []:
             if isinstance(b, dict) and _isstr(b.get("name")) and not _has(body[6], b["name"]):
                 rep.hard(r, f"the input {b['name']!r} is not in `What it was built from`")
-    # no hash above section 8
+    # no hash above section 8 (the strings of a carried row are exempt: 17.8)
     cut = at.get(6, at.get(7, len(lines)))
     above8 = "\n".join(lines[:cut])
+    for string in sorted(skip or (), key=len, reverse=True):
+        above8 = above8.replace(string, "\x00").replace(string.replace("|", "\\|"), "\x00")
     known = {h.lower() for h in _scan_hashes(data)}
     for m in re.finditer(r"(?<![0-9A-Fa-f])[0-9a-fA-F]{7,}(?![0-9A-Fa-f])", above8):
         tok = m.group(0).lower()
         if len(tok) >= 32 or any(h.startswith(tok) for h in known):
             rep.hard(r, "a hash or hash prefix is printed above `What it was built from`")
             break
-    # proposed things are shown as proposed, never as applied
-    watch = {p["id"] for p in data.get("proposed") or [] if isinstance(p, dict) and _isstr(p.get("id"))}
-    watch |= {i["id"] for i in items if i.get("state") == "proposed"}
-    for k in (1, 2, 3, 4, 5):
-        sec = body.get(k)
-        if not sec:
-            continue
-        sl = sec.split("\n")
-        for n, ln in enumerate(sl):
-            for pid in watch:
-                if not _has_id(ln, pid):
-                    continue
-                if not (MARKER.search(ln) or _context_marker(sl, n)):
-                    rep.hard(r, f"{pid!r} is proposed but is not marked as proposed where it is printed")
-                elif APPLIED.search(re.sub(r"not (?:yet )?applied", "", ln, flags=re.I)):
-                    rep.hard(r, f"{pid!r} is proposed but its line reads as applied")
-    # two screens: a note, never a problem (R12)
+    # the legend goes after the work (17.3, A1): structure only
+    legend_ids = {i["id"] for i in items if i.get("legend") is True}
+    work = sec3.split("\n")
+    marks = [n for n, ln in enumerate(work) if ln == LEGEND_HEADING]
+    if len(marks) > 1 or bool(marks) != bool(legend_ids):
+        rep.hard(r, f"`{LEGEND_HEADING}` is printed once when there are legend items, and not otherwise")
+    elif marks:
+        for it in items:
+            row = _row_at(work, it["id"])
+            if row is not None and (it["id"] in legend_ids) != (row > marks[0]):
+                rep.hard(r, f"the legend is printed after the work: {it['id']!r} is on the wrong side of `{LEGEND_HEADING}`")
+    # proposed things are under the sub-heading for proposals, never among the changes or as applied (17.8, A2): structure only
+    changed = body.get(4, "").split("\n")
+    proposed_rows = [p for p in data.get("proposed") or [] if isinstance(p, dict) and _isstr(p.get("id"))]
+    pmarks = [n for n, ln in enumerate(changed) if ln == PROPOSED_HEADING]
+    if 4 in body:
+        if len(pmarks) > 1 or bool(pmarks) != bool(proposed_rows):
+            rep.hard(r, f"`{PROPOSED_HEADING}` is printed once when something is proposed, and not otherwise")
+        elif pmarks:
+            for p in proposed_rows:
+                row = _row_at(changed, p["id"])
+                if row is None or row < pmarks[0]:
+                    rep.hard(r, f"proposed {p['id']!r} is not under `{PROPOSED_HEADING}` in `What changed since the last one`")
+            held = {p["id"] for p in proposed_rows} | {i["id"] for i in items if i.get("state") == "proposed"}
+            for ident in sorted(held):
+                row = _row_at(changed, ident)
+                if row is not None and row < pmarks[0]:
+                    rep.hard(r, f"{ident!r} is only proposed but is printed among the changes")
+    for it in items:
+        if it.get("state") == "proposed":
+            row = _row_at(work, it["id"])
+            if row is not None and "proposed" not in _cells(work[row]):
+                rep.hard(r, f"item {it['id']!r} is proposed but its row does not say so")
+    # two screens: a note, never a problem (R12); the legend is not counted (A1)
     stop = at.get(4, len(lines))
     shown = lines[:stop]
     while shown and not shown[-1].strip():
         shown.pop()
-    used = sum(max(1, math.ceil(len(x) / SCREEN_WIDTH)) for x in shown)
+    used, skipped, inside = 0, 0, False
+    for k, x in enumerate(shown):
+        if x == LEGEND_HEADING:
+            inside = True
+        if k == at.get(2):
+            inside = False
+        n = max(1, math.ceil(len(x) / SCREEN_WIDTH))
+        if inside:
+            skipped += n
+        else:
+            used += n
     if used > 2 * SCREEN_LINES:
-        rep.note(r, f"sections 1 to 5 take {used} screen lines: more than two screens of {SCREEN_LINES} lines of {SCREEN_WIDTH} characters")
+        rep.note(r, f"sections 1 to 5 take {used} screen lines: more than two screens of {SCREEN_LINES} lines of {SCREEN_WIDTH} characters"
+                 + (f" (the legend, {skipped} lines, is not counted)" if skipped else ""))
 
 
 def check_text(data, text):
@@ -1052,8 +1146,10 @@ def check_text(data, text):
     if not isinstance(data, dict):
         return ["17.3 there is no data to check the text against"]
     try:
-        _text_checks(data, text, rep)
-        _text_leaks(data, text, rep, _machine_names())
+        skip = set()
+        _scannable(data, "", skip)
+        _text_checks(data, text, rep, skip)
+        _text_leaks(data, text, rep, _machine_names(), skip)
     except Exception as e:  # a hostile shape must not raise
         rep.hard("17.3", "the text could not be checked: " + e.__class__.__name__)
     return rep.out()[0]
@@ -1123,8 +1219,8 @@ def _text_leaks(data, text, rep, names, skip=None):
     if skip is None:
         skip = set()
         _scannable(data, "", skip)
-    for s in sorted(skip, key=len, reverse=True):
-        text = text.replace(s, " ").replace(s.replace("|", "\\|"), " ")
+    for s in sorted(skip, key=len, reverse=True):         # each is replaced by a character that joins no token (17.12.24)
+        text = text.replace(s, "\x00").replace(s.replace("|", "\\|"), "\x00")
     _leaks([("the text", text)], data.get("made_at"), names, rep)
 
 
@@ -1143,13 +1239,17 @@ def _file_checks(path, reg):
         rep.note("17.3", "only the data block was given: the text cannot be checked")
     else:
         trep = _Rep()
-        _text_checks(data, above, trep)
+        _text_checks(data, above, trep, skip)
         _text_leaks(data, above, trep, names, skip)
         if _hex(data.get("text_sha256")) and _sha(above.encode("utf-8")) != data["text_sha256"]:
             trep.demote()
             rep.note("17.3", "the text was changed by hand: it does not match text_sha256; the data is still used")
         rep.p |= trep.p
         rep.n |= trep.n
+    if reg is not None and isinstance(data.get("items"), list):
+        for lib_kind in sorted({(str(data.get("library")), str(i.get("kind"))) for i in data["items"] if isinstance(i, dict)}):
+            if reg.shape(*lib_kind) is None:
+                rep.note("17.7", f"the kind {lib_kind[1]!r} of {lib_kind[0]!r} has no ID shape in the registry: its IDs were not shape-checked")
     if reg is None and data.get("items"):
         rep.note("17.3", "no registry was given: the shape of an ID, a module token and a record's schema were not checked")
     return rep, data
@@ -1185,7 +1285,12 @@ class _Input:
         out = {"name": self.name, "kind": self.kind, "sha256": self.hash}
         if self.kind == "folder":
             out["members"] = len(self.members)
+        if self.is_view():
+            out["view_of"] = self.value["view_of"]
         return out
+
+    def is_view(self):
+        return self.kind == "phase-document" and isinstance(self.value, dict) and "view_of" in self.value
 
 
 def _plain(value):
@@ -1272,7 +1377,9 @@ def _shape_bad(data):
     for k in TOP_KEYS:
         if k not in data:
             return True
-    if any(k not in TOP_KEYS for k in data):
+    if any(k not in TOP_KEYS and k not in OPTIONAL_KEYS for k in data):
+        return True
+    if ("view_of" in data) != ("view_for" in data) or any(k in data and not _isstr(data[k]) for k in OPTIONAL_KEYS):
         return True
     for key in SPECS:
         if key in ("revised_from", "rests_on", "cause") or key not in data:
@@ -1288,6 +1395,13 @@ def _shape_bad(data):
         if isinstance(it, dict) and isinstance(it.get("rests_on"), list):
             for row in it["rests_on"]:
                 _spec(rep, "x", "rests_on", row, "rests_on")
+        if isinstance(it, dict):
+            for row in it.get("shown") if isinstance(it.get("shown"), list) else []:
+                _spec(rep, "x", "shown", row, "shown")
+            if isinstance(it.get("measure"), dict):
+                _spec(rep, "x", "measure", it["measure"], "measure")
+                if isinstance(it["measure"].get("target"), dict):
+                    _spec(rep, "x", "target", it["measure"]["target"], "target")
     if data.get("revised_from") is not None:
         _spec(rep, "x", "revised_from", data["revised_from"], "revised_from")
     for k, types in (("schema", str), ("library", str), ("version", str), ("headline", str), ("text_sha256", str), ("sha256", str)):
@@ -1335,6 +1449,12 @@ def _line_ids(inp):
     return {line_id(x) for x in inp.lines if x.strip()}
 
 
+def _row_ids(rec):
+    """The `row` text of each object of the list `row` a record holds (a ledger): 17.4, the IDs an input holds."""
+    rows = rec.get("row") if isinstance(rec, dict) else None
+    return {x["row"] for x in rows if isinstance(x, dict) and _isstr(x.get("row"))} if isinstance(rows, list) else set()
+
+
 def _held_ids(inp):
     """The IDs an input holds: the items of a document, the line IDs of a text, the items of a catalogue, the `id` of a record
     (a phase-issue/1 also `iss-` and 12 hex digits of its hash); for a folder those of its members."""
@@ -1350,6 +1470,7 @@ def _held_ids(inp):
     if inp.kind == "catalogue":
         return {i["id"] for i in inp.value.get("items", []) if isinstance(i, dict) and _isstr(i.get("id"))}
     out = {inp.value["id"]} if isinstance(inp.value, dict) and _isstr(inp.value.get("id")) else set()
+    out |= _row_ids(inp.value)
     if isinstance(inp.value, dict) and inp.value.get("schema") == ISSUE:
         out.add(_lesson_id(inp.hash))
     return out
@@ -1403,7 +1524,8 @@ def _with_inputs(data, inputs, reg, rep):
             by_hash.setdefault(i.hash, i)
     built = [b for b in data.get("built_from") or [] if isinstance(b, dict)]
     asked = {q.get("id") for q in data.get("asked") or [] if isinstance(q, dict)}
-    key = lambda b: (b.get("name"), b.get("kind"), b.get("sha256"), b.get("members"))
+    view = "view_of" in data
+    key = lambda b: (b.get("name"), b.get("kind"), b.get("sha256"), b.get("members"), b.get("view_of"))
     have = {key(b) for b in built if not (b.get("kind") == "answer" and b.get("name") in asked)}
     want = {key(i.row()) for i in inputs if i.hash}
     for k in sorted(want - have, key=str):
@@ -1412,7 +1534,7 @@ def _with_inputs(data, inputs, reg, rep):
         if not (k[1] == "answer" and k[0] in asked):
             rep.hard(r, f"built_from names {k[0]!r}, which matches no input handed in")
     # the earlier document: the newest of this module among the inputs
-    docs = sorted((i for i in leaves if i.kind == "phase-document" and
+    docs = sorted((i for i in leaves if i.kind == "phase-document" and not i.is_view() and
                    ((reg.find(i.value.get("library")) or {}).get("token", i.value.get("library")) if reg is not None
                     else i.value.get("library")) == token),
                   key=lambda i: (i.value.get("made_at") or "", i.hash), reverse=True)
@@ -1486,10 +1608,10 @@ def _with_inputs(data, inputs, reg, rep):
                 rep.note(r, f"item {iid!r} rests on an input that is not handed in, and revised_from is not among the inputs")
     # changes: exactly the difference
     rows = {}
-    for c in data.get("changes") or []:
+    for c in [] if view else data.get("changes") or []:
         if isinstance(c, dict) and _isstr(c.get("item")):
             rows.setdefault(c["item"], c.get("change"))
-    if old is not None:
+    if old is not None and not view:
         expected = {}
         for iid in old_items:
             if iid not in new_items:
@@ -1523,7 +1645,7 @@ def _with_inputs(data, inputs, reg, rep):
                and a.value.get("decision") == "accept" and _principal(a.value.get("by")) == "person"}
     old_proposed = [p for p in (old or {}).get("proposed") or []]
     for table in ("changes", "proposed"):
-        for row in data.get(table) or []:
+        for row in [] if (view and table == "changes") else data.get(table) or []:
             cause = row.get("cause") if isinstance(row, dict) else None
             if not isinstance(cause, dict) or not isinstance(cause.get("kind"), str):
                 continue
@@ -1587,6 +1709,19 @@ def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, acce
     elif kind == "answer":
         if not any(h.kind == "answer" for h in holders):
             rep.hard(r, f"the cause of {iid!r} is an answer that its input is not")
+    elif kind in RECORD_CAUSES:
+        found = [h for h in holders if h.kind in ("record", "catalogue", "answer")]
+        schema = {"outcome": OUTCOME, "issue": ISSUE}.get(kind)
+        if schema:
+            found = [h for h in found if h.value.get("schema") == schema]
+        if kind == "ledger-row":
+            found = [h for h in found if ref in _row_ids(h.value)]
+        if not found:
+            rep.hard(r, f"the cause of {iid!r} names a record its input does not hold ({kind})")
+        elif kind != "ledger-row":
+            own = found[0].value.get("id")
+            if (ref or None) != (own if _isstr(own) else None):
+                rep.hard(r, f"the cause of {iid!r} names {ref!r}: a {kind} cause names the record's own id, or none where it has none")
 
 
 # ---- records ----------------------------------------------------------------------------------------------------------

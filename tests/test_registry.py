@@ -43,13 +43,21 @@ class Registry(unittest.TestCase):
         self.assertTrue(self.reg.id_shape("hunt", "plan").fullmatch("T1003.001"))
         self.assertIsNone(self.reg.id_shape("hunt", "plan").fullmatch("t1003"))
         self.assertTrue(self.reg.id_shape("strat2task", "effect").fullmatch("E-01"))
-        self.assertIsNone(self.reg.id_shape("eval", "row"))
+        self.assertTrue(self.reg.id_shape("eval", "row").fullmatch("ROW-plans-PLN-0001"))       # A7: eval and learn kinds
+        self.assertTrue(self.reg.id_shape("learn", "lead").fullmatch("LED-0001"))
+        self.assertIsNone(self.reg.id_shape("learn", "lead").fullmatch("LED-1"))
+        self.assertIn("eval-ledger/1", self.reg.schemas())
+        self.assertIn("improvement/1", self.reg.schemas())
+        for kind in ("row", "measure-row", "objective", "found", "before", "word", "rule"):
+            self.assertIn(kind, self.reg.find("eval")["kinds"])
+        for kind in ("lead", "look", "proposal"):
+            self.assertIn(kind, self.reg.find("learn")["kinds"])
         self.assertIsNone(self.reg.id_shape("nosuch", "x"))
 
     def test_the_languages_and_the_two_outside_python(self):
         self.assertEqual(self.reg.find("path")["language"], "typescript")
         self.assertEqual(self.reg.find("case")["language"], "typescript")
-        self.assertEqual(self.reg.find("eval")["status"], "outline")
+        self.assertEqual(self.reg.find("eval")["status"], "built")
 
     def test_the_schemas(self):
         for needed in ("library-answer/1", "phase-document/1", "phase-decision/1", "hunt-outcome/1", "s2t-tasking/2"):
@@ -80,10 +88,16 @@ class AgreesWithTheSiblings(unittest.TestCase):
                 ran += 1
                 self.assertEqual(said["library"], token)
                 own = sorted(s for s in said["schemas"] if s.startswith(token + "-") and not s.startswith("library-"))
-                self.assertEqual(own, sorted(module["schemas"]))
-                kinds = said.get("vocab", {}).get("kinds", [])
-                words = sorted(k["word"] if isinstance(k, dict) else k for k in kinds)
-                self.assertEqual(words, sorted(module["kinds"]))
+                self.assertEqual(own, sorted(s for s in module["schemas"] if s.startswith(token + "-")))
+                phase = said.get("phase")
+                if isinstance(phase, dict) and phase.get("id_shape"):
+                    # A7: the library's `phase` block is the source of its kinds; the registry is the family's copy of it (a library's
+                    # describe may say a shape in words: the kinds are compared, and each library holds its regular expressions equal)
+                    self.assertLessEqual(set(phase["id_shape"]), set(module["kinds"]))
+                else:
+                    kinds = said.get("vocab", {}).get("kinds", [])
+                    words = sorted(k["word"] if isinstance(k, dict) else k for k in kinds)
+                    self.assertEqual(words, sorted(module["kinds"]))
         if not ran:
             self.skipTest("no sibling is beside this repository")
 
