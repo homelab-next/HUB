@@ -112,6 +112,15 @@ standard library only, changed from the contract text) both follow; `tests/test_
   text cut at 200 characters with a counted note. `shown` stays for what the module says of its own item. A kit rule,
   `beside-does-not-edit-an-item`: handing in an outcome changes `beside` and no item hash. An outcome that a `beside` row names is used
   (no `unused` row); in a view the check is not made, a view holding fewer items. The reference module puts an outcome in `beside`.
+- **C8 One plan replacing or taking in another.** New optional top-level keys `supersedes`, `incorporates`, `not_carried` (17.3 Rows,
+  17.5): a document revises one earlier document or supersedes one, never both, and incorporates any number. A superseding document has
+  `revised_from` null, `changes` `[]` and a `not_carried` row `{item, text, why, by?}` for every current item of the old one that nothing
+  rests on (`why`: `no-longer-serves-a-goal`, `done-by-record`, `replaced`, `superseded-by-decision`, `not-re-derived`); its second line says
+  `Supersedes <name>.` and "What changed" has `### Not carried from <name>`. An item taken in rests on the incorporated document and carries a
+  `shown` row `From`. The checker verifies `not_carried` against the superseded document among the inputs. Cautious readings: a legend item
+  of the old document needs no row (17.12.32); `by` is needed for `replaced`, `done-by-record`, `superseded-by-decision`. The kit rule
+  `supersede-lists-what-it-left-out` runs where `describe` has `phase.supersede`; the reference module offers `--supersede` and ships a
+  third document made with it.
 - **C2 Citable rows of a record.** The registry lists, per record schema, its citable lists: `citable = [{schema, list, id}]`. For
   `eval-ledger/1`: `row` and `objective`, each with the key `row`. The citable ID of a row is `<row>#<key>` when it has a `key` (a
   correction reuses a `row` with a new `key`), else `<row>`. `inputs.row_ids` and the checker read the registry; a `ledger-row` cause and a
@@ -135,3 +144,18 @@ standard library only, changed from the contract text) both follow; `tests/test_
   `fault: true`) and not used, on both sides. A document whose data block has an unknown top-level key or lacks a required one is a
   hard problem on both sides (a file: a problem; an input: unusable with `fault: true`); the required and the optional top-level keys are
   one table in 17.3.
+- **C11 Anything else in the notes** (17.12.29 to 17.12.31): a record gone from a folder handed in again retires nothing (a gap; only a
+  decision retires); an accept that applies nothing leaves the proposed row waiting; an outcome that a `beside` row names is used. Also
+  from the notes and settled by C1, C2, C3, C4, C6: EVAL's `before` line (now `beside`), objectives not citable, no ID on an outcome, one
+  cause only, `found`, a guessed measure kind; LEARN's one-view-per-token cost; Strat2Task's outcome beside its task, its folder and
+  `word`.
+- **C12 `concerns` on an item.** A list of `<token>:<id>` references or subject words, in the hash (sorted, only where present), printed as
+  a `Concerns` column; never hidden in `detail`.
+- **C13 `under` on an item.** The IDs of the items of the same document it sits under, in the hash (sorted, only where present); `group`
+  stays the one rendering parent and is one of `under` when both are present and `group` is an item ID.
+- **C14 A retired upstream item is a valid cause.** An `upstream-item` cause may name an item the input holds in state `retired`: that is how
+  a retirement arrives. Both checkers accept it for a retirement or a proposal to retire, of an item that rests on it.
+- **C15 Arguments that shape the document are recorded.** Optional top-level `arguments` (names without dashes; one-line texts, whole
+  numbers, booleans or lists of those; never `case`, `made_at`, `out`, `json`, `context`), printed in section 8 as `Arguments: name: value;
+  ...`; the cause `{kind: "argument", name}` for a change an argument alone caused. Replay needs the same arguments (17.6).
+- **C16 Registry.** `goals` gains the item kind `goal`, `GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}`.

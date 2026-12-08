@@ -57,6 +57,7 @@ CAUGHT_BY = {
     "view-written": "a-view-is-not-a-case-document",
     "words-withheld": "no-wording-workaround",
     "beside-edits": "beside-does-not-edit-an-item",
+    "supersede-incomplete": "supersede-lists-what-it-left-out",
 }
 
 

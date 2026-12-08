@@ -125,6 +125,7 @@ schemas = ["goals-authorities/1", "goals-authority/1", "goals-context/1", "goals
 document = "DOC-[0-9]{4,}"
 objective = "OBJ-[0-9]{4,}"
 line = "LOE-[0-9]{4,}"
+goal = "GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}"
 authority = "AUT-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
 

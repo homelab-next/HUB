@@ -79,6 +79,23 @@ class Docs(unittest.TestCase):
         self.assertEqual(phasedoc.check(path, [folder / "ledger.toml"], registry=reg, names=[]), ([], []))
         self.assertEqual(lint.check_with_inputs(str(path), [str(folder / "ledger.toml")], reg.table()), ([], []))
 
+    def test_the_three_ways_to_continue_are_what_the_code_makes_and_both_checkers_pass_them(self):
+        text = self.read("adopting.md").split("### Revise, incorporate, supersede")[1].split("## 4. What `describe")[0]
+        blocks = re.findall(r"#### \w+: `(.*?)`\n\nInputs: (.*?)\.\n\n````markdown\n(.*?)\n````", text, re.S)
+        folder = tmp(self)
+        made = story.mode_examples(folder / "x") if (folder / "x").mkdir() is None else None
+        self.assertEqual([b[0] for b in blocks], [made[m][1] for m in ("revise", "incorporate", "supersede")])
+        reg = phasedoc.registry_module.default()
+        for (name, inputs_, document), mode in zip(blocks, ("revise", "incorporate", "supersede")):
+            with self.subTest(mode):
+                self.assertEqual(document + "\n", made[mode][2])
+                self.assertEqual(re.findall(r"`(.*?)`", inputs_), list(made[mode][0]))
+                where = folder / mode
+                paths = [write(where, n, t) for n, t in made[mode][0].items()]
+                doc = write(where, name, made[mode][2])
+                self.assertEqual(phasedoc.check(doc, paths, registry=reg, names=[]), ([], []))
+                self.assertEqual(lint.check_with_inputs(str(doc), [str(p) for p in paths], reg.table()), ([], []))
+
     def test_the_notes_have_their_heading_and_one_list(self):
         text = self.read("notes.md")
         self.assertIn("Points settled while building", text)

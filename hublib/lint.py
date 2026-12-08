@@ -50,13 +50,15 @@ RESULTS = ("done", "done-differently", "partly", "not-done", "not-applicable")
 ISSUE_KINDS = ("blocked", "missing", "wrong", "unclear", "slow", "other")
 DECISIONS = ("accept", "reject")
 CHANGE_WORDS = ("added", "changed", "retired")
-CAUSE_KINDS = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer", "outcome", "issue", "ledger-row", "record")
+CAUSE_KINDS = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer", "outcome", "issue", "ledger-row", "record", "argument")
 RECORD_CAUSES = ("outcome", "issue", "ledger-row", "record")     # 17.5 (A4): a cause that names a handed-in record
 MEASURE_KINDS = ("mop", "moe")
 MEASURE_OPS = ("at-least", "at-most", "equals")
 LEGEND_HEADING = "### How to read this"
 PROPOSED_HEADING = "### Proposed, not applied"
-SHOWN_RESERVED = ("ID", "Kind", "What", "State", "Why")
+SHOWN_RESERVED = ("ID", "Kind", "What", "State", "Why", "Concerns")     # `Concerns` is the column of an item's `concerns` (C12)
+NOT_ARGUMENTS = ("case", "made_at", "out", "json", "context")           # C15: what is never in `arguments`
+ARGUMENT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}\Z")
 SHOWN_LABEL_CAP = 40
 INPUT_KINDS = ("phase-document", "record", "folder", "catalogue", "answer", "text", "unusable")
 NEEDS = ("gap", "proposal", "decision")
@@ -68,7 +70,12 @@ HEADINGS = ("## 2. Needs a person", "## 3. What to do", "## 4. Assumptions", "##
 TOP_KEYS = ("schema", "library", "version", "case", "made_at", "headline", "built_from", "revised_from", "items",
             "assumptions", "gaps", "for_a_person", "changes", "proposed", "asked", "answers", "read", "unused",
             "suggested_timing", "text_sha256", "sha256")
-OPTIONAL_KEYS = ("view_of", "view_for")           # present together, only in a view (17.3, A8)
+VIEW_KEYS = ("view_of", "view_for")               # present together, only in a view (17.3, A8)
+OPTIONAL_KEYS = VIEW_KEYS + ("supersedes", "incorporates", "not_carried", "arguments")      # then C8, C15: one plan replacing or taking in another
+WHY_NOT_CARRIED = ("no-longer-serves-a-goal", "done-by-record", "replaced", "superseded-by-decision", "not-re-derived")
+BY_NEEDED = ("replaced", "done-by-record", "superseded-by-decision")
+FROM_LABEL = "From"
+NOT_CARRIED_HEADING = "### Not carried from"
 MAX_BYTES = 4_000_000
 MAX_RECORD_BYTES = 200_000
 MAX_DEPTH = 24
@@ -86,8 +93,12 @@ SPECS = {
     "revised_from": {"name": (str, 1), "sha256": (str, 1)},
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
               "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
-              "measure": (dict, 0), "beside": (list, 0), "sha256": (str, 1), "carried": (bool, 0)},
+              "measure": (dict, 0), "beside": (list, 0), "concerns": (list, 0), "under": (list, 0), "sha256": (str, 1),
+              "carried": (bool, 0)},
     "rests_on": {"input": (str, 1), "id": (str, 1)},
+    "supersedes": {"name": (str, 1), "sha256": (str, 1)},
+    "incorporates": {"name": (str, 1), "sha256": (str, 1)},
+    "not_carried": {"item": (str, 1), "text": (str, 1), "why": (str, 1), "by": (str, 0)},
     "shown": {"label": (str, 1), "text": (str, 1)},
     "beside": {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)},
     "measure": {"id": (str, 1), "kind": ((str, _N), 1), "indicator": (str, 1), "target": ((int, bool, dict, _N), 1),
@@ -99,7 +110,7 @@ SPECS = {
     "changes": {"item": (str, 1), "change": (str, 1), "cause": (dict, 1), "also": (list, 0)},
     "proposed": {"id": (str, 1), "item": ((str, _N), 1), "change": (str, 1), "text": (str, 1), "cause": (dict, 1),
                  "also": (list, 0), "carried": (bool, 0)},
-    "cause": {"kind": (str, 1), "input": (str, 1), "id": (str, 0), "name": (str, 0)},
+    "cause": {"kind": (str, 1), "input": (str, 0), "id": (str, 0), "name": (str, 0)},       # `input` is needed for every kind but `argument`
     "asked": {"id": (str, 1), "module": (str, 1), "question": (str, 1)},
     "answers": {"asked": (str, 1), "input": (str, 1)},
     "read": {"kind": (str, 1), "input": (str, 1), "id": (str, 1), "effect": (str, 1)},
@@ -349,11 +360,15 @@ def item_hash(item):
     """17.3, the item hash: the canonical JSON of exactly id, kind, text, detail, group, rests_on (the sorted list of the IDs
     only), recommended (false when absent), because, legend (false when absent), shown and measure; an absent key is null. Not the
     state; not the input hashes."""
-    return _sha(canonical({"id": item.get("id"), "kind": item.get("kind"), "text": item.get("text"),
-                           "detail": item.get("detail"), "group": item.get("group"),
-                           "rests_on": sorted(i for i in _ids_of(item) if _isstr(i)),
-                           "recommended": item.get("recommended") is True, "because": item.get("because"),
-                           "legend": item.get("legend") is True, "shown": item.get("shown"), "measure": item.get("measure")}))
+    pre = {"id": item.get("id"), "kind": item.get("kind"), "text": item.get("text"),
+           "detail": item.get("detail"), "group": item.get("group"),
+           "rests_on": sorted(i for i in _ids_of(item) if _isstr(i)),
+           "recommended": item.get("recommended") is True, "because": item.get("because"),
+           "legend": item.get("legend") is True, "shown": item.get("shown"), "measure": item.get("measure")}
+    for key in ("concerns", "under"):               # C12, C13: in the preimage, sorted, only where the item has them
+        if isinstance(item.get(key), list) and all(_isstr(x) for x in item[key]):
+            pre[key] = sorted(item[key])
+    return _sha(canonical(pre))
 
 
 def fold(line):
@@ -549,6 +564,8 @@ def _check_data(data, reg, rep, fname=None):
             rep.hard(r, f"the key {k!r} is not one the document has")
     if ("view_of" in data) != ("view_for" in data):
         rep.hard(r, "view_of and view_for are present together or not at all")
+    if (data.get("supersedes") is not None) != ("not_carried" in data):
+        rep.hard(r, "not_carried is present exactly when supersedes names a document")
     if "view_of" in data and not _hex(data["view_of"]):
         rep.hard(r, "view_of is not the 64-digit data hash of the full document")
     if "view_for" in data and not _line(data["view_for"]):
@@ -593,6 +610,14 @@ def _check_data(data, reg, rep, fname=None):
     folders = any(isinstance(b, dict) and b.get("kind") == "folder" for b in data.get("built_from", []) if isinstance(data.get("built_from"), list))
     _check_revised(data, built, folders, rep)
     items = _check_items(data, reg, rep)
+    _check_modes(data, items, built, folders, rep)
+    _check_arguments(data, rep)
+    for iid, it in items.items():
+        for u in it.get("under") if isinstance(it.get("under"), list) else []:
+            if u == iid or u not in items:
+                rep.hard("17.3", f"item {iid!r}: under names {u!r}, which is not another item of this document")
+        if isinstance(it.get("under"), list) and it["under"] and _isstr(it.get("group")) and it["group"] in items and it["group"] not in it["under"]:
+            rep.hard("17.3", f"item {iid!r}: group is an item ID and not one of under")
     gaps = _check_gaps_assumptions(data, reg, rep)
     _check_rows(data, items, gaps, built, folders, reg, rep)
     return built
@@ -669,6 +694,95 @@ def _check_beside(it, where, rep):
             rep.hard(r, f"{where}.beside[{j}].id is one line, not empty")
 
 
+def _check_concerns_under(it, where, rep):
+    """C12, C13 (the ID checks of `under` are made once all items are known, in _check_data)."""
+    r = "17.3"
+    c = it.get("concerns")
+    if c is not None:
+        if not isinstance(c, list) or not c:
+            rep.hard(r, f"{where}.concerns is present only with at least one entry")
+        else:
+            for x in c:
+                if not (_token(x) and (":" not in x or re.match(r"[a-z][a-z0-9]{1,15}:.+", x))):
+                    rep.hard(r, f"{where}: a concern is a `<token>:<id>` reference or a plain word, one line")
+            if len(set(map(str, c))) != len(c):
+                rep.hard(r, f"{where}.concerns repeats an entry")
+    u = it.get("under")
+    if u is not None and (not isinstance(u, list) or not u):
+        rep.hard(r, f"{where}.under is present only with at least one ID")
+    elif isinstance(u, list) and len(set(map(str, u))) != len(u):
+        rep.hard(r, f"{where}.under repeats an item")
+
+
+def _check_arguments(data, rep):
+    """C15: names without dashes (never case, made_at, out, json, context); one-line texts, whole numbers, booleans, or lists of those."""
+    r = "17.3"
+    args = data.get("arguments")
+    if not isinstance(args, dict):
+        if "arguments" in data:
+            rep.hard(r, "arguments is not an object")
+        return
+    if not args:
+        rep.hard(r, "arguments is present only with at least one argument")
+    for name, value in args.items():
+        if not (_isstr(name) and ARGUMENT_NAME.match(name)) or name in NOT_ARGUMENTS:
+            rep.hard(r, f"argument {name!r} is a name without dashes, and not one the hub gives (case, made_at, out, json, context)")
+        if isinstance(value, list) and not value:
+            rep.hard(r, f"argument {name!r} is a list with something in it")
+        for one in value if isinstance(value, list) else [value]:
+            if not (isinstance(one, bool) or _isint(one) or _one(one)):
+                rep.hard(r, f"argument {name!r} is a one-line text, a whole number, a boolean, or a list of those")
+
+
+def _check_modes(data, items, built, folders, rep):
+    """C8: a document that supersedes one, and one that incorporates others: what the data alone shows."""
+    r = "17.3"
+    sup, rev, view = data.get("supersedes"), data.get("revised_from"), "view_of" in data
+    if isinstance(sup, dict) and _spec(rep, r, "supersedes", sup, "supersedes"):
+        if not (_line(sup.get("name")) and _hex(sup.get("sha256"))):
+            rep.hard(r, "supersedes needs a name and a 64-hex data hash")
+        elif sup["sha256"] not in built and not folders:
+            rep.hard(r, "supersedes is not among the inputs listed in built_from")
+        if rev is not None:
+            rep.hard(r, "a document revises one earlier document or supersedes one, never both")
+        if data.get("changes") and not view:
+            rep.hard(r, "a document that supersedes starts fresh: its changes are empty")
+    seen = set()
+    for i, row in enumerate(_rows(rep, r, data, "not_carried")):
+        where = f"not_carried[{i}]"
+        if not _token(row.get("item")) or row["item"] in seen:
+            rep.hard(r, f"{where} needs the id of an item of the superseded document, once")
+        seen.add(row.get("item"))
+        if not _line(row.get("text")):
+            rep.hard(r, f"{where} needs the old item's text in one line")
+        why = row.get("why")
+        if why not in WHY_NOT_CARRIED:
+            rep.hard(r, f"{where}.why is one of {', '.join(WHY_NOT_CARRIED)}")
+        if "by" in row and not _line(row["by"]):
+            rep.hard(r, f"{where}.by is one line, not empty")
+        if why in BY_NEEDED and "by" not in row:
+            rep.hard(r, f"{where}: {why} names what settled the item (`by`)")
+        if why == "replaced" and "by" in row and row["by"] not in items:
+            rep.hard(r, f"{where}: replaced names, in `by`, the id of the new item")
+    named = set()
+    for i, row in enumerate(_rows(rep, r, data, "incorporates")):
+        where = f"incorporates[{i}]"
+        if not (_line(row.get("name")) and _hex(row.get("sha256"))):
+            rep.hard(r, f"{where} needs a name and a 64-hex data hash")
+            continue
+        if (row["name"], row["sha256"]) in named:
+            rep.hard(r, f"{where} repeats a document")
+        named.add((row["name"], row["sha256"]))
+        if row["sha256"] in [(sup or {}).get("sha256") if isinstance(sup, dict) else None, (rev or {}).get("sha256") if isinstance(rev, dict) else None]:
+            rep.hard(r, f"{where} names the document this one revises or supersedes")
+        users = [it for it in items.values() if any(isinstance(x, dict) and x.get("input") == row["sha256"] for x in it.get("rests_on") or [])]
+        if not users:
+            rep.hard(r, f"{where}: no item rests on {row['name']!r}")
+        for it in users:
+            if not any(isinstance(x, dict) and x.get("label") == FROM_LABEL and x.get("text") == row["name"] for x in it.get("shown") or []):
+                rep.hard(r, f"item {it.get('id')!r} is taken in from {row['name']!r}: it carries a shown row {FROM_LABEL} naming it")
+
+
 def _check_shown_measure(it, where, rep):
     """`shown` and `measure` (17.3 Rows): the labels, the texts, the hash-like runs of a row that is not carried, the measure's words."""
     r = "17.3"
@@ -730,6 +844,7 @@ def _check_items(data, reg, rep):
             rep.hard(r, f"{where} legend must be true when present")
         _check_shown_measure(it, where, rep)
         _check_beside(it, where, rep)
+        _check_concerns_under(it, where, rep)
         if "recommended" in it and it["recommended"] is not True:
             rep.hard(r, f"{where} recommended must be true when present")
         if (it.get("recommended") is True) != ("because" in it):
@@ -831,12 +946,16 @@ def _derived_section_2(data, gaps):
     return want
 
 
-def _check_cause(where, cause, built, folders, asked, rep, need_built):
+def _check_cause(where, cause, built, folders, asked, rep, need_built, args=None):
     r = "17.5"
     if not _spec(rep, r, f"{where} cause", cause, "cause"):
         return
     if cause.get("kind") not in CAUSE_KINDS:
         rep.hard(r, f"{where} cause kind is not one of {', '.join(CAUSE_KINDS)}")
+    if cause.get("kind") == "argument":                  # C15: no input, no id; it names an argument that is in `arguments`
+        if set(cause) != {"kind", "name"} or cause.get("name") not in (args if isinstance(args, dict) else {}):
+            rep.hard(r, f"{where} cause is an argument: {{kind, name}} naming one of `arguments`")
+        return
     if not _hex(cause.get("input")):
         rep.hard(r, f"{where} cause names no input by its 64-hex hash")
     elif need_built and cause["input"] not in built and not folders:
@@ -850,16 +969,16 @@ def _check_cause(where, cause, built, folders, asked, rep, need_built):
             rep.hard(r, f"{where} cause {k} is not one line")
 
 
-def _check_causes(where, row, built, folders, asked, rep, need_built):
+def _check_causes(where, row, built, folders, asked, rep, need_built, args=None):
     """The cause of a `changes` or `proposed` row and every further cause of its `also` (17.5, C3)."""
-    _check_cause(where, row.get("cause"), built, folders, asked, rep, need_built)
+    _check_cause(where, row.get("cause"), built, folders, asked, rep, need_built, args)
     if "also" in row:
         more = row["also"]
         if not isinstance(more, list) or not more:
             rep.hard("17.5", f"{where} has `also` with no cause: it is present only with at least one")
         else:
             for j, c in enumerate(more):
-                _check_cause(f"{where}.also[{j}]", c, built, folders, asked, rep, need_built)
+                _check_cause(f"{where}.also[{j}]", c, built, folders, asked, rep, need_built, args)
 
 
 def _check_rows(data, items, gaps, built, folders, reg, rep):
@@ -905,7 +1024,7 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
             rep.hard(r, f"{where} names an item that is not in items")
         elif pid in items:
             rep.hard(r, f"{where} changes an item: its id may not be an item's id")
-        _check_causes(where, p, built, folders, asked, rep, need_built=False)
+        _check_causes(where, p, built, folders, asked, rep, need_built=False, args=data.get("arguments"))
     for iid, it in items.items():
         if it.get("state") == "proposed" and not (iid in proposed and proposed[iid].get("item") is None):
             rep.hard(r, f"item {iid!r} is proposed and no row of `proposed` with a null `item` says so")
@@ -954,7 +1073,7 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
         if cid in seen:
             rep.hard("17.5", f"{where} is a second row for {cid!r}")
         seen.add(cid)
-        _check_causes(where, c, built, folders, asked, rep, need_built=True)
+        _check_causes(where, c, built, folders, asked, rep, need_built=True, args=data.get("arguments"))
     if rev is None and data.get("changes") and not view:
         rep.hard("17.5", "changes holds rows but there is no revised_from to compare with: a first document has none")
     # read, unused, suggested_timing
@@ -992,7 +1111,9 @@ def _has_id(section, iid):
 
 def _module_line(data):
     g = data.get
-    return f"Module {g('library')} {g('version')}. Case {g('case') or 'none'}. Made {g('made_at') or 'time not given'}."
+    sup = g("supersedes")
+    return (f"Module {g('library')} {g('version')}. Case {g('case') or 'none'}. Made {g('made_at') or 'time not given'}."
+            + (f" Supersedes {sup.get('name')}." if isinstance(sup, dict) else ""))
 
 
 def _cells(line):
@@ -1067,6 +1188,10 @@ def _text_checks(data, text, rep, skip=None):
             at_row = _row_at(sec3.split("\n"), it["id"])
             if at_row is None or _norm(it["because"]) not in _norm(sec3.split("\n")[at_row]):
                 rep.hard(r, f"recommendation {it['id']!r} is not shown with its because in its own row")
+        if isinstance(it.get("concerns"), list) and it["concerns"] and all(_isstr(x) for x in it["concerns"]):      # C12
+            at_row = _row_at(sec3.split("\n"), it["id"])
+            if at_row is None or ", ".join(it["concerns"]) not in _cells(sec3.split("\n")[at_row]):
+                rep.hard(r, f"the concerns of item {it['id']!r} are not the cell `Concerns` of its row")
         if isinstance(it.get("beside"), list) and it["beside"] and all(isinstance(b, dict) for b in it["beside"]) and \
                 _beside_line(it) not in sec3.split("\n"):
             rep.hard(r, f"the beside rows of item {it['id']!r} are not printed as the line `ID: label: text; ...` in `What to do`")
@@ -1147,6 +1272,17 @@ def _text_checks(data, text, rep, skip=None):
         for b in data.get("built_from") or []:
             if isinstance(b, dict) and _isstr(b.get("name")) and not _has(body[6], b["name"]):
                 rep.hard(r, f"the input {b['name']!r} is not in `What it was built from`")
+    if 6 in body:                                     # C15: the arguments are recorded in section 8 as one line
+        args = data.get("arguments")
+        sec8 = body[6].split("\n")
+        if isinstance(args, dict) and args:
+            def shown_(v):
+                return ("true" if v else "false") if isinstance(v, bool) else ", ".join(shown_(x) for x in v) if isinstance(v, list) else str(v)
+            line = "Arguments: " + "; ".join(f"{k}: {shown_(args[k])}" for k in sorted(args)) + "."
+            if line not in sec8:
+                rep.hard(r, "`What it was built from` records the arguments as the line `Arguments: name: value; ...`")
+        elif any(x.startswith("Arguments: ") for x in sec8):
+            rep.hard(r, "`What it was built from` records arguments that the data does not hold")
     # no hash above section 8 (the strings of a carried row are exempt: 17.8)
     cut = at.get(6, at.get(7, len(lines)))
     above8 = "\n".join(lines[:cut])
@@ -1171,6 +1307,28 @@ def _text_checks(data, text, rep, skip=None):
                 rep.hard(r, f"the legend is printed after the work: {it['id']!r} is on the wrong side of `{LEGEND_HEADING}`")
     # proposed things are under the sub-heading for proposals, never among the changes or as applied (17.8, A2): structure only
     changed = body.get(4, "").split("\n")
+    sup = data.get("supersedes")                      # C8: the heading of what was not carried, and a row for each item
+    nc_marks = [n for n, ln in enumerate(changed) if ln.startswith(NOT_CARRIED_HEADING)]
+    if 4 in body:
+        if not isinstance(sup, dict):
+            if nc_marks:
+                rep.hard(r, f"`{NOT_CARRIED_HEADING}` is printed only by a document that supersedes one")
+        elif len(nc_marks) != 1 or changed[nc_marks[0]] != f"{NOT_CARRIED_HEADING} {sup.get('name')}":
+            rep.hard(r, f"`{NOT_CARRIED_HEADING} <name>` is printed once in `What changed since the last one` by a document that supersedes one")
+        else:
+            block = changed[nc_marks[0] + 1:]
+            block = block[:next((n for n, ln in enumerate(block) if ln.startswith("### ")), len(block))]
+            for x in data.get("not_carried") or []:
+                if isinstance(x, dict) and _isstr(x.get("item")) and _row_at(block, x["item"]) is None:
+                    rep.hard(r, f"{x['item']!r} is not carried and is not a row under `{NOT_CARRIED_HEADING}`")
+        inside = False                                # the block of old items is not a list of changes or proposals
+        for n, ln in enumerate(changed):
+            if ln.startswith(NOT_CARRIED_HEADING):
+                inside = True
+            elif ln.startswith("### "):
+                inside = False
+            if inside:
+                changed[n] = ""
     proposed_rows = [p for p in data.get("proposed") or [] if isinstance(p, dict) and _isstr(p.get("id"))]
     pmarks = [n for n, ln in enumerate(changed) if ln == PROPOSED_HEADING]
     if 4 in body:
@@ -1255,6 +1413,10 @@ def _scannable(value, path, skip):
                 continue
             if k == "name":
                 skip.update(s for _, s in _walk(v) if _isstr(s))
+                continue
+            if k == "not_carried" and isinstance(v, list):          # C8: the old item's own words, carried
+                for row in v:
+                    skip.update(s for _, s in _walk(row) if _isstr(s))
                 continue
             if k == "beside" and isinstance(v, list):               # C1: handed-in text: carried, as given and as printed
                 for row in v:
@@ -1457,10 +1619,17 @@ def _shape_bad(data):
             return True
     if any(k not in TOP_KEYS and k not in OPTIONAL_KEYS for k in data):
         return True
-    if ("view_of" in data) != ("view_for" in data) or any(k in data and not _isstr(data[k]) for k in OPTIONAL_KEYS):
+    if ("view_of" in data) != ("view_for" in data) or any(k in data and not _isstr(data[k]) for k in VIEW_KEYS):
+        return True
+    if (data.get("supersedes") is not None) != ("not_carried" in data) or ("arguments" in data and not isinstance(data["arguments"], dict)):
+        return True
+    for k in ("incorporates", "not_carried"):
+        if k in data and (not isinstance(data[k], list) or any(not _spec(rep, "x", k, row, k) for row in data[k])):
+            return True
+    if data.get("supersedes") is not None and not _spec(rep, "x", "supersedes", data["supersedes"], "supersedes"):
         return True
     for key in SPECS:
-        if key in ("revised_from", "rests_on", "cause") or key not in data:
+        if key in ("revised_from", "supersedes", "rests_on", "cause") or key not in data:
             continue
         if not isinstance(data[key], list):
             return True
@@ -1630,8 +1799,16 @@ def _with_inputs(data, inputs, reg, rep):
                     else i.value.get("library")) == token),
                   key=lambda i: (i.value.get("made_at") or "", i.hash), reverse=True)
     rev = data.get("revised_from")
+    sup = data.get("supersedes")
     old = None
-    if docs and rev is None:
+    superseded, others = None, docs[1:]
+    if isinstance(sup, dict):                           # C8: the superseded document is read, not revised; the others are earlier
+        hit = [d for d in docs if (d.hash, d.name) == (sup.get("sha256"), sup.get("name"))]
+        if not hit:
+            rep.hard("17.4", "supersedes is not a document of this module among the inputs")
+        else:
+            superseded, others = hit[0], [d for d in docs if d is not hit[0]]
+    elif docs and rev is None:
         rep.hard("17.4", "an earlier document of this same module is among the inputs but revised_from is null")
     elif docs:
         if isinstance(rev, dict) and (rev.get("sha256"), rev.get("name")) != (docs[0].hash, docs[0].name):
@@ -1651,7 +1828,7 @@ def _with_inputs(data, inputs, reg, rep):
 
     beside_inputs = {b.get("input") for it in data.get("items") or [] if isinstance(it, dict) and isinstance(it.get("beside"), list)
                      for b in it["beside"] if isinstance(b, dict)}
-    for d in docs[1:]:
+    for d in others:
         listed(d.name, False, "an earlier document of this module", "earlier")
     for i in leaves:
         if i.kind == "unusable" or i.edited or (i.kind == "folder" and i.fault):
@@ -1702,6 +1879,32 @@ def _with_inputs(data, inputs, reg, rep):
                     rep.hard(r, f"item {iid!r} rests on {x.get('id')!r} of an input never handed in (and not carried from revised_from)")
             else:
                 rep.note(r, f"item {iid!r} rests on an input that is not handed in, and revised_from is not among the inputs")
+    if superseded is not None:                          # C8: not_carried is exactly the current items of the old document nothing rests on
+        rested = {x.get("id") for it in new_items.values() for x in it.get("rests_on") or [] if isinstance(x, dict) and x.get("input") == sup.get("sha256")}
+        want = {i["id"]: i for i in superseded.value.get("items") or [] if isinstance(i, dict) and _isstr(i.get("id"))
+                and i.get("state") == "current" and i.get("legend") is not True and i["id"] not in rested}
+        have = {x.get("item"): x for x in data.get("not_carried") or [] if isinstance(x, dict)}
+        for iid in sorted(want):
+            if iid not in have:
+                rep.hard("17.8", f"{iid!r} was current in the superseded document and nothing rests on it: not_carried has no row for it")
+            elif have[iid].get("text") != want[iid].get("text"):
+                rep.hard("17.8", f"the text of not_carried {iid!r} is the old item's text")
+        for iid in sorted(i for i in have if _isstr(i)):
+            if iid not in want:
+                rep.hard("17.8", f"not_carried holds {iid!r}, which is not a current item of the superseded document that nothing rests on")
+        every_id = set().union(*held.values()) if held else set()
+        for x in have.values():
+            if x.get("why") in ("done-by-record", "superseded-by-decision") and x.get("by") not in every_id:
+                rep.hard("17.8", f"not_carried {x.get('item')!r} names, in `by`, a record or decision that was not handed in")
+    for x in data.get("incorporates") or []:            # C8: an incorporated document was handed in (or is carried from revised_from)
+        if not isinstance(x, dict):
+            continue
+        hit = by_hash.get(x.get("sha256"))
+        if hit is not None:
+            if hit.kind != "phase-document" or hit.name != x.get("name"):
+                rep.hard("17.8", f"incorporates names {x.get('name')!r}, which is not the phase document handed in with that name and hash")
+        elif old is None or x not in (old.get("incorporates") or []):
+            rep.hard("17.8", f"incorporates names {x.get('name')!r}, which was never handed in (and is not carried from revised_from)")
     # beside (C1): what a row names was handed in, or is carried from revised_from
     for iid, it in new_items.items():
         for b in it.get("beside") if isinstance(it.get("beside"), list) else []:
@@ -1757,7 +1960,7 @@ def _with_inputs(data, inputs, reg, rep):
             iid = row.get("item") if table == "changes" else (row.get("item") or row.get("id"))
             more = row.get("also") if isinstance(row.get("also"), list) else []
             for cause in [row.get("cause"), *more]:
-                if not isinstance(cause, dict) or not isinstance(cause.get("kind"), str):
+                if not isinstance(cause, dict) or not isinstance(cause.get("kind"), str) or cause.get("kind") == "argument":
                     continue
                 holder = by_hash.get(cause.get("input"))
                 holders = [holder, *holder.members] if holder is not None else []
@@ -1765,16 +1968,21 @@ def _with_inputs(data, inputs, reg, rep):
                     if not (table == "proposed" and old is not None and row in old_proposed):
                         rep.hard("17.5", f"the cause of {iid!r} is not among the inputs")
                     continue
-                _cause_with_inputs(iid, row, cause, table == "changes", holders, token, old_items, accepts, asked, rep, reg)
+                _cause_with_inputs(iid, row, cause, table == "changes", holders, token, old_items, accepts, asked, rep, reg, new_items)
 
 
-def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, accepts, asked, rep, reg=None):
+def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, accepts, asked, rep, reg=None, new_items=None):
     r = "17.5"
     kind, ref, change = cause.get("kind"), cause.get("id"), row.get("change")
     docs = [h for h in holders if h.kind == "phase-document"]
     if kind == "upstream-item":
         holds = any(ref in _held_ids(h, reg) for h in docs)
-        if change == "retired" and applied:
+        states = [u.get("state") for h in docs for u in h.value.get("items", []) if isinstance(u, dict) and u.get("id") == ref]
+        mine = {x.get("id") for x in (new_items.get(iid) or {}).get("rests_on") or [] if isinstance(x, dict)} if new_items else set()
+        if change == "retired" and states and all(st == "retired" for st in states):
+            if ref not in mine and ref not in {x.get("id") for x in (old_items.get(iid) or {}).get("rests_on") or [] if isinstance(x, dict)}:
+                rep.hard(r, f"{iid!r} is retired for {ref!r}, which it did not rest on")      # C14: a retired upstream item is a cause
+        elif change == "retired" and applied:
             if holds:
                 rep.hard(r, f"{iid!r} is retired because its input no longer holds {ref!r}, but it still does")
             elif ref not in {x.get("id") for x in (old_items.get(iid) or {}).get("rests_on") or [] if isinstance(x, dict)}:

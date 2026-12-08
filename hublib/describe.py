@@ -23,6 +23,8 @@ PHASE_KEYS = {
 
 # an optional key (17.3, A8): a module that prints a view of its document for one reader says how to ask for one
 VIEW_KEY = "view"
+# an optional key (17.3, C8): a module that can start fresh and replace its newest earlier document says which option asks for it
+SUPERSEDE_KEY = "supersede"
 
 
 def phase_problems(said):
@@ -49,6 +51,10 @@ def phase_problems(said):
                 and view["option"].startswith("--") and isinstance(view["values"], list) and view["values"]
                 and all(isinstance(v, str) and v for v in view["values"])):
             found.append("phase.view is {option: `--...`, values: a list of the values to try}")
+    if SUPERSEDE_KEY in phase:
+        sup = phase[SUPERSEDE_KEY]
+        if not (isinstance(sup, dict) and set(sup) == {"option"} and isinstance(sup["option"], str) and sup["option"].startswith("--")):
+            found.append("phase.supersede is {option: `--...`}: the option, taking no value, that makes it supersede its newest earlier document")
     if isinstance(phase.get("inputs"), list):
         found += [f"phase.inputs names {x}, which is not a kind of 17.4" for x in phase["inputs"] if x not in phasedoc.INPUT_KINDS]
     return found

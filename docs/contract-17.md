@@ -98,7 +98,8 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
   of the group's top-level items in the order the kinds first appear. An item whose `group` is the ID of another item is printed in the
   table of that item, directly under it (its ID cell starts with `↳ `), never in a separate table far away: a lead is printed with its
   steps beneath it. A table has the columns ID and What; Kind only when the table holds more than one kind; State only when not every row is
-  `current`; Why only when a row is recommended; then one column for each distinct `shown` label of its rows (below).
+  `current`; Why only when a row is recommended; Concerns only when any item of the table has `concerns` (its entries joined by `, `; C12: `Concerns` is
+  never a `shown` label, and a module does not hide `concerns` in `detail` as a string); then one column for each distinct `shown` label of its rows (below).
 - **What is printed from an item (A3).** `detail` is data for programs and is never printed. An item may carry `shown`: a list of `label` and
   `text` pairs that the module wants a reader to see beside the item (for example label `For`, text `plans`). The renderer prints `shown`
   as extra table columns, one column for each distinct label within a table, and nothing else of the item but its ID, text, state and
@@ -148,6 +149,10 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
 | `suggested_timing` | required | timing the module would suggest, each labelled a suggestion |
 | `text_sha256` | required | the SHA-256 of the text above the block: the UTF-8 bytes of the file from its first character up to, not including, the opening fence line of the data block, line ends as `\n`. It is covered by `sha256` |
 | `view_of`, `view_for` | optional, together | present only in a view (below): the data hash of the full document, and the reader it was narrowed for |
+| `supersedes` | optional | `{name, sha256}` or null (C8): this document starts fresh and replaces that earlier document of the same module; absent means null |
+| `incorporates` | optional | a list of `{name, sha256}` (C8): earlier documents whose items were taken in |
+| `not_carried` | present exactly when `supersedes` is not null | the rows of what a superseding document left out of the one it replaces (C8) |
+| `arguments` | optional | an object of the module-specific arguments that changed what the document says (C15) |
 | `sha256` | required | SHA-256 of the canonical JSON of every key above, `text_sha256` included. this, the DATA HASH, is "the hash of the document" wherever another record names one. Editing the text does not change it; it does make `text_sha256` stop matching |
 
 A required key is present, and a list with nothing in it is `[]`. An optional key is absent unless it is used. No other key is allowed. **A
@@ -168,9 +173,11 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 |---|---|---|
 | `built_from` | `{name, kind, sha256, members?, view_of?}` | `name`: the input's name as given, no folder path. `kind`: one of `phase-document`, `record`, `folder`, `catalogue`, `answer`, `text`, `unusable`. `sha256`: the input's hash (17.4). `members`: for a folder, and only a folder, the count of members read. `view_of`: for a `phase-document` that is a view (below), and only then, the data hash of the full document it views |
 | `revised_from` | `{name, sha256}` | the name of the earlier document and its data hash |
-| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: one line of data for programs, never printed (17.3, A3). `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `legend`: `true` or absent: the item explains how to read or act on the others (17.3, A1). `shown`: a list of `shown` rows, what a reader sees beside the item. `measure`: a `measure` row. `beside`: a list of `beside` rows, what a handed-in record says about this item, outside its hash (C1, below). `sha256`: the item hash (below) |
+| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, concerns?, under?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: one line of data for programs, never printed (17.3, A3). `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `legend`: `true` or absent: the item explains how to read or act on the others (17.3, A1). `shown`: a list of `shown` rows, what a reader sees beside the item. `measure`: a `measure` row. `beside`: a list of `beside` rows, what a handed-in record says about this item, outside its hash (C1, below). `concerns` (C12): a list of one-line texts, each a `<token>:<id>` reference (the token of a module of the registry, a colon, an ID) or a plain subject word, what the item is about in the terms other libraries use; present only with at least one entry, none twice; in the hash (sorted). `under` (C13): a list of the IDs of other items of the SAME document that this item sits under (its parents: an effect under its objective, a task under its effect and its objective); present only with at least one ID, none twice; in the hash (sorted); `group` stays the one rendering parent and, when it is the ID of an item, is one of `under`. `sha256`: the item hash (below) |
 | `shown` row | `{label, text}` | `label`: one line of 1 to 40 characters, not `ID`, `Kind`, `What`, `State` or `Why`, and used once in the item. `text`: one line, not empty. In an item that is not `carried`, a `text` holds no hash-like run (7 or more hex digits in a row, at least one of them a digit): a hash or an ID of a line is shown only in a `carried` row |
 | `beside` row | `{label, text, input, id?}` | something a handed-in record or document says about the item: an outcome, an issue, an earlier score, an answer (C1). `label`: one line of 1 to 40 characters (it may repeat within an item). `text`: one line, not empty. `input`: the hash of the input it came from, as in `built_from` (a folder member's hash is allowed). `id`: where the record has one, its ID in that input (one line, not empty) |
+| `supersedes` row, `incorporates` row | `{name, sha256}` | the name and the data hash of the earlier document (as `revised_from`) |
+| `not_carried` row | `{item, text, why, by?}` | C8. `item`: the ID of an item of the superseded document. `text`: that item's text, carried. `why`: `no-longer-serves-a-goal`, `done-by-record`, `replaced`, `superseded-by-decision` or `not-re-derived`. `by`: for `replaced` the ID of the new item; for `done-by-record` and `superseded-by-decision` the ID of the record or decision (it is among the inputs); for the other two it may be left out. The row is carried text (like a `beside` row) |
 | `measure` row | `{id, kind, indicator, target, target_in_words}` | a measure an item carries, so that any module hands EVAL one. `id`: a plain token. `kind`: `mop`, `moe` or null (C6): a measure with no kind is not read as `mop`, and a module that needs the kind lists a gap worded `measure <id> does not say whether it measures performance or effectiveness`. `indicator`: one line, not empty. `target`: a whole number, `true` or `false`, an object of the keys `op` (`at-least`, `at-most` or `equals`) and `value` (a whole number), or null. `target_in_words`: one line or null. A decimal target is null, with `target_in_words` saying it; the family has no floating-point number. The renderer does not print a `measure`: a module that wants one read puts it in `shown` |
 | `rests_on` row | `{input, id}` | `input`: the input's hash as in `built_from` (a folder member's hash is allowed); `id`: the item, catalogue entry, line (`ln-` ID) or record in that input |
 | assumption | `{id, text, stands_for}` | `stands_for`: what the assumption stands in for |
@@ -178,7 +185,7 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 | `for_a_person` row | `{kind, id, text}` | `kind`: `gap` (`id` is a gap's ID), `proposal` (`id` is the ID of a `proposed` row whose `item` is null: a new item to take or leave), `decision` (`id` is the ID of a `proposed` row whose `item` is not null, or the ID of a `read` row whose effect is `stale`) |
 | `changes` row | `{item, change, cause, also?}` | `item`: an item's ID. `change`: `added`, `changed` or `retired`. `cause`: the one cause of the change. `also`: a list of further causes of the same shape (C3), present only with at least one; both checkers verify every cause in it as they verify `cause` |
 | `proposed` row | `{id, item, change, text, cause, also?}` | `id`: see 17.5. `item`: the ID of the existing item the change is to, or null for a proposed new item. `change`: as in `changes`; a new item is `added`. `text`: the proposal in one line. `cause` and `also`: as in `changes` |
-| cause | `{kind, input, id?, name?}` | `kind`: `upstream-item`, `decision`, `lesson`, `proposal`, `owner-line`, `answer`, `outcome`, `issue`, `ledger-row`, `record`. `input`: the hash of the input that holds the cause (a folder member's hash is allowed); for `outcome`, `issue`, `ledger-row` and `record` the hash of the handed-in record, or of the folder member. `id`: what it names in that input: the upstream item's ID, the decision's or proposal's `id`, the lesson's ID, the line's `ln-` ID, the asked question's ID for an `answer`; for `outcome`, `issue`, `ledger-row` and `record`: the record's own `id` where it has one (an outcome and an issue may carry one: 17.9), for a `ledger-row` the citable ID of the row (17.4), else it is omitted. Present for every kind but `answer`, `outcome`, `issue` and `record` (and required for a `ledger-row`). `name`: the input's name, so that no hash is printed in the text |
+| cause | `{kind, input?, id?, name?}` | `kind`: `upstream-item`, `decision`, `lesson`, `proposal`, `owner-line`, `answer`, `outcome`, `issue`, `ledger-row`, `record`, `argument`. A cause of kind `argument` (C15) is exactly `{kind: "argument", name: "<argument name>"}`: a change that an argument alone caused, naming an argument that is in `arguments`; it has no `input` and no `id`. For every other kind `input` is needed: the hash of the input that holds the cause (a folder member's hash is allowed); for `outcome`, `issue`, `ledger-row` and `record` the hash of the handed-in record, or of the folder member. `id`: what it names in that input: the upstream item's ID, the decision's or proposal's `id`, the lesson's ID, the line's `ln-` ID, the asked question's ID for an `answer`; for `outcome`, `issue`, `ledger-row` and `record`: the record's own `id` where it has one (an outcome and an issue may carry one: 17.9), for a `ledger-row` the citable ID of the row (17.4), else it is omitted. Present for every kind but `answer`, `outcome`, `issue` and `record` (and required for a `ledger-row`). `name`: the input's name, so that no hash is printed in the text |
 | `read` row | `{kind, input, id, effect}` | `kind`: `decision` or `lesson`. `input`: the hash of the record. `id`: its ID. `effect`: `applied`, `nothing-to-change`, `stale` or `counts-for-nothing` |
 | `unused` row | `{name, why, fault, role?}` | `name`: the input's name (for a folder member, the file's name). `why`: one line. `fault`: true or false (17.2). `role`: `earlier` where it applies |
 | `asked` row | `{id, module, question}` | `module`: a module token |
@@ -189,7 +196,7 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 row (`proposal` when its `item` is null, `decision` when not); one `decision` row for each `read` row whose effect is `stale`, whose
 `text` is exactly `a decision no longer matches what it was made about`. No other rows, none twice. Each row's `text` is shown in section 2.
 
-**an item's hash and what it rests on.** The item's `sha256` is the SHA-256 of the canonical JSON of exactly these eleven keys, with
+**an item's hash and what it rests on.** The item's `sha256` is the SHA-256 of the canonical JSON of exactly these eleven keys (and `concerns` and `under`, each only where the item has it, as the sorted list: C12, C13), with
 `rests_on` the sorted list of the IDs only (no input hashes), `recommended` `false` when it is absent, `legend` `false` when it is absent,
 and any other absent key `null` (`shown` is the list as given, in order; `measure` the object as given):
 
@@ -355,6 +362,29 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
   `proposal` makes an item and only a person's taken proposal counts; `owner-line` is used only for a retirement, because the file was
   handed in again without the line; `decision` is a `person:` decision about that item; a `lesson` never changes an item on its own (see
   below). A cause of a `proposed` row that is carried unchanged from `revised_from` may name an input that is no longer handed in.
+- **A retired upstream item is a valid cause (C14).** An `upstream-item` cause may name an item that the handed-in document still holds in
+  state `retired`: that is how a retirement arrives, since items are never dropped. Both checkers accept it as the cause of retiring, or of
+  proposing to retire, an item that rests on it. (An upstream item that is no longer held at all is the cause of a retirement as before: the
+  input was handed in again and no longer holds it.)
+- **Revising, superseding and incorporating (C8).** A document may *revise* one earlier document (`revised_from`; the cycle above),
+  or *supersede* one, never both, and *incorporate* any number.
+  - **Supersede.** `supersedes: {name, sha256}`: this document starts fresh and replaces that earlier document of the same module (a document
+    of the module among the inputs). Then `revised_from` is null, `changes` is `[]`, and `not_carried` is REQUIRED: one row `{item, text,
+    why, by?}` for EVERY item that was `current` in the superseded document and that no item of this document rests on (a legend item needs none: 17.12.32; an item of this
+    document rests on it by a `rests_on` row `{input: <the superseded document's hash>, id: <the old item's ID>}`); `text` is the old item's
+    text, carried; `why` and `by` are as in Rows. The superseded document is not listed under `unused`; every other document of the module
+    among the inputs is, with `role: earlier`. An ID of the superseded document is not reused for another thing. How a module is told to
+    supersede is the module's own (an option, a decision); it says so in `describe` `phase.supersede` (`{"option": "--..."}`, taking no
+    value) and the kit then tries it. The text says so in its second line (`Module ... Made .... Supersedes <name>.`) and prints, in "What
+    changed", `This starts fresh: ...`, then a sub-heading `### Not carried from <name>` and a table (Item, What it was, Why: the word, then
+    ` (by <by>)` where there is one), or, when nothing was left out, one line `Everything that was current there is carried.`; section 8
+    prints `Supersedes <name>, data hash <hash>.`. The checker, given the superseded document among the inputs, verifies that `not_carried` is
+    exactly those items, each with the old text.
+  - **Incorporate.** `incorporates`: a list of `{name, sha256}`, earlier documents (of this module or a sibling plan) whose items were taken
+    in. Each item taken in rests on `{input: <that document's hash>, id}` and carries a `shown` row labelled `From` whose text is that
+    document's `name` (the item is a `carried` row: its text was copied). A document that is revised or superseded is not also incorporated.
+    Each row is a document handed in, or the same row of `revised_from`; some item rests on it; section 8 prints
+    `Incorporates <name>, data hash <hash>.`
 - **what is applied and what is only proposed.** Applied: what the inputs settle by themselves: an upstream item changed or was
   retired; a person took a proposal; a decision was made. Proposed only: anything that is a judgement, such as a lesson suggesting an
   objective be dropped. It waits in `proposed` for a decision; a lesson as the cause of a change needs a `person:` decision among the inputs.
@@ -369,7 +399,11 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
 - A file that exists is never written over. A new cycle writes a new file; nothing is appended.
 - A case is a name or number and a folder of these files. A hub may keep more beside them: the inputs, the
   outcomes and issues, its decisions, its ledger of calls.
-- Replay: the same inputs, `--case` and `--made-at` give the same bytes.
+- Replay: the same inputs, `--case`, `--made-at` and `arguments` give the same bytes. The module-specific arguments that changed what the
+  document says are recorded in `arguments` (C15), so a replay needs them too: names without dashes (`period`, not `--period`), values as given
+  (one-line texts, whole numbers, booleans, or lists of those). `--case`, `--made-at`, `--out`, `--json`, `--context` and the INPUT paths are
+  NOT in it. Section 8 prints them as one line, `Arguments: name: value; name: value.` (sorted by name; a list joined by `, `; `true` or
+  `false`), exactly when there are any. A change that an argument alone caused has the cause `{kind: "argument", name}` (17.3 Rows).
 - Time is a fact about when something was made. A module may suggest timing. A date a person wrote is shown and,
   once past, flagged. "Once past" is judged against `made_at` only, never a clock; without `made_at` nothing is flagged and the
   document says "time not given". No state changes, nothing is blocked and nothing is refused because of a date. The one
@@ -606,6 +640,15 @@ of the ruling is given (docs/decisions.md).
     `beside` row of an item is its hash: then it is used, and no `unused` row is needed (both checkers). EVAL's guide, which scores, is
     unchanged.
 
+32. **A legend item of the superseded document needs no `not_carried` row (C8, C11).** It explains how to read, not what to do, and rests
+    on nothing, so no item could ever rest on it; the superseding document prints its own legend. Every other current item of the
+    superseded document is carried (something rests on it) or has a row.
+33. **`concerns` and `under` are in the hash only where the item has them (C12, C13).** Keeping the eleven keys of the hash when an item
+    has neither means that no item of a document of revision 2 changes its `sha256` when it is read by revision 3. A module that derives an
+    item from another carries its `concerns` forward. `Concerns` is not a `shown` label: a library that showed `Concerns` there moves it
+    into `concerns`.
+34. **`input` of a cause (C15).** It is needed for every kind but `argument`, whose cause names an argument and no input.
+
 ## 17.13 The rulings of 2026-12-08, where they sit
 
 R1 named row shapes: 17.3 Rows. R2 `text_sha256`: 17.3. R3 the item hash: 17.3. R4 items, changes, proposed: 17.5. R5 input hashes: 17.4.
@@ -618,3 +661,9 @@ wording: 17.8, 17.12.17. A3 what is printed from `detail`, and `shown`: 17.3. A4
 on an item: 17.3 Rows. A6 success stated only where there is something to state: 17.3, 17.9. A7 the registry is extensible: 17.7. A8 a narrowed
 view is not a case document: 17.3. A9 paths: 17.12.12. A10 grouping in the renderer: 17.3. A11 the surrogate bug and the registry argument:
 17.12.22, 17.12.23. A12 the clarifications 17.12.21 to 17.12.26.
+
+The changes after three adoptions (revision 3, `docs/decisions.md`, "Revision 3 of part 17"): C1 `beside`: 17.3 Rows, 17.3, 17.12.31. C2 citable
+rows: 17.4. C3 IDs on outcomes and issues, `also`: 17.9, 17.3 Rows. C4 registry: 17.7, 17.4, 17.8. C5 a gap is printed once: 17.3. C6 a measure with
+no kind: 17.3 Rows. C7 the kit samples views: 17.8. C8 one plan replacing or taking in another: 17.3, 17.5. C9 no network library: 17.12.27. C10
+two disagreements: 17.3, 17.12.28. C11 the rest of the notes: 17.12.29 to 17.12.34. C12 `concerns`: 17.3 Rows. C13 `under`: 17.3 Rows. C14 a retired
+upstream item is a cause: 17.5. C15 `arguments` and the cause `argument`: 17.3 Rows, 17.6. C16 the `goal` kind: the registry.

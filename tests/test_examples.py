@@ -20,10 +20,18 @@ class Examples(unittest.TestCase):
         self.assertEqual(make_examples.main([str(made)]), 0)
         self.assertEqual(files(made), files(EXAMPLES))
         self.assertEqual(sorted(files(EXAMPLES)), sorted(["case/NOTES_20261208T090000Z.md", "case/NOTES_20261215T090000Z.md",
-                                                          "case/owner.txt", "case/hub/decision-1.toml", "case/hub/decision-2.toml", "case/hub/issue-1.toml",
+                                                          "case/NOTES_20261222T090000Z.md", "case/proposals-later/proposal-1.toml",
+                                                          "case/proposals-later/proposal-3.toml", "case/owner.txt", "case/hub/decision-1.toml", "case/hub/decision-2.toml", "case/hub/issue-1.toml",
                                                           "case/hub/outcome-1.toml", "case/hub/outcome-2.toml",
                                                           "case/proposals/proposal-1.toml", "case/proposals/proposal-2.toml",
                                                           "case/proposals/proposal-3.toml"]))
+
+    def test_the_third_document_supersedes_the_second_and_says_what_it_left_out(self):
+        three = phasedoc.parse(CASE / "NOTES_20261222T090000Z.md")[0]
+        self.assertEqual(three["supersedes"]["name"], TWO.name)
+        self.assertEqual((three["revised_from"], three["changes"]), (None, []))
+        self.assertEqual([(r["item"], r["why"]) for r in three["not_carried"]], [("NOTE-002", "not-re-derived")])
+        self.assertEqual(phasedoc.check(CASE / "NOTES_20261222T090000Z.md", [CASE / "owner.txt", CASE / "proposals-later", CASE / "hub", TWO]), ([], []))
 
     def test_the_script_never_writes_over_a_folder(self):
         self.assertEqual(make_examples.main([str(tmp(self))]), 1)

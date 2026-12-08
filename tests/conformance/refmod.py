@@ -22,7 +22,7 @@ PATHS = []
 VERSION = "0.1.0"
 BREAKS = ("nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
           "not-idempotent", "changes-incomplete", "no-cause", "outcome-edits", "path-leak", "describe", "hand-edit",
-          "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld", "beside-edits")
+          "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld", "beside-edits", "supersede-incomplete")
 LEGEND = ("WORD-read", "A note marked proposed waits for a person: take it or leave it.")
 DESCRIBE = {
     "schema": "library-describe/1", "contract": 1, "library": TOKEN, "version": VERSION, "title": "An invented reference phase",
@@ -35,6 +35,7 @@ DESCRIBE = {
         "same_thing": {"note": "the same ID: a proposal's own `id`, else the line of the owner's text it rests on",
                        "word": "the same ID: the one legend item"},
         "view": {"option": "--for", "values": ["current"]},
+        "supersede": {"option": "--supersede"},
         "catalogues": [], "siblings": [],
         "reference_content": [], "case_work": ["phase-proposal/1", "phase-decision/1", "phase-outcome/1", "phase-issue/1"],
         "complete_input": "the owner's text and a proposal, taken by a person, for each line that is to become a note",
@@ -43,13 +44,15 @@ DESCRIBE = {
 
 
 def parse_args(argv):
-    got = {"inputs": [], "case": None, "made_at": None, "out": None, "json": False, "view": None}
+    got = {"inputs": [], "case": None, "made_at": None, "out": None, "json": False, "view": None, "supersede": False}
     flags = {"--case": "case", "--made-at": "made_at", "--out": "out", "--context": "context", "--for": "view"}
     i = 0
     while i < len(argv):
         word = argv[i]
         if word == "--json":
             got["json"] = True
+        elif word == "--supersede":
+            got["supersede"] = True
         elif word in flags and i + 1 < len(argv):
             got[flags[word]] = argv[i + 1]
             i += 1
@@ -61,7 +64,7 @@ def parse_args(argv):
     return got
 
 
-def build(loaded, case, made_at, rows, brk):
+def build(loaded, case, made_at, rows, brk, supersede=False):
     unused = list(loaded.unused())
     if "junk-exit0" in brk:
         unused = [{**row, "fault": False} for row in unused]
@@ -69,6 +72,9 @@ def build(loaded, case, made_at, rows, brk):
         unused = [row for row in unused if "edited by hand" not in row["why"]]
     docs = loaded.documents_of(TOKEN)
     old_input, old = (docs[0] if docs else (None, None))
+    sup_input, sup_old = (old_input, old) if supersede and old else (None, None)       # C8: start fresh and replace it
+    if sup_old is not None:
+        old_input, old = None, None
     for earlier_input, _ in docs[1:]:
         unused.append({"name": earlier_input.name, "why": "an earlier document of this module", "fault": False, "role": "earlier"})
     items = {i["id"]: dict(i) for i in old["items"]} if old else {}
@@ -77,7 +83,8 @@ def build(loaded, case, made_at, rows, brk):
     proposed = {r["id"]: r for r in old["proposed"]} if old else {}        # a row waits until it is decided
 
     def next_id():
-        number = max([int(i[5:]) for i in items if i[5:].isdigit()] + [0]) + 1
+        ids = [*items, *(i["id"] for i in (sup_old or {}).get("items", []))]            # an ID of the superseded document is not reused
+        number = max([int(i[5:]) for i in ids if i[5:].isdigit()] + [0]) + 1
         return f"NOTE-{number:03d}"
 
     # an ID two records hold is used by neither
@@ -113,7 +120,8 @@ def build(loaded, case, made_at, rows, brk):
         rest = {"input": match.source.sha256, "id": match.id}
         wanted = rec["becomes"].get("id")
         same = [i for i in items.values() if rest["id"] in [r["id"] for r in i.get("rests_on", [])]]
-        ident = wanted or (same[0]["id"] if same else next_id())
+        again = [i for i in (sup_old or {}).get("items", []) if i["kind"] == "note" and rest["id"] in [r["id"] for r in i.get("rests_on", [])]]
+        ident = wanted or (same[0]["id"] if same else again[0]["id"] if again else next_id())
         before = items.get(ident)
         if before is not None and before["state"] == "retired":
             unused.append({"name": inp.name, "why": "its note is retired: an item never comes back", "fault": False})
@@ -123,7 +131,8 @@ def build(loaded, case, made_at, rows, brk):
         said = rec["becomes"]["text"]
         if "words-withheld" in brk:                  # a workaround for a checker that reads words: the module changes what it was given
             said = said.replace("done", "d\u00b7one")
-        item = phasedoc.new_item(ident, "note", said, state=state, rests_on=[rest], carried=True,
+        rests = [rest] + ([{"input": sup_input.sha256, "id": ident}] if any(i["id"] == ident for i in again) else [])
+        item = phasedoc.new_item(ident, "note", said, state=state, rests_on=rests, carried=True,
                                  shown=[{"label": "From", "text": match.source.name}])
         item["sha256"] = phasedoc.item_sha256(item)
         pcause = {"kind": "proposal", "input": inp.sha256, "id": rec["id"], "name": inp.name}
@@ -260,6 +269,13 @@ def build(loaded, case, made_at, rows, brk):
         "unused": sorted(unused, key=lambda r: (r["name"], r["why"])),
         "suggested_timing": [{"text": "look again after the next cycle", "label": "suggestion"}],
     }
+    if sup_old is not None:                                  # C8: say what was left out of the old document
+        rested = {r["id"] for i in items.values() for r in i.get("rests_on", []) if r.get("input") == sup_input.sha256}
+        data["supersedes"] = {"name": sup_input.name, "sha256": sup_old["sha256"]}
+        data["not_carried"] = [{"item": i["id"], "text": i["text"], "why": "not-re-derived"} for i in sup_old["items"]
+                               if i["state"] == "current" and not i.get("legend") and i["id"] not in rested]
+        if "supersede-incomplete" in brk:
+            data["not_carried"] = data["not_carried"][1:]
     new, _ = phasedoc.prepare(data)
     if old:
         rows_ = []
@@ -323,7 +339,7 @@ def phase(argv, brk):
         print("notes: no owner text", file=sys.stderr)
         return 2
     rows = loaded.built_from() if "order" not in brk else [inputs.read_input(p).row() for p in args["inputs"] if inputs.read_input(p).sha256]
-    data = build(loaded, args["case"], args["made_at"], rows, brk)
+    data = build(loaded, args["case"], args["made_at"], rows, brk, args["supersede"])
     if args["view"] is not None:
         if args["view"] not in DESCRIBE["phase"]["view"]["values"] or (args["out"] and "view-written" not in brk):
             print("notes: a view is printed, never written, and for one of the values the describe names", file=sys.stderr)

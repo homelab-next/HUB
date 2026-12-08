@@ -9,7 +9,7 @@ from hublib import phasedoc, records
 HERE = Path(__file__).resolve().parent
 REFMOD = HERE / "refmod.py"
 CASE = "C-0001"
-T1, T2 = "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z"
+T1, T2, T3 = "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z", "2026-12-22T09:00:00Z"
 OWNER = """The weekly report must say where its figures come from.
 Check the weekly figures against the source list.
 Ask the owner of the source list to confirm it.
@@ -91,6 +91,13 @@ def build(case_folder):
                                                  '# proposal = ""   # the ID': f'proposal = "{archive["id"]}"   # the ID'}), encoding="utf-8")
     write_cycle1(case_folder, ask_text="Ask the owner of the source list to confirm it, in writing.")
     run_phase([case_folder / "owner.txt", work, hub, first_path, "--case", CASE, "--made-at", T2, "--out", case_folder])
+    # a third cycle that starts fresh (C8): the "ask" note is not taken up again, so the new document says it left it out
+    later = case_folder / "proposals-later"
+    later.mkdir(exist_ok=True)
+    for name in ("proposal-1.toml", "proposal-3.toml"):
+        (later / name).write_text((work / name).read_text(encoding="utf-8"), encoding="utf-8")
+    second_path = case_folder / phasedoc.file_name("notes", T2)
+    run_phase([case_folder / "owner.txt", later, hub, second_path, "--supersede", "--case", CASE, "--made-at", T3, "--out", case_folder])
     return items
 
 
@@ -109,6 +116,8 @@ def minimal_example(folder):
     held = found.items[0].sha256
     note = phasedoc.new_item("NOTE-001", "note", "Look again at the first note.", rests_on=[{"input": held, "id": "ROW-notes-NOTE-001"}],
                              shown=[{"label": "For", "text": "plans"}, {"label": "Success", "text": "Five reports sent."}],
+                             beside=[{"label": "Score", "text": "partly", "input": held, "id": "ROW-notes-NOTE-001"}],
+                             concerns=["hunt:T1059", "reporting"],
                              measure={"id": "M-01", "kind": "mop", "indicator": "reports sent", "target": {"op": "at-least", "value": 5},
                                       "target_in_words": None})
     word = phasedoc.new_item("WORD-read", "word", "A note marked proposed waits for a person: take it or leave it.", legend=True)
@@ -119,3 +128,63 @@ def minimal_example(folder):
             "built_from": found.built_from(), "revised_from": None, "items": [note, proposed, word], "assumptions": [], "gaps": [],
             "changes": [], "proposed": [row], "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []}
     return LEDGER, phasedoc.make(data)
+
+
+# ---------------------------------------------------------------- the three ways to continue: revise, incorporate, supersede (C8)
+LEDGER_DONE = LEDGER.replace('score = "partly"', 'score = "done"')
+FIRST = "NOTES_20261208T090000Z.md"
+PLANS = "PLANS_20261208T090000Z.md"
+
+
+def _made(items, built, **over):
+    data = {"library": "notes", "version": "0.1.0", "case": "C-1", "made_at": T1, "headline": "", "built_from": built, "revised_from": None,
+            "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [], "read": [],
+            "unused": [], "suggested_timing": []}
+    data.update(over)
+    return phasedoc.make(data)
+
+
+def mode_examples(folder):
+    """The three ways a module continues from an earlier document, each minimal, made by the code. Returns {mode: (the input files
+    {name: text}, the document's name, the document's text)}; `docs/adopting.md` holds them and tests/test_docs.py compares."""
+    from hublib import inputs
+    folder = Path(folder)
+    (folder / "ledger.toml").write_text(LEDGER, encoding="utf-8")
+    held1 = inputs.read_all([folder / "ledger.toml"]).items[0].sha256
+    row1 = {"input": held1, "id": "ROW-notes-NOTE-001"}
+    one = phasedoc.new_item("NOTE-001", "note", "Look again at the first note.", rests_on=[row1])
+    two = phasedoc.new_item("NOTE-002", "note", "Send the weekly report.")
+    (folder / FIRST).write_text(_made([one, two], inputs.read_all([folder / "ledger.toml"]).built_from(),
+                                      headline="Two notes to act on."), encoding="utf-8")
+    first = phasedoc.parse(folder / FIRST)[0]
+    out = {}
+    # revise: the ledger now says the first note is done; the document is the next one of the module
+    (folder / "ledger.toml").write_text(LEDGER_DONE, encoding="utf-8")
+    held2 = inputs.read_all([folder / "ledger.toml"]).items[0].sha256
+    built = inputs.read_all([folder / "ledger.toml", folder / FIRST]).built_from()
+    retired = phasedoc.new_item("NOTE-001", "note", "Look again at the first note.", state="retired", rests_on=[row1],
+                                beside=[{"label": "Score", "text": "done", "input": held2, "id": "ROW-notes-NOTE-001"}])
+    text = _made([retired, two], built, headline="The first note is done; one note is left.", made_at=T2,
+                 revised_from={"name": FIRST, "sha256": first["sha256"]},
+                 changes=[{"item": "NOTE-001", "change": "retired", "cause": {"kind": "ledger-row", "input": held2, "id": "ROW-notes-NOTE-001", "name": "ledger.toml"}}])
+    out["revise"] = ({"ledger.toml": LEDGER_DONE, FIRST: (folder / FIRST).read_text(encoding="utf-8")}, phasedoc.file_name("notes", T2), text)
+    # supersede: start fresh from the same two inputs; what was left out is listed
+    kept = phasedoc.new_item("NOTE-002", "note", "Send the weekly report.", rests_on=[{"input": first["sha256"], "id": "NOTE-002"}])
+    new = phasedoc.new_item("NOTE-003", "note", "Check the weekly figures.", rests_on=[{"input": held2, "id": "ROW-notes-NOTE-001"}])
+    text = _made([kept, new], built, headline="One note carried, one new; one left out.", made_at=T3,
+                 supersedes={"name": FIRST, "sha256": first["sha256"]},
+                 not_carried=[{"item": "NOTE-001", "text": "Look again at the first note.", "why": "done-by-record", "by": "ROW-notes-NOTE-001"}])
+    out["supersede"] = ({"ledger.toml": LEDGER_DONE, FIRST: (folder / FIRST).read_text(encoding="utf-8")}, phasedoc.file_name("notes", T3), text)
+    # incorporate: a sibling plan's item is taken in; it says where it came from
+    plan_item = phasedoc.new_item("PLN-0001", "item", "Publish the weekly report.")
+    plan = phasedoc.make({"library": "plans", "version": "0.1.0", "case": "C-1", "made_at": T1, "headline": "One item to publish.",
+                          "built_from": [], "revised_from": None, "items": [plan_item], "assumptions": [], "gaps": [], "changes": [],
+                          "proposed": [], "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []})
+    (folder / PLANS).write_text(plan, encoding="utf-8")
+    pdata = phasedoc.parse(folder / PLANS)[0]
+    taken = phasedoc.new_item("NOTE-001", "note", "Publish the weekly report.", carried=True, rests_on=[{"input": pdata["sha256"], "id": "PLN-0001"}],
+                              shown=[{"label": "From", "text": PLANS}])
+    text = _made([taken], inputs.read_all([folder / PLANS]).built_from(), headline="One note, taken in from a plan.",
+                 incorporates=[{"name": PLANS, "sha256": pdata["sha256"]}])
+    out["incorporate"] = ({PLANS: plan}, phasedoc.file_name("notes", T1), text)
+    return out

@@ -22,7 +22,7 @@ CASE = "C-0001"
 RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
          "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
          "every-change-has-a-cause", "outcome-never-edits-an-item", "beside-does-not-edit-an-item", "describe-says-17-7", "legend-after-the-work",
-         "no-wording-workaround", "a-view-is-not-a-case-document", "checkers-agree", "no-path-machine-or-account")
+         "no-wording-workaround", "a-view-is-not-a-case-document", "supersede-lists-what-it-left-out", "checkers-agree", "no-path-machine-or-account")
 WORDS = "The report was done, applied and accepted last week."      # the words no checker may read (A2)
 
 
@@ -86,9 +86,9 @@ class Kit:
             self.disagree.append(f"{Path(path).name}: the independent checker says {oracle[0][:2]}, the library's says {builder[0][:2]}")
         return oracle
 
-    def document(self, paths, made_at, folder):
+    def document(self, paths, made_at, folder, *extra):
         """(exit code, the path of the file written, its data) for a call with --out. The document is judged on the way."""
-        code, out, err = self.phase(paths, made_at, "--out", folder)
+        code, out, err = self.phase(paths, made_at, "--out", folder, *extra)
         name = phasedoc.file_name(self.token, made_at)
         path = Path(folder) / name
         data = phasedoc.parse(path)[0] if path.is_file() else None
@@ -414,6 +414,33 @@ class Kit:
                 return False, "a view was taken for the module's own earlier document"
         return True, ""
 
+    def rule_supersede(self):
+        """C8: where `describe` says how to ask for it (`phase.supersede`), a call that supersedes its first document starts fresh
+        (`supersedes` names it, `revised_from` is null, `changes` is empty, `not_carried` is there) and both checkers, handed the
+        superseded document among the inputs, find `not_carried` exactly the current items that nothing rests on."""
+        code, out, err = self.call("describe", "--json")
+        try:
+            sup = json.loads(out)["phase"].get("supersede")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return False, "describe --json did not print JSON"
+        if sup is None:
+            return True, "no supersede: not run"
+        path, first = self._first()
+        if first is None:
+            return False, "no first document"
+        paths = [*self.inputs[:1], path]                         # most of what the first document rested on is not handed in again
+        code, second_path, second = self.document(paths, T2, self.folder("supersede"), sup["option"])
+        if second is None:
+            return False, f"{sup['option']} gave exit {code} and no document"
+        if second.get("supersedes") != {"name": path.name, "sha256": first["sha256"]}:
+            return False, "the document does not say it supersedes the first one: `supersedes` is {name, sha256} of it"
+        if second.get("revised_from") is not None or second.get("changes"):
+            return False, "a document that supersedes starts fresh: `revised_from` is null and `changes` is empty"
+        if not isinstance(second.get("not_carried"), list):
+            return False, "a document that supersedes has `not_carried`"
+        problems, notes = self.judged[second_path]
+        return not problems, "; ".join(problems[:3])
+
     def rule_checkers_agree(self):
         """The independent checker and the library's own agree, for every document the kit made, on problem or none."""
         if self.disagree:
@@ -463,7 +490,7 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("every-change-has-a-cause", kit.rule_every_change_has_a_cause), ("outcome-never-edits-an-item", kit.rule_outcome_never_edits),
              ("beside-does-not-edit-an-item", kit.rule_beside), ("describe-says-17-7", kit.rule_describe), ("legend-after-the-work", kit.rule_legend),
              ("no-wording-workaround", kit.rule_no_workaround), ("a-view-is-not-a-case-document", kit.rule_view),
-             ("checkers-agree", kit.rule_checkers_agree)]
+             ("supersede-lists-what-it-left-out", kit.rule_supersede), ("checkers-agree", kit.rule_checkers_agree)]
     results = []
     for name, step in steps:
         try:

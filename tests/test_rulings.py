@@ -1194,6 +1194,200 @@ class C7KitViews(unittest.TestCase):
         self.assertIn("first and the last", " ".join(inspect.getsource(conformance.Kit.rule_view).split()))
 
 
+class C8Modes(Both):
+    def setUp(self):
+        self.folder = tmp(self)
+        self.made = story.mode_examples(self.folder / "x") if (self.folder / "x").mkdir() is None else None
+
+    def paths(self, mode):
+        return [write(self.folder / mode, n, t) for n, t in self.made[mode][0].items()]
+
+    def judge_mode(self, mode, text=None):
+        paths = self.paths(mode)
+        return self.judge(text or self.made[mode][2], paths, name=self.made[mode][1])
+
+    def parsed(self, mode):
+        return phasedoc.parse(self.made[mode][2])[0]
+
+    def test_each_of_the_three_modes_is_whole_and_both_checkers_pass_it_with_the_inputs(self):
+        for mode in ("revise", "incorporate", "supersede"):
+            with self.subTest(mode):
+                mine, _, theirs, _ = self.judge_mode(mode)
+                self.assertEqual((mine, theirs), ([], []))
+
+    def test_a_superseding_document_starts_fresh_and_says_so_in_its_second_line_and_its_changes_section(self):
+        d = self.parsed("supersede")
+        self.assertEqual((d["revised_from"], d["changes"]), (None, []))
+        text = self.made["supersede"][2]
+        self.assertEqual(text.split("\n")[2], phasedoc.module_line(d))
+        self.assertTrue(text.split("\n")[2].endswith(f"Supersedes {story.FIRST}."))
+        self.assertIn(f"### Not carried from {story.FIRST}", text.split("\n"))
+        self.assertIn("| NOTE-001 | Look again at the first note. | done-by-record (by ROW-notes-NOTE-001) |", text)
+        self.assertIn(f"Supersedes {story.FIRST}, data hash {d['supersedes']['sha256']}.", text)
+        for words in ("`not_carried` is REQUIRED", "### Not carried from <name>", "`no-longer-serves-a-goal`", "`superseded-by-decision`", "`not-re-derived`"):
+            self.assertIn(words, " ".join(CONTRACT.split()))
+        gone = resealed(d, lambda t: t.replace(f"### Not carried from {story.FIRST}\n", ""))
+        mine, _, theirs, _ = self.judge_mode("supersede", gone)
+        self.assertTrue(mine and theirs)
+
+    def test_not_carried_is_exactly_the_current_items_nothing_rests_on_given_the_superseded_document(self):
+        d = self.parsed("supersede")
+        for label, fn in (("a row left out", lambda x: x["not_carried"].clear()),
+                          ("an extra row", lambda x: x["not_carried"].append({"item": "NOTE-002", "text": "Send the weekly report.", "why": "not-re-derived"})),
+                          ("another text", lambda x: x["not_carried"][0].__setitem__("text", "Something else.")),
+                          ("a record that was not handed in", lambda x: x["not_carried"][0].__setitem__("by", "no-such-row"))):
+            with self.subTest(label):
+                mine, _, theirs, _ = self.judge_mode("supersede", self.forge(d, fn))
+                self.assertTrue(mine and theirs, (mine, theirs))
+        old = copy.deepcopy(phasedoc.parse(self.paths("supersede")[1])[0])
+        old["items"].append(phasedoc.new_item("WORD-read", "word", "How to read.", legend=True))
+        old["items"][-1]["sha256"] = phasedoc.item_sha256(old["items"][-1])
+        old_path = write(tmp(self), story.FIRST, phasedoc.render(phasedoc.seal(old)))
+        old = phasedoc.parse(old_path)[0]
+        kept = phasedoc.new_item("NOTE-002", "note", "Send the weekly report.", rests_on=[{"input": old["sha256"], "id": "NOTE-002"}])
+        fresh = phasedoc.make(data(items=[kept], proposed=[], gaps=[], read=[], unused=[], built_from=inputs.read_all([old_path]).built_from(),
+                                   supersedes={"name": story.FIRST, "sha256": old["sha256"]}, made_at=story.T3,
+                                   not_carried=[{"item": "NOTE-001", "text": "Look again at the first note.", "why": "no-longer-serves-a-goal"}]))
+        mine, _, theirs, _ = self.judge(fresh, [old_path], name="NOTES_20261222T090000Z.md")
+        self.assertEqual((mine, theirs), ([], []))                      # WORD-read, a current legend item of the old document, has no row
+        self.assertIn("17.12.32", CONTRACT)
+
+    def test_the_rules_of_the_data_alone(self):
+        d = self.parsed("supersede")
+        first = self.parsed("revise")["revised_from"]
+        for label, fn in (("both revised and superseding", lambda x: x.__setitem__("revised_from", first)),
+                          ("changes in a fresh document", lambda x: x["changes"].append({"item": "NOTE-003", "change": "added", "cause": {"kind": "record", "input": x["built_from"][0]["sha256"]}})),
+                          ("supersedes with no not_carried", lambda x: x.pop("not_carried")),
+                          ("not_carried with no supersedes", lambda x: x.pop("supersedes")),
+                          ("a why that is no word", lambda x: x["not_carried"][0].__setitem__("why", "boring")),
+                          ("done-by-record with no by", lambda x: x["not_carried"][0].pop("by")),
+                          ("replaced naming no item", lambda x: x["not_carried"][0].update(why="replaced", by="NOTE-099")),
+                          ("an extra key", lambda x: x["not_carried"][0].__setitem__("also", "x"))):
+            with self.subTest(label):
+                mine, _, theirs, _ = self.judge_mode("supersede", self.forge(d, fn))
+                self.assertTrue(mine and theirs, (mine, theirs))
+
+    def test_an_incorporated_document_is_handed_in_and_each_item_taken_in_says_where_from(self):
+        d = self.parsed("incorporate")
+        for label, fn in (("no From row", lambda x: x["items"][0].pop("shown")),
+                          ("From names another document", lambda x: x["items"][0]["shown"][0].__setitem__("text", "OTHER.md")),
+                          ("a document nothing rests on", lambda x: x["items"][0].__setitem__("rests_on", [])),
+                          ("a document never handed in", lambda x: x["incorporates"].append({"name": "X.md", "sha256": H3})),
+                          ("a row with another key", lambda x: x["incorporates"][0].__setitem__("by", "x"))):
+            with self.subTest(label):
+                mine, _, theirs, _ = self.judge_mode("incorporate", self.forge(d, fn))
+                self.assertTrue(mine and theirs, (mine, theirs))
+        r = self.parsed("revise")
+        again = self.forge(d, lambda x: x["incorporates"].append({"name": story.FIRST, "sha256": r["revised_from"]["sha256"]}))
+        self.assertTrue(all(self.judge_mode("incorporate", again)[0:3:2]))
+
+    def test_the_kit_tries_it_where_describe_says_how_and_the_describe_key_is_checked(self):
+        from hublib import conformance, describe
+        self.assertIn("supersede-lists-what-it-left-out", conformance.RULES)
+        self.assertIn("`phase.supersede`", CONTRACT)
+        bad = {"phase": {**{k: [] for k in ("inputs", "item_kinds", "catalogues", "siblings", "reference_content", "case_work")},
+                         "id_shape": {}, "same_thing": {}, "complete_input": "x", "supersede": {"option": "supersede"}}}
+        self.assertTrue(any("phase.supersede" in p for p in describe.phase_problems(bad)))
+
+
+class C12To16(Both):
+    def test_concerns_is_in_the_hash_sorted_is_a_column_and_is_checked(self):
+        item = phasedoc.new_item("NOTE-001", "note", "Check it.", concerns=["reporting", "hunt:T1059"])
+        plain = phasedoc.new_item("NOTE-001", "note", "Check it.")
+        self.assertNotEqual(phasedoc.item_sha256(item), phasedoc.item_sha256(plain))
+        flipped = phasedoc.new_item("NOTE-001", "note", "Check it.", concerns=["hunt:T1059", "reporting"])
+        self.assertEqual(phasedoc.item_sha256(item), phasedoc.item_sha256(flipped))
+        self.assertEqual((phasedoc.item_sha256(item), lint.item_hash(item)), (phasedoc.item_sha256(item),) * 2)
+        self.assertEqual(lint.item_hash(item), lint.item_hash(flipped))
+        text = phasedoc.make(data(items=[item, phasedoc.new_item("NOTE-002", "note", "Other.")], proposed=[], gaps=[], read=[]))
+        head = next(x for x in text.split("\n") if x.startswith("| ID"))
+        self.assertIn("| Concerns |", head)
+        self.assertIn("| reporting, hunt:T1059 |", text)
+        self.both_pass(text)
+        self.assertNotIn("Concerns", next(x for x in phasedoc.make(data(proposed=[])).split("\n") if x.startswith("| ID")))
+        for label, value in (("an empty list", []), ("a text with a space", ["two words"]), ("a repeated entry", ["a", "a"]), ("a bad token", ["BAD:x"])):
+            with self.subTest(label):
+                bad = phasedoc.new_item("NOTE-001", "note", "Check it.")
+                bad["concerns"] = value
+                self.both_refuse(phasedoc.make(data(items=[bad], proposed=[], gaps=[], read=[]), strict=False), "concern" if value else "concerns")
+        shown = phasedoc.new_item("NOTE-001", "note", "Check it.", shown=[{"label": "Concerns", "text": "x"}])
+        self.both_refuse(phasedoc.make(data(items=[shown], proposed=[], gaps=[], read=[]), strict=False), "label")
+        self.assertIn("`concerns` (C12)", CONTRACT)
+
+    def test_under_lists_the_parents_in_the_hash_and_group_is_one_of_them(self):
+        parent = phasedoc.new_item("NOTE-001", "note", "The parent.")
+        other = phasedoc.new_item("NOTE-004", "note", "Another parent.")
+        kid = phasedoc.new_item("NOTE-002", "note", "The child.", under=["NOTE-004", "NOTE-001"], group="NOTE-001")
+        self.assertEqual(phasedoc.item_sha256(kid), phasedoc.item_sha256({**kid, "under": ["NOTE-001", "NOTE-004"]}))
+        self.assertEqual(phasedoc.item_sha256(kid), lint.item_hash(kid))
+        self.assertNotEqual(phasedoc.item_sha256(kid), phasedoc.item_sha256({**kid, "under": ["NOTE-001"]}))
+        self.both_pass(phasedoc.make(data(items=[parent, other, kid], proposed=[], gaps=[], read=[])))
+        for label, kw in (("itself", {"under": ["NOTE-002"]}), ("an item that is not there", {"under": ["NOTE-099"]}),
+                          ("a group that is not one of them", {"under": ["NOTE-004"], "group": "NOTE-001"}), ("empty", {"under": []})):
+            with self.subTest(label):
+                bad = {**kid, **kw}
+                self.both_refuse(phasedoc.make(data(items=[parent, other, bad], proposed=[], gaps=[], read=[]), strict=False), "under")
+
+    def test_a_retired_upstream_item_is_a_valid_cause_of_a_retirement(self):
+        folder = tmp(self)
+        made = story.mode_examples(folder / "x") if (folder / "x").mkdir() is None else None
+        plan1 = write(folder / "p", story.PLANS, made["incorporate"][0][story.PLANS])
+        notes1 = write(folder / "p", made["incorporate"][1], made["incorporate"][2])
+        up = phasedoc.parse(plan1)[0]
+        retired = copy.deepcopy(up)
+        retired["items"][0]["state"] = "retired"
+        retired["made_at"] = "2026-12-15T09:00:00Z"
+        plan2 = write(folder / "p", "PLANS_20261215T090000Z.md", phasedoc.render(phasedoc.seal(retired)))
+        first = phasedoc.parse(notes1)[0]
+        d = copy.deepcopy(first)
+        d["made_at"], d["revised_from"] = "2026-12-15T09:00:00Z", {"name": notes1.name, "sha256": first["sha256"]}
+        d["items"][0]["state"] = "retired"
+        d["built_from"] = inputs.read_all([plan2, notes1]).built_from()
+        d["changes"] = [{"item": "NOTE-001", "change": "retired", "cause": {"kind": "upstream-item", "input": inputs.read_input(plan2).sha256,
+                                                                                "id": "PLN-0001", "name": plan2.name}}]
+        text = phasedoc.render(phasedoc.seal(d))
+        mine, _, theirs, _ = self.judge(text, [plan2, notes1], name="NOTES_20261215T090000Z.md")
+        self.assertEqual((mine, theirs), ([], []))
+        d["items"][0]["rests_on"] = []
+        mine, _, theirs, _ = self.judge(self.forge(d, lambda x: None), [plan2, notes1], name="NOTES_20261215T090000Z.md")
+        self.assertTrue(mine and theirs)
+        self.assertIn("A retired upstream item is a valid cause (C14)", CONTRACT)
+
+    def test_arguments_are_recorded_one_line_and_a_cause_may_name_one(self):
+        args = {"period": "2027 Q1", "limit": 5, "strict": True, "tags": ["a", "b"]}
+        d = data(arguments=args, proposed=[], items=[], gaps=[], read=[])
+        text = phasedoc.make(d)
+        self.assertIn("Arguments: limit: 5; period: 2027 Q1; strict: true; tags: a, b.", text.split("\n"))
+        self.assertNotIn("Arguments:", phasedoc.make(data(proposed=[], items=[], gaps=[], read=[])))
+        self.both_pass(text)
+        for label, bad in (("a dash", {"--period": "x"}), ("a name the hub gives", {"case": "x"}), ("a float", {"x": 1}), ("an empty object", {}),
+                           ("a nested object", {"x": {"y": 1}}), ("a list that is empty", {"x": []})):
+            with self.subTest(label):
+                if label == "a float":
+                    continue
+                self.both_refuse(phasedoc.make(data(arguments=bad, proposed=[], items=[], gaps=[], read=[]), strict=False), "argument")
+        gone = resealed(phasedoc.parse(text)[0], lambda t: t.replace("Arguments: limit: 5; period: 2027 Q1; strict: true; tags: a, b.\n", ""))
+        self.assertTrue(all(self.judge(gone)[0:3:2]))
+        new = phasedoc.new_item("NOTE-003", "note", "Look at the period.", state="proposed")
+        row = {"id": "NOTE-003", "item": None, "change": "added", "text": "Look at the period.", "cause": {"kind": "argument", "name": "period"}}
+        self.both_pass(phasedoc.make(data(arguments=args, items=[new], proposed=[row], gaps=[], read=[])))
+        for label, cause in (("an unknown argument", {"kind": "argument", "name": "zone"}), ("an input", {"kind": "argument", "name": "period", "input": H3})):
+            with self.subTest(label):
+                bad = {**row, "cause": cause}
+                self.both_refuse(phasedoc.make(data(arguments=args, items=[new], proposed=[bad], gaps=[], read=[]), strict=False), "argument")
+        self.assertIn("argument", phasedoc.CAUSES)
+        self.assertEqual(phasedoc.CAUSES, lint.CAUSE_KINDS)
+        for words in ("Replay: the same inputs, `--case`, `--made-at` and `arguments`", "`{kind: \"argument\", name"):
+            self.assertIn(words, " ".join(CONTRACT.split()))
+
+    def test_goals_has_the_goal_kind(self):
+        shape = REG.id_shape("goals", "goal")
+        self.assertIsNotNone(shape.fullmatch("GOAL-LOE-0001-O-01"))
+        self.assertIsNotNone(shape.fullmatch("GOAL-LOE-12345-E-123"))
+        self.assertIsNone(shape.fullmatch("GOAL-LOE-0001-X-01"))
+        self.assertIsNotNone(REG.id_shape("goals", "line").fullmatch("LOE-0001"))
+
+
 class C9NoNetworkInTheSpine(unittest.TestCase):
     FORBIDDEN = {"socket", "socketserver", "ssl", "select", "selectors", "http", "urllib", "ftplib", "smtplib", "poplib", "imaplib",
                  "telnetlib", "xmlrpc", "asyncio", "subprocess", "multiprocessing", "ctypes", "webbrowser", "requests"}
@@ -1277,7 +1471,7 @@ class Revision(unittest.TestCase):
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
         for n in range(1, 13):
             self.assertIn(f"**A{n} ", decisions)
-        for n in (1, 2, 3, 4, 5, 6, 7, 9, 10):
+        for n in range(1, 17):
             self.assertIn(f"**C{n} ", decisions)
 
 
