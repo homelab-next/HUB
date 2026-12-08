@@ -37,10 +37,11 @@ class Cycles(unittest.TestCase):
         return write(self.d, f"hub/{word}-{by.split(':')[0]}.toml", form)
 
     def test_the_first_cycle(self):
-        states = {i["text"]: i["state"] for i in self.first["items"]}
+        states = {i["text"]: i["state"] for i in self.first["items"] if i["kind"] == "note"}
         self.assertEqual(states, {"Check the weekly figures against the source list.": "current",
                                   "Ask the owner of the source list to confirm it.": "current", "Archive the old report.": "proposed"})
-        self.assertEqual([i["id"] for i in self.first["items"]], ["NOTE-001", "NOTE-002", "NOTE-003"])
+        self.assertEqual([i["id"] for i in self.first["items"] if i["kind"] == "note"], ["NOTE-001", "NOTE-002", "NOTE-003"])
+        self.assertEqual([i["id"] for i in self.first["items"] if i.get("legend")], ["WORD-read"])
         self.assertEqual(self.first["changes"], [])
         self.assertIsNone(self.first["revised_from"])
 

@@ -22,16 +22,19 @@ PATHS = []
 VERSION = "0.1.0"
 BREAKS = ("nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
           "not-idempotent", "changes-incomplete", "no-cause", "outcome-edits", "path-leak", "describe", "hand-edit",
-          "junk-exit0", "bad-out-code")
+          "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld")
+LEGEND = ("WORD-read", "A note marked proposed waits for a person: take it or leave it.")
 DESCRIBE = {
     "schema": "library-describe/1", "contract": 1, "library": TOKEN, "version": VERSION, "title": "An invented reference phase",
     "schemas": {"library-answer/1": {"private": False, "maps": []}}, "commands": [], "tools": [],
     "vocab": {"status": []},
     "phase": {
         "inputs": ["text", "record", "folder", "phase-document"],
-        "item_kinds": ["note"],
-        "id_shape": {"note": "NOTE-[0-9]{3,}"},
-        "same_thing": {"note": "the same ID: a proposal's own `id`, else the line of the owner's text it rests on"},
+        "item_kinds": ["note", "word"],
+        "id_shape": {"note": "NOTE-[0-9]{3,}", "word": "WORD-[a-z]+"},
+        "same_thing": {"note": "the same ID: a proposal's own `id`, else the line of the owner's text it rests on",
+                       "word": "the same ID: the one legend item"},
+        "view": {"option": "--for", "values": ["current"]},
         "catalogues": [], "siblings": [],
         "reference_content": [], "case_work": ["phase-proposal/1", "phase-decision/1", "phase-outcome/1", "phase-issue/1"],
         "complete_input": "the owner's text and a proposal, taken by a person, for each line that is to become a note",
@@ -40,8 +43,8 @@ DESCRIBE = {
 
 
 def parse_args(argv):
-    got = {"inputs": [], "case": None, "made_at": None, "out": None, "json": False}
-    flags = {"--case": "case", "--made-at": "made_at", "--out": "out", "--context": "context"}
+    got = {"inputs": [], "case": None, "made_at": None, "out": None, "json": False, "view": None}
+    flags = {"--case": "case", "--made-at": "made_at", "--out": "out", "--context": "context", "--for": "view"}
     i = 0
     while i < len(argv):
         word = argv[i]
@@ -117,7 +120,11 @@ def build(loaded, case, made_at, rows, brk):
             continue
         taken = records.taken(rec)
         state = "current" if taken else (before["state"] if before else "proposed")
-        item = phasedoc.new_item(ident, "note", rec["becomes"]["text"], state=state, rests_on=[rest], carried=True)
+        said = rec["becomes"]["text"]
+        if "words-withheld" in brk:                  # a workaround for a checker that reads words: the module changes what it was given
+            said = said.replace("done", "d\u00b7one")
+        item = phasedoc.new_item(ident, "note", said, state=state, rests_on=[rest], carried=True,
+                                 shown=[{"label": "From", "text": match.source.name}])
         item["sha256"] = phasedoc.item_sha256(item)
         pcause = {"kind": "proposal", "input": inp.sha256, "id": rec["id"], "name": inp.name}
         if before is None:
@@ -135,6 +142,9 @@ def build(loaded, case, made_at, rows, brk):
             cause[ident] = pcause
         else:
             items[ident] = {**before, "rests_on": [rest]}
+    if LEGEND[0] not in items:                      # the one legend item (A1): how to read the notes; no input touches it
+        items[LEGEND[0]] = phasedoc.new_item(LEGEND[0], "word", LEGEND[1], legend=True)
+        items[LEGEND[0]]["sha256"] = phasedoc.item_sha256(items[LEGEND[0]])
     # the owner's file handed in again without the line retires the note; left out, it changes nothing
     for ident, item in sorted(items.items()):
         if old and ident in {i["id"] for i in old["items"]} and item["state"] != "retired" and ident not in cause:
@@ -213,8 +223,9 @@ def build(loaded, case, made_at, rows, brk):
                          "closes": "write a proposal for each line that is to become a note", "for": "person"})
     proposed = [p for p in proposed.values() if p["item"] in items and items[p["item"]]["state"] != "retired"
                 or p["item"] is None and items.get(p["id"], {}).get("state") == "proposed"]
-    count = {s: len([i for i in items.values() if i["state"] == s]) for s in phasedoc.STATES}
-    headline = f"{len(items)} notes: {count['current']} current, {count['proposed']} proposed, {count['retired']} retired."
+    notes = [i for i in items.values() if i["kind"] == "note"]
+    count = {s: len([i for i in notes if i["state"] == s]) for s in phasedoc.STATES}
+    headline = f"{len(notes)} notes: {count['current']} current, {count['proposed']} proposed, {count['retired']} retired."
     if "nondeterministic" in brk:
         headline += f" Made at {time.time()}."
     if "path-leak" in brk and PATHS:
@@ -250,6 +261,31 @@ def build(loaded, case, made_at, rows, brk):
     return new
 
 
+def narrow(data, reader):
+    """A view of the document for one reader (17.3, A8): the current items, the changes and proposals of the items it keeps."""
+    keep = [i for i in data["items"] if i["state"] == "current"]
+    ids = {i["id"] for i in keep}
+    out = {k: v for k, v in data.items() if k not in ("sha256", "text_sha256", "for_a_person")}
+    out["items"] = keep
+    out["changes"] = [r for r in data["changes"] if r["item"] in ids]
+    out["proposed"] = [r for r in data["proposed"] if r["item"] in ids]
+    out["view_of"], out["view_for"] = data["sha256"], reader
+    return phasedoc.prepare(out)[0]
+
+
+def legend_first(data):
+    """A module that renders the legend in front of the work (broken on purpose): (the file's text, its data, sealed again)."""
+    text = phasedoc.render_text(data)
+    head, rest = text.split("## 3. What to do\n\n", 1)
+    work, tail = rest.split("\n\n" + phasedoc.LEGEND_HEADING + "\n\n", 1)
+    legend, after = tail.split("\n\n## 4.", 1)
+    text = head + "## 3. What to do\n\n" + phasedoc.LEGEND_HEADING + "\n\n" + legend + "\n\n" + work + "\n\n## 4." + after
+    out = {k: v for k, v in data.items() if k != "sha256"}
+    out["text_sha256"] = phasedoc.text_hash(text)
+    out["sha256"] = phasedoc.data_hash(out)
+    return text + "```" + phasedoc.LABEL + "\n" + canonical(out).decode("utf-8") + "\n```\n", out
+
+
 def phase(argv, brk):
     args = parse_args(argv)
     if args is None:
@@ -272,7 +308,14 @@ def phase(argv, brk):
         return 2
     rows = loaded.built_from() if "order" not in brk else [inputs.read_input(p).row() for p in args["inputs"] if inputs.read_input(p).sha256]
     data = build(loaded, args["case"], args["made_at"], rows, brk)
+    if args["view"] is not None:
+        if args["view"] not in DESCRIBE["phase"]["view"]["values"] or (args["out"] and "view-written" not in brk):
+            print("notes: a view is printed, never written, and for one of the values the describe names", file=sys.stderr)
+            return 2
+        data = narrow(data, args["view"])
     text = phasedoc.render(data)
+    if "legend-first" in brk:
+        text, data = legend_first(data)
     code = phasedoc.exit_code(data)
     if "exit-code" in brk and data["gaps"]:
         code = 3

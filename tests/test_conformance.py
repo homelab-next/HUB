@@ -53,6 +53,9 @@ CAUGHT_BY = {
     "hand-edit": "exit-codes",
     "junk-exit0": "exit-codes",
     "bad-out-code": "never-overwrites",
+    "legend-first": "legend-after-the-work",
+    "view-written": "a-view-is-not-a-case-document",
+    "words-withheld": "no-wording-workaround",
 }
 
 

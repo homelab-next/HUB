@@ -92,3 +92,30 @@ def build(case_folder):
     write_cycle1(case_folder, ask_text="Ask the owner of the source list to confirm it, in writing.")
     run_phase([case_folder / "owner.txt", work, hub, first_path, "--case", CASE, "--made-at", T2, "--out", case_folder])
     return items
+
+
+# ---------------------------------------------------------------- the complete minimal example of docs/adopting.md
+LEDGER = 'schema = "eval-ledger/1"\nguide = "' + "0" * 64 + '"\n\n[[row]]\nrow = "ROW-notes-NOTE-001"\nitem = "NOTE-001"\nscore = "partly"\n'
+
+
+def minimal_example(folder):
+    """(the ledger file's text, the document's text): a module `notes` handed one ledger. The document shows a legend item, a `shown`
+    column, a `measure` and a cause that names a record. `docs/adopting.md` holds both; tests/test_docs.py compares them."""
+    from hublib import inputs
+    folder = Path(folder)
+    ledger = folder / "ledger.toml"
+    ledger.write_text(LEDGER, encoding="utf-8")
+    found = inputs.read_all([ledger])
+    held = found.items[0].sha256
+    note = phasedoc.new_item("NOTE-001", "note", "Look again at the first note.", rests_on=[{"input": held, "id": "ROW-notes-NOTE-001"}],
+                             shown=[{"label": "For", "text": "plans"}, {"label": "Success", "text": "Five reports sent."}],
+                             measure={"id": "M-01", "kind": "mop", "indicator": "reports sent", "target": {"op": "at-least", "value": 5},
+                                      "target_in_words": None})
+    word = phasedoc.new_item("WORD-read", "word", "A note marked proposed waits for a person: take it or leave it.", legend=True)
+    proposed = phasedoc.new_item("NOTE-002", "note", "Retire the first note.", state="proposed")
+    row = {"id": "NOTE-002", "item": None, "change": "added", "text": "Retire the first note.",
+           "cause": {"kind": "ledger-row", "input": held, "id": "ROW-notes-NOTE-001", "name": "ledger.toml"}}
+    data = {"library": "notes", "version": "0.1.0", "case": "C-1", "made_at": T1, "headline": "One note to look at again; one waits for a person.",
+            "built_from": found.built_from(), "revised_from": None, "items": [note, proposed, word], "assumptions": [], "gaps": [],
+            "changes": [], "proposed": [row], "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []}
+    return LEDGER, phasedoc.make(data)

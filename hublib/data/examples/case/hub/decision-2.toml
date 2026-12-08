@@ -9,5 +9,5 @@ made_at = "2026-12-13T10:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
 [about]
 library = "notes"
 item = "NOTE-001"
-item_sha256 = "1c4aca151b2722c8426a08a9c2dcbe75eda00f0537445e56d067555d08d77fc9"
+item_sha256 = "1640c38b71c45b0c51f243c814a3d2f3ba26c780050967ee79a3a3cf42d6c69f"
 proposal = "NOTE-001"   # the ID of the proposed row this accepts or rejects

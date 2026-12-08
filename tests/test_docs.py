@@ -4,8 +4,9 @@ import shlex
 import tomllib
 import unittest
 
-from hublib import __version__, conformance, describe, phasedoc
-from .support import REPO, run
+from hublib import __version__, conformance, describe, lint, phasedoc
+from .conformance import story
+from .support import REPO, run, tmp, write
 
 
 def commands():
@@ -63,6 +64,20 @@ class Docs(unittest.TestCase):
             self.assertIn(f"`{key}`", text, key)
         for word in ("phase", "--made-at", "--out", "--case", "--json"):
             self.assertIn(word, text)
+
+    def test_the_complete_minimal_example_is_what_the_code_makes_and_both_checkers_pass_it(self):
+        text = self.read("adopting.md").split("### A complete minimal example")[1].split("## 4. What `describe")[0]
+        ledger = re.search(r"```toml\n(.*?)\n```", text, re.S).group(1) + "\n"
+        document = re.search(r"````markdown\n(.*?)\n````", text, re.S).group(1) + "\n"
+        folder = tmp(self)
+        made_ledger, made_document = story.minimal_example(folder)
+        self.assertEqual((ledger, document), (made_ledger, made_document))
+        for word in ("`legend: true`" if False else "How to read this", '"shown"', '"measure"', "ledger-row"):
+            self.assertIn(word, document)
+        path = write(folder, "NOTES_20261208T090000Z.md", document)
+        reg = phasedoc.registry_module.default()
+        self.assertEqual(phasedoc.check(path, [folder / "ledger.toml"], registry=reg, names=[]), ([], []))
+        self.assertEqual(lint.check_with_inputs(str(path), [str(folder / "ledger.toml")], reg.table()), ([], []))
 
     def test_the_notes_have_their_heading_and_one_list(self):
         text = self.read("notes.md")

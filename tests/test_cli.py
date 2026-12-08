@@ -122,7 +122,7 @@ class Forms(unittest.TestCase):
     def test_an_item_not_in_the_document_is_exit_2_with_the_nearest(self):
         code, doc, _ = inproc_json(["outcome", "new", DOC, "NOTE-999"])
         self.assertEqual((code, doc["error"]["code"]), (2, "unknown-id"))
-        self.assertEqual(doc["error"]["nearest"], ["NOTE-001", "NOTE-002", "NOTE-003"])
+        self.assertEqual(doc["error"]["nearest"], ["NOTE-001", "NOTE-002", "NOTE-003", "WORD-read"])
 
     def test_proposal_new_names_the_file_and_the_line_text(self):
         code, doc, _ = inproc_json(["proposal", "new", OWNER, "2", "--library", "notes"])

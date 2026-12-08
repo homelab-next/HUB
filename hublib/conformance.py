@@ -21,8 +21,9 @@ T1, T2, T3 = "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z", "2026-12-22T09:00:0
 CASE = "C-0001"
 RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
          "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
-         "every-change-has-a-cause", "outcome-never-edits-an-item", "describe-says-17-7", "checkers-agree",
-         "no-path-machine-or-account")
+         "every-change-has-a-cause", "outcome-never-edits-an-item", "describe-says-17-7", "legend-after-the-work",
+         "no-wording-workaround", "a-view-is-not-a-case-document", "checkers-agree", "no-path-machine-or-account")
+WORDS = "The report was done, applied and accepted last week."      # the words no checker may read (A2)
 
 
 class Result:
@@ -292,6 +293,98 @@ class Kit:
             return False, "an outcome edited an item"
         return True, ""
 
+    def rule_legend(self):
+        """A1: the legend items are printed after every actionable item, under `### How to read this`, and not otherwise."""
+        path, data = self._first()
+        if data is None:
+            return False, "no first document"
+        text = path.read_text(encoding="utf-8")
+        body = text.split("## 3. What to do", 1)[-1].split("## 4.", 1)[0].split("\n")
+        legend = [i for i in data["items"] if i.get("legend") is True]
+        marks = [n for n, line in enumerate(body) if line == phasedoc.LEGEND_HEADING]
+        if not legend:
+            return not marks, "" if not marks else f"`{phasedoc.LEGEND_HEADING}` is printed and no item is a legend item"
+        if len(marks) != 1:
+            return False, f"`{phasedoc.LEGEND_HEADING}` is not printed exactly once"
+        for item in data["items"]:
+            row = phasedoc._row_at(body, item["id"])
+            if row is None:
+                return False, f"item {item['id']} is not in a table row of `What to do`"
+            if (item.get("legend") is True) != (row > marks[0]):
+                return False, f"item {item['id']} is on the wrong side of `{phasedoc.LEGEND_HEADING}`: the legend goes after the work"
+        return True, ""
+
+    def rule_no_workaround(self):
+        """A2: a proposal whose text holds `done`, `applied` and `accepted` is handed in; the document passes both checkers and the
+        text is shown as given, with no workaround (a mark inside a word, a changed word)."""
+        code, out, err = self.call("describe", "--json")
+        try:
+            kinds = json.loads(out)["phase"]["item_kinds"]
+        except (ValueError, KeyError, TypeError):
+            kinds = []
+        folder = self.folder("words")
+        (folder / "proposals").mkdir(exist_ok=True)
+        owner = folder / "words.txt"
+        owner.write_text(WORDS + "\n" + WORDS.replace("last week", "this week") + "\n", encoding="utf-8")
+        lines = owner.read_text(encoding="utf-8").splitlines()
+        for number, (taker, name) in enumerate((("person:kit", "taken"), ("", "left")), 1):
+            form = records.form("proposal", library=self.token, file=owner.name, text=lines[number - 1], line=number)
+            form = form.replace('by = "person:"', 'by = "model:kit"' if not taker else 'by = "person:kit"')
+            form = form.replace('taken_by = ""', f'taken_by = "{taker}"').replace('kind = ""', f'kind = "{kinds[0] if kinds else "note"}"')
+            form = form.replace('text = ""', f'text = "{lines[number - 1]}"', 1).replace('id = ""   # a plain token', f'id = "kit-{name}"   # a plain token', 1)
+            (folder / "proposals" / f"proposal-{name}.toml").write_text(form, encoding="utf-8")
+        paths = [*self.inputs, owner, folder / "proposals"]
+        code, path, data = self.document(paths, T1, self.folder("words-out"))
+        if data is None or code not in (0, 3):
+            return False, f"words in a proposal gave exit {code} and no document"
+        problems, notes = self.judged[path]
+        if problems or self.alone[path][0]:
+            return False, "; ".join([*problems, *self.alone[path][0]][:3])
+        line_ids = {inputs_module.line_id(line) for line in lines}
+        for item in data["items"]:
+            if line_ids & {r.get("id") for r in item.get("rests_on", [])} and item["text"] not in lines:
+                return False, f"item {item['id']} does not show the text it was given as given: a word of it was changed"
+        return True, ""
+
+    def rule_view(self):
+        """A8: a view is a document with `view_of` (the full document's data hash) and `view_for`, is never written with --out, is not
+        a case document, and passes the checker; handed in, it is read and named in `built_from` by `view_of`."""
+        code, out, err = self.call("describe", "--json")
+        try:
+            view = json.loads(out)["phase"].get("view")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return False, "describe --json did not print JSON"
+        if view is None:
+            return True, "no view: not run"
+        full = self.data(self.inputs)[1]
+        for value in view["values"]:
+            code, text, err = self.phase(self.inputs, T1, view["option"], value)
+            if code not in (0, 3):
+                return False, f"a view for {value} gave exit {code}"
+            folder = self.folder("view-" + str(abs(hash(value)) % 10 ** 6))
+            path = folder / "view.md"
+            path.write_text(text, encoding="utf-8")
+            found = phasedoc.parse(path)[0]
+            if found is None or not found.get("view_of") or not found.get("view_for"):
+                return False, "a view carries view_of and view_for"
+            if full is None or found["view_of"] != full["sha256"]:
+                return False, "view_of is not the data hash of the full document"
+            problems, notes = self.judge(path)
+            if problems:
+                return False, "a view fails the checker: " + "; ".join(problems[:3])
+            written = self.folder("view-out-" + str(abs(hash(value)) % 10 ** 6))
+            if self.phase(self.inputs, T1, view["option"], value, "--out", written)[0] != 2 or any(written.iterdir()):
+                return False, "a view was written with --out: it is never a case document"
+            code, two, _ = self.data([*self.inputs, path], T2)
+            if two is None:
+                return False, "a view handed in gave no document"
+            rows = [r for r in two["built_from"] if r["name"] == "view.md"]
+            if not rows or rows[0].get("view_of") != found["view_of"]:
+                return False, "a view handed in is not named by its view_of in built_from"
+            if two["revised_from"] is not None:
+                return False, "a view was taken for the module's own earlier document"
+        return True, ""
+
     def rule_checkers_agree(self):
         """The independent checker and the library's own agree, for every document the kit made, on problem or none."""
         if self.disagree:
@@ -339,7 +432,9 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("exit-codes", kit.rule_exit_codes), ("document-passes-check", kit.rule_document_passes_check),
              ("second-call-changes-nothing", kit.rule_second_call), ("changes-are-exact", kit.rule_changes_exact),
              ("every-change-has-a-cause", kit.rule_every_change_has_a_cause), ("outcome-never-edits-an-item", kit.rule_outcome_never_edits),
-             ("describe-says-17-7", kit.rule_describe), ("checkers-agree", kit.rule_checkers_agree)]
+             ("describe-says-17-7", kit.rule_describe), ("legend-after-the-work", kit.rule_legend),
+             ("no-wording-workaround", kit.rule_no_workaround), ("a-view-is-not-a-case-document", kit.rule_view),
+             ("checkers-agree", kit.rule_checkers_agree)]
     results = []
     for name, step in steps:
         try:
