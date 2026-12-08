@@ -1,0 +1,12 @@
+# phase-issue/1: a note made on the spot when something got in the way. No analysis.
+schema = "phase-issue/1"
+phase = "notes"   # the module's token, so it can be routed when no item is named
+kind = "unclear"   # blocked, missing, wrong, unclear, slow, other
+what = "it is not clear who the owner is"   # one line
+by = "person:operator"
+made_at = "2026-12-10T15:30:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[item]
+library = "notes"
+id = "NOTE-002"
+sha256 = "fce9d3f1adea108a58a00bc90a55d1e7a8aa5c273c1a84cb956ec4bee5ce05d9"

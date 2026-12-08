@@ -1,5 +1,5 @@
 """The small invented case the reference module and the shipped examples are made from: an owner's text, three proposals (one by a
-model and not taken), a cycle, two outcomes, an issue, a decision and a second cycle. Roles, not persons; nothing real."""
+model and not taken), a cycle, two outcomes, an issue, a decision (by a model, so it counts for nothing) and a second cycle. Roles, not persons; nothing real."""
 import subprocess
 import sys
 from pathlib import Path
@@ -82,7 +82,7 @@ def build(case_folder):
                                            **{'kind = ""': 'kind = "unclear"', 'what = ""': 'what = "it is not clear who the owner is"',
                                               **stamp("2026-12-10T15:30:00Z")}), encoding="utf-8")
     (hub / "decision-1.toml").write_text(fill(records.form("decision", library="notes", id=archive["id"], sha256=archive["sha256"]),
-                                              **{'decision = ""': 'decision = "accept"', 'by = "person:"': 'by = "person:lead-1"',
+                                              **{'decision = ""': 'decision = "accept"', 'by = "person:"': 'by = "model:reviewer-bot"',
                                                  'made_at = ""': 'made_at = "2026-12-12T10:00:00Z"'}), encoding="utf-8")
     write_cycle1(case_folder, ask_text="Ask the owner of the source list to confirm it, in writing.")
     run_phase([case_folder / "owner.txt", work, hub, first_path, "--case", CASE, "--made-at", T2, "--out", case_folder])

@@ -1,0 +1,11 @@
+# phase-decision/1: a person's decision about one item, until part 19 defines the hub's own. It names the item, not the document it was read in.
+schema = "phase-decision/1"
+decision = "accept"   # accept, reject
+reason = ""   # one line; required for reject
+by = "model:reviewer-bot"   # a model's decision counts for nothing
+made_at = "2026-12-12T10:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[about]
+library = "notes"
+id = "NOTE-001"
+sha256 = "de9857fa1c6afb81f70d71bd0c50f305448e72205862e4837075d322be5a30e1"

@@ -1,0 +1,20 @@
+# phase-outcome/1: what was done about one item. Written once; a correction is a new record naming the old one.
+schema = "phase-outcome/1"
+document = "51ed45c697c779d389ae48eb92439ce49c81b71d54db3f8db0059b159fb56aa2"   # the data hash of the document acted on: a hint
+result = "partly"   # done, done-differently, partly, not-done, not-applicable
+what = "asked, no reply yet"   # one line; required for done-differently and partly
+evidence = []   # hashes and locators only
+by = "person:operator"   # who acted
+made_at = "2026-12-10T15:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[item]
+library = "notes"
+id = "NOTE-002"
+sha256 = "fce9d3f1adea108a58a00bc90a55d1e7a8aa5c273c1a84cb956ec4bee5ce05d9"
+
+# a value is written on the outcome of the act that produced it, once:
+# [[values]]
+# measure = ""
+# value = ""
+# unit = ""
+# how = ""
