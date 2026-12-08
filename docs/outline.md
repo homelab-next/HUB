@@ -63,3 +63,4 @@ private overlay); the long-term home of cases where a case manager is the source
   overlay or point at a case manager as the source of truth; slice 2 keeps that seam.
 - Package `hublib`, command `hub`. Python standard library only. Apache-2.0.
 - Strat2Task's token in the registry is `s2t`; `strat2task` is read as the same module.
+- All orchestration runs out of HUB, whatever form it takes: a fixed script, an agent choosing the next step, or a person. The loop format and the gates treat the three alike.

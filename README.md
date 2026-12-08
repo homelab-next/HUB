@@ -8,7 +8,7 @@ The phase modules of the family (HUNT, CLEAR, HARDEN, ASSESS, Strat2Task, GOALS,
 one Markdown document out, for an operator or an agent to act on. HUB is the interface between them and the rest of the ecosystem. Slice 1
 is the one shared piece every phase module uses, and the way to test that a module uses it properly. The outline is `docs/outline.md`; the
 specification this slice is built from is part 17 of the family contract, `docs/contract-17.md` (parts 1 to 16 are `docs/contract.md`).
-Where the contract was silent or could not be built as written, the choice made is listed in `docs/notes.md`.
+Where the contract was silent or could not be built as written, the designer's rulings are in `docs/decisions.md` and the points settled are in the one table of `docs/notes.md`.
 
 What slice 1 holds:
 
@@ -18,7 +18,8 @@ What slice 1 holds:
 | `hublib/records.py` | the four records written back: outcome, issue, proposal, decision; a blank form, a reader, a form check |
 | `hublib/inputs.py` | what may be handed in (17.4): sort, hash, match a proposal to a line of the owner's text |
 | `hublib/registry.py` | every module of the family: token, aliases, package, command, item kinds, ID shapes, schemas |
-| `hublib/conformance.py` | the kit a library runs against its own `phase` command |
+| `hublib/lint.py` | the independent checker, written from the contract text alone: the oracle of the kit (`python3 -m hublib.lint FILE [INPUT ...] [--registry FILE]`) |
+| `hublib/conformance.py` | the kit a library runs against its own `phase` command; every document it makes is judged by the checker |
 | `hub` | check a document, show it, print the blank forms, check a filled record, print the registry |
 
 What it does not hold: the loop runner and the case (slice 2), decisions (slice 3), the executor (slice 4). No `hub` command writes a file; a
@@ -43,6 +44,7 @@ hub record check hublib/data/examples/case/hub/outcome-1.toml
 hub record check hublib/data/examples/case/hub/decision-1.toml
 hub describe --json
 hub check no-such-file.md  # exit 2
+python3 -m hublib.lint hublib/data/examples/case/NOTES_20261215T090000Z.md --registry hublib/data/registry.toml
 ```
 
 Exit codes are the family's: 0 done; 3 done with a note (a hand-edited text, for example); 1 refused or a failed check; 2 input it does not know.

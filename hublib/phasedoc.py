@@ -973,6 +973,40 @@ def _data_problems(data, registry, file=None):
     return problems
 
 
+HEADINGS = ("## 2. Needs a person", "## 3. What to do", "## 4. Assumptions", "## 5. Gaps", "## 6. What changed since the last one",
+            "## 7. Asked of other modules", "## 8. What it was built from", "## 9. Data")
+_HEXRUN = re.compile(r"(?<![0-9A-Fa-f])[0-9a-fA-F]{7,}(?![0-9A-Fa-f])")
+
+
+def _text_problems(data, above):
+    """The structure of the text that 17.3 fixes: the first line, the module line, each heading once and in order, and no hash or
+    hash prefix above section 8."""
+    lines = above.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    found = []
+    if not lines or lines[0] != "# " + str(data.get("headline")):
+        found.append("the first line of the text is not `# ` and the headline")
+    if len(lines) < 3 or lines[1] != "" or lines[2] != module_line(data):
+        found.append("the second paragraph of the text is not the module line")
+    at = []
+    for heading in HEADINGS:
+        here = [n for n, line in enumerate(lines) if line == heading]
+        if len(here) != 1:
+            found.append(f"the heading {heading!r} is not printed exactly once")
+        else:
+            at.append(here[0])
+    if at != sorted(at):
+        found.append("the section headings are not in the order of 17.3")
+    if len(at) == 8:
+        hashes = {v for v in _all_strings(data) if HEX.fullmatch(v)}
+        for token in _HEXRUN.findall("\n".join(lines[:at[6]])):
+            if len(token) >= 32 or any(h.startswith(token.lower()) for h in hashes):
+                found.append("a hash or a hash prefix is printed above section 8")
+                break
+    return found
+
+
 def text_above(text):
     """The text above the data block: every line before the opening fence of the last labelled block, each with its line end."""
     lines = text.split("\n")
@@ -1015,6 +1049,7 @@ def check(path, inputs=None, registry=None, names=None):
     found = _leaks(pairs, data.get("made_at"), machine_names() if names is None else names)
     if not hand:
         above = text_above(text)
+        problems += _text_problems(data, above)
         for string in sorted(skip, key=len, reverse=True):
             above = above.replace(string, " ").replace(string.replace("|", "\\|"), " ")
         found += _leaks([("the text", above)], data.get("made_at"), machine_names() if names is None else names)

@@ -13,6 +13,9 @@ The whole suite takes about a minute. Standard library only. Set `PYTHONDONTWRIT
 | `test_conformance.py`, `test_refmod.py` | the kit passes the reference module and catches every rule broken on purpose; the reference module across cycles |
 | `test_examples.py` | the shipped examples are byte for byte what `tests/make_examples.py` makes by running the code, and pass the checker |
 | `test_cli.py`, `test_contract.py` | the command (exit codes, the envelope, no traceback); the family's shared contract test, copied unchanged |
+| `test_rulings.py` | one test for each ruling of 2026-12-08 (`docs/decisions.md`): the library and the checker both follow the contract text |
+| `test_two_checkers.py` | `phasedoc.check` and `hublib.lint` agree on problem-or-not: the examples, the reference module, its sixteen broken variants, a seeded generator of documents with one-break mutations (`HUB_TWO=N`, `HUB_TWO_START=K`), and mutated documents from the fuzz |
+| `test_lint*.py`, `lintdata.py` | the independent checker against documents built by hand from the contract, a break of each rule, and every leaf of each document changed one at a time |
 | `test_fuzz.py` | a seeded fuzz of hostile input through `parse`, `check`, the record readers, the inputs reader and the command |
 | `test_docs.py` | every README command runs with the exit it says; the docs name what they must |
 | `test_privacy.py`, `test_tmp_hygiene.py` | no private data in any file or in the history; no test makes or removes a folder except through `tests/support.py` |
@@ -20,7 +23,7 @@ The whole suite takes about a minute. Standard library only. Set `PYTHONDONTWRIT
 **The fuzz.** `HUB_FUZZ=N` sets the number of rounds (default 10000, about ten seconds); `HUB_FUZZ_START=K` the first seed. The same seed always gives the
 same input. For a longer hunt: `HUB_FUZZ=100000 HUB_FUZZ_START=50000 python3 -m unittest tests.test_fuzz`.
 
-**Temporary folders.** Every test that needs a folder gets it from `tests/support.py` (`tmp(self)`), which removes it by its exact path when the
+**Temporary folders.** Every test that needs a folder gets it from `tests/support.py` (`tmp(self)`; `lintdata.tmp` is the same function), which removes it by its exact path when the
 test ends. `TMPDIR` names where they go; the default is the memory-backed temporary place where there is one, else the system default. `test_tmp_hygiene.py` fails if any other test imports
 `tempfile`, removes a tree, or names a temporary place, and runs a slice of the suite with `TMPDIR` pointing at an empty folder and checks it is empty after.
 
