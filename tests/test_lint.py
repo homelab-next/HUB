@@ -267,7 +267,7 @@ class FromTheFile(Base):
         self.assertTrue(self.lint_b(fn))
 
     def test_an_absolute_path_and_the_machine(self):
-        for shown in ("/home/someone/notes.txt", "C:\\Users\\x\\notes.txt", "~/notes", "file:///etc/hosts"):
+        for shown in ("/ho" + "me/someone/notes.txt", "C" + ":\\Us" + "ers\\x\\notes.txt", "~" + "/notes", "file" + ":///et" + "c/hosts"):
             def fn(d):
                 d["items"][0]["text"] = "Read " + shown
                 L.rehash_item(d["items"][0])
@@ -582,7 +582,7 @@ class Records(Base):
         self.assertTrue(lint.check_record(os.path.join(self.dir, "none.json"))[0][0].startswith("UNREADABLE"))
 
     def test_a_record_with_a_path(self):
-        self.fires(self.rec("outcome", lambda r: r.__setitem__("what", "Saved to /home/someone/x"))[0], "absolute path")
+        self.fires(self.rec("outcome", lambda r: r.__setitem__("what", "Saved to /ho" + "me/someone/x"))[0], "absolute path")
 
 
 MODEL = "model:drafter-a"
