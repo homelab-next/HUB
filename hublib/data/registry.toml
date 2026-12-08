@@ -120,7 +120,7 @@ language = "python"
 status = "built"
 title = "Guidance, objectives, authorities, lines of effort and strategy: records, gaps and exports"
 aliases = []
-schemas = ["goals-authorities/1", "goals-authority/1", "goals-context/1", "goals-decision/1", "goals-document/1", "goals-line/1", "goals-objective/1"]
+schemas = ["goals-authorities/1", "goals-authority/1", "goals-decision/1", "goals-document/1", "goals-line/1", "goals-objective/1"]
 [module.kinds]
 document = "DOC-[0-9]{4,}"
 objective = "OBJ-[0-9]{4,}"
