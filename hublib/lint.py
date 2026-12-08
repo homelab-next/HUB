@@ -589,8 +589,13 @@ def _check_rows(data, items, gaps, built, rep):
             proposed[p["id"]] = p
         if not _line(p.get("item")):
             rep.note(r, f"{where} names no item")
+        elif p["item"] not in items:
+            rep.note(r, f"{where} names an item that is not in items")
         if p.get("change") not in CHANGE_WORDS:
             rep.note(r, f"{where} change is not one of added, changed, retired")
+        if not _line(p.get("because")):
+            rep.note(r, f"{where} says no because")
+        _check_cause(where, p.get("cause"), built, rep, soft=True)
     # for_a_person
     pointed = set()
     for i, row in enumerate(_dicts(rep, r, data.get("for_a_person", []), "for_a_person")):
@@ -687,28 +692,30 @@ def _check_rows(data, items, gaps, built, rep):
             rep.note(r, f"suggested_timing[{i}] needs a text")
 
 
-def _check_cause(where, cause, built, rep):
+def _check_cause(where, cause, built, rep, soft=False):
+    """A change's cause. For a proposed row (`soft`) the contract asks for none, so every finding is a note."""
     r = "17.5"
+    hard = rep.note if soft else rep.hard
     if cause is None or cause == "" or cause == {} or cause == []:
-        rep.hard(r, f"{where} names no cause: every change has one")
+        hard(r, f"{where} names no cause" + ("" if soft else ": every change has one"))
         return
     if _isstr(cause):
         if _line(cause):
             rep.note(r, f"{where} cause is plain text: it cannot be matched to an input (a cause is {{kind, input, ref}})")
         else:
-            rep.hard(r, f"{where} names no cause")
+            hard(r, f"{where} names no cause")
         return
     if not isinstance(cause, dict):
-        rep.hard(r, f"{where} cause is not an object {{kind, input, ref}}")
+        hard(r, f"{where} cause is not an object {{kind, input, ref}}")
         return
     if cause.get("kind") not in CAUSE_KINDS:
-        rep.hard(r, f"{where} cause kind is not one of {', '.join(CAUSE_KINDS)}")
+        hard(r, f"{where} cause kind is not one of {', '.join(CAUSE_KINDS)}")
     if not _hex(cause.get("input")):
-        rep.hard(r, f"{where} cause names no input by its 64-hex hash")
+        hard(r, f"{where} cause names no input by its 64-hex hash")
     elif cause["input"] not in built:
-        rep.hard(r, f"{where} cause is not among the inputs: its input is not in built_from")
+        hard(r, f"{where} cause is not among the inputs: its input is not in built_from")
     if not _line(cause.get("ref")):
-        rep.hard(r, f"{where} cause names nothing in its input (ref)")
+        hard(r, f"{where} cause names nothing in its input (ref)")
     for k in cause:
         if k not in ("kind", "input", "ref"):
             rep.note(r, f"{where} cause has key {k!r}, not in the contract")
@@ -781,13 +788,11 @@ def _text_checks(data, text, rep):
     order = []
     for it in items:
         sec3 = body.get(1, "")
-        if it.get("state") == "retired":
-            if not (_has_id(sec3, it["id"]) or _has_id(body.get(4, ""), it["id"])):
-                rep.hard(r, f"retired item {it['id']!r} is in neither `What to do` nor `What changed`")
-            continue
         m = re.search(r"(?<![\w.-])" + re.escape(it["id"]) + r"(?![\w.-])", sec3)
         if not m:
-            rep.hard(r, f"item {it['id']!r} is not in `What to do`")
+            if it.get("state") == "retired" and _has_id(body.get(4, ""), it["id"]):
+                continue
+            rep.hard(r, f"item {it['id']!r} is not in `What to do`" + (" nor in `What changed`" if it.get("state") == "retired" else ""))
             continue
         order.append(m.start())
         if _isstr(it.get("text")) and not _has(sec3, it["text"]):
@@ -801,8 +806,10 @@ def _text_checks(data, text, rep):
         if isinstance(a, dict) and _isstr(a.get("id")) and 2 in body:
             if not _has_id(body[2], a["id"]):
                 rep.hard(r, f"assumption {a['id']!r} is not in `Assumptions`")
-            elif _isstr(a.get("text")) and not _has(body[2], a["text"]):
-                rep.note(r, f"the text of assumption {a['id']!r} is not in `Assumptions`")
+            else:
+                for k in ("text", "stands_in_for"):
+                    if _isstr(a.get(k)) and not _has(body[2], a[k]):
+                        rep.note(r, f"the {k} of assumption {a['id']!r} is not in `Assumptions`")
     for g in data.get("gaps") or []:
         if isinstance(g, dict) and _isstr(g.get("id")) and 3 in body:
             if not _has_id(body[3], g["id"]):
@@ -818,19 +825,28 @@ def _text_checks(data, text, rep):
             if isinstance(c, dict) and _isstr(c.get("id")) and not _has_id(body[4], c["id"]):
                 rep.hard(r, f"change of {c['id']!r} is not in `What changed since the last one`")
         for p in data.get("proposed") or []:
-            if isinstance(p, dict) and _isstr(p.get("id")) and not _has_id(body[4], p["id"]):
-                rep.hard(r, f"proposed {p['id']!r} is not in `What changed since the last one`")
+            if isinstance(p, dict) and _isstr(p.get("id")):
+                if not _has_id(body[4], p["id"]):
+                    rep.hard(r, f"proposed {p['id']!r} is not in `What changed since the last one`")
+                else:
+                    for k in ("item", "because"):
+                        if _isstr(p.get(k)) and not _has(body[4], p[k]):
+                            rep.note(r, f"the {k} of proposed {p['id']!r} is not in `What changed since the last one`")
     if 5 in body:
         for q in data.get("asked") or []:
             if isinstance(q, dict) and _isstr(q.get("id")) and not _has_id(body[5], q["id"]):
                 rep.hard(r, f"asked {q['id']!r} is not in `Asked of other modules`")
-            elif isinstance(q, dict) and _isstr(q.get("question")) and not _has(body[5], q["question"]):
-                rep.note(r, f"the question {q.get('id')!r} is not in `Asked of other modules`")
+            elif isinstance(q, dict):
+                for k in ("question", "module"):
+                    if _isstr(q.get(k)) and not _has(body[5], q[k]):
+                        rep.note(r, f"the {k} of asked {q.get('id')!r} is not in `Asked of other modules`")
     if 6 in body:
-        for key, label in (("read", "ref"), ("unused", "name")):
+        for key, label, why in (("read", "ref", "done"), ("unused", "name", "why")):
             for x in data.get(key) or []:
-                if isinstance(x, dict) and _isstr(x.get(label)) and not _has(body[6], x[label]):
-                    rep.note(r, f"{key} row {x[label]!r} is not in `What it was built from`")
+                if isinstance(x, dict):
+                    for k in (label, why):
+                        if _isstr(x.get(k)) and not _has(body[6], x[k]):
+                            rep.note(r, f"{key} row {x.get(label)!r} ({k}) is not in `What it was built from`")
         for row in data.get("suggested_timing") or []:
             if isinstance(row, dict) and _isstr(row.get("text")):
                 if not _has(body[6], row["text"]):
@@ -1269,6 +1285,16 @@ def _with_inputs(data, inputs, rep):
         for iid in rows:
             if iid not in expected and iid in new_items:
                 rep.hard("17.5", f"the row for {iid!r} in changes is not a real difference from revised_from")
+    for pr in data.get("proposed") or []:
+        cause = pr.get("cause") if isinstance(pr, dict) else None
+        if isinstance(cause, dict):
+            inp = by_hash.get(cause.get("input"))
+            if inp is None:
+                rep.note("17.5", f"the cause of proposed {pr.get('id')!r} is not among the inputs")
+            elif cause.get("kind") in ("lesson", "upstream-item") and cause.get("ref") not in inp.ids:
+                rep.note("17.5", f"the cause of proposed {pr.get('id')!r} names {cause.get('ref')!r}, which {inp.name!r} does not hold")
+            elif cause.get("kind") not in ("lesson", "upstream-item", "decision", "taken-proposal", "owner-line"):
+                rep.note("17.5", f"the cause of proposed {pr.get('id')!r} has an unknown kind")
     # causes
     for iid, c in rows.items():
         cause = c.get("cause")

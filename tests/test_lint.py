@@ -97,18 +97,18 @@ class Clean(Base):
 class FromTheFile(Base):
     def test_a_wrong_block_label(self):
         path = L.write(self.folder(), L.doc_name(self.w["a"]), self.w["a_text"] + "\n\n```json phase-document/2\n{}\n```\n")
-        text = open(self.w["a_path"], encoding="utf-8").read().replace("```json phase-document/1", "```json phase-document/2")
+        text = L.read(self.w["a_path"]).replace("```json phase-document/1", "```json phase-document/2")
         self.fires(lint.check_file(L.write(self.folder(), L.doc_name(self.w["a"]), text))[0], "is labelled")
         del path
 
     def test_a_block_that_is_not_last(self):
-        text = open(self.w["a_path"], encoding="utf-8").read() + "\nA closing remark.\n"
+        text = L.read(self.w["a_path"]) + "\nA closing remark.\n"
         self.fires(lint.check_file(L.write(self.folder(), L.doc_name(self.w["a"]), text))[0], "not last")
-        text = open(self.w["a_path"], encoding="utf-8").read() + "\n```\nnot json\n```\n"
+        text = L.read(self.w["a_path"]) + "\n```\nnot json\n```\n"
         self.fires(lint.check_file(L.write(self.folder(), L.doc_name(self.w["a"]), text))[0], "labelled")
 
     def test_the_file_name_must_agree_with_made_at_and_library(self):
-        text = open(self.w["a_path"], encoding="utf-8").read()
+        text = L.read(self.w["a_path"])
         self.fires(lint.check_file(L.write(self.folder(), "PLANS_20261209T090000Z.md", text))[0], "made_at")
         self.fires(lint.check_file(L.write(self.folder(), "HUNT_20261208T090000Z.md", text))[0], "token")
         self.assertEqual(lint.check_file(L.write(self.folder(), "anything-else.md", text)), ([], []))
@@ -591,14 +591,14 @@ MODEL = "model:drafter-a"
 class CommandLine(Base):
     def run_main(self, *argv):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = lint.main(list(argv))
         return code, out.getvalue()
 
     def test_exit_codes(self):
         self.assertEqual(self.run_main(self.w["a_path"])[0], 3 if False else 0)
         self.assertEqual(self.run_main(self.w["b_path"], *self.w["b_inputs"])[0], 0)
-        bad = L.write(self.folder(), "PLANS_20261209T090000Z.md", open(self.w["a_path"], encoding="utf-8").read())
+        bad = L.write(self.folder(), "PLANS_20261209T090000Z.md", L.read(self.w["a_path"]))
         self.assertEqual(self.run_main(bad)[0], 1)
         self.assertEqual(self.run_main(os.path.join(self.dir, "none.md"))[0], 2)
         self.assertEqual(self.run_main()[0], 2)

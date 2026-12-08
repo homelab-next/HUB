@@ -302,3 +302,8 @@ def mutate_doc(d, fn, rehash=True):
 
 def rehash_item(it):
     it["sha256"] = item_sha(it["kind"], it["text"], [r["id"] for r in it["rests_on"]])
+
+
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
