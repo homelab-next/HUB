@@ -32,3 +32,17 @@ def sha256_bytes(raw):
 def dumps(value):
     """A document or an answer as it is printed: ASCII only, so that no locale changes the bytes."""
     return json.dumps(value, sort_keys=True, indent=1, ensure_ascii=True, allow_nan=False) + "\n"
+
+
+def plain(value):
+    """A parsed TOML or JSON value as JSON types only: a float becomes its text, a date or time its ISO text, a tuple a list."""
+    import datetime
+    if isinstance(value, float):
+        return repr(value)
+    if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(key): plain(inner) for key, inner in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain(inner) for inner in value]
+    return value
