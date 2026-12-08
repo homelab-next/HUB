@@ -1,0 +1,83 @@
+[[confirm]]
+id = "E-01"
+sha256 = "e3a9e4aae8520d70e01669c90b3f76bee2241d23bd69dcc24856d60f41f18055"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "E-02"
+sha256 = "8a11bf64a384f62a6d38aa06f81d4da05657fc34b97cb6159a413cc11d81b035"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "O-01"
+sha256 = "2fb2628993c08b9ba88e52b1922614e4bdcc4aa9febeec25a6921af8d765431f"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "O-02"
+sha256 = "f190ecb2be3cbb486671c8b574a21fd126b3457f4a4d02996370071035a77c30"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "S-01"
+sha256 = "a5ed0f04d6592cf7c0fc8c24f20891335cb4620d07714de03f8e9ce45ca278fa"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "T-01"
+sha256 = "524103f7f898aa6de0f0006d01b94a48764119796487b5c4e3871dc752eb4527"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "T-02"
+sha256 = "e4f46f75d55bd4908ce4dbb6d22a18daac8eb355c7524cfa9052d290ea40f396"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "T-03"
+sha256 = "ee4342a3f041a11ded6d3835bc23c85274c864d269932924125506396c1392fd"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "T-04"
+sha256 = "a45585a480486a5519de890a89cb90839187a70b9963c9e7831de94478ff267b"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "T-05"
+sha256 = "b33c108834b035be425a3e5eb304960749e1a1523a4d20b285819f04c93163d4"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "E-03"
+sha256 = "bb1c10679ab3a7d4160f36130989f1eac9304d25f9a621a1e929b2aedc4c8e65"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3
+
+[[confirm]]
+id = "T-06"
+sha256 = "49506ffafa7e17fd08f4cd0af620ada9a33f613c0779647ddbca48e0d8251ab6"
+by = "lead-1"
+date = "2026-12-05"
+scheme = 3

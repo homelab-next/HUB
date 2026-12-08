@@ -1,0 +1,13 @@
+# phase-issue/1: a note made on the spot when something got in the way. No analysis.
+schema = "phase-issue/1"
+id = "iss-c1-runbook"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)
+phase = "plans"   # the module's token, so it can be routed when no item is named
+kind = "missing"   # blocked, missing, wrong, unclear, slow, other
+what = "There is no runbook for removing a scheduled task."   # one line
+by = "person:operations-role"
+made_at = "2026-12-14T11:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[item]
+library = "plans"
+id = "STEP-0001"
+sha256 = "68fd8da738e32ded9d7d21b0915dcfa3664df37e21b8808c257b38d8460054fd"

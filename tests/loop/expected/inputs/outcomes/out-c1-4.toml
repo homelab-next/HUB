@@ -1,0 +1,21 @@
+# phase-outcome/1: what was done about one item. Written once; a correction is a new record naming the old one.
+schema = "phase-outcome/1"
+id = "out-c1-4"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)
+document = "cd94ef418e2e3a13859bdfc4d6821b07d9858ce782addcf9dc4cc5c0899b3480"   # the data hash of the document acted on: a hint
+result = "done"   # done, done-differently, partly, not-done, not-applicable
+what = ""   # one line; required for done-differently and partly
+evidence = ["hunt-report:task-1"]   # hashes and locators only
+by = "person:operations-role"   # who acted
+made_at = "2026-12-14T10:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[item]
+library = "plans"
+id = "STEP-0002"
+sha256 = "b18f68a2e116cf7c25cb4005212fdb40fe4b3fab54910261ba96e1d2865f71ea"
+
+# a value is written on the outcome of the act that produced it, once:
+# [[values]]
+# measure = ""
+# value = ""
+# unit = ""
+# how = ""

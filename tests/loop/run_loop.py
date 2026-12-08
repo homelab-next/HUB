@@ -1,0 +1,367 @@
+"""The loop, end to end, on the five real libraries (Strat2Task, GOALS, PLANS, EVAL, LEARN) and the four real catalogues (HUNT, HARDEN,
+ASSESS, CLEAR), twice round, with a supersede run and a replay.
+
+    python3 tests/loop/run_loop.py --out DIR        walk the loop into DIR (a new or empty folder) and print the report as JSON
+
+Every command of a sibling is a fresh process (`PYTHONDONTWRITEBYTECODE=1`, no shell, a time limit), called with `--case C-LOOP` and a
+fixed `--made-at`, its documents written with `--out` into the case folder. The siblings are READ ONLY: nothing is written into them.
+The invented inputs are in `tests/loop/story/`. What a PERSON does in real use is done here by this file and says so in the report:
+the operator's outcome and issue records, the scorer's filling of the ledger, the owner's decisions. Nothing here imports a sibling.
+
+`run(workdir)` walks the loop twice (`first/` and `replay/`) and returns the report: the steps, the documents, the timings, the replay.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+HUB = HERE.parent.parent
+BESIDE = HUB.parent
+STORY = HERE / "story"
+CASE = "C-LOOP"
+LIMIT = 120                                                        # seconds, for each command
+
+LIBRARIES = {"s2t": ("Strat2Task", "strat2task"), "goals": ("GOALS", "goalslib"), "plans": ("PLANS", "planslib"),
+             "eval": ("EVAL", "evallib"), "learn": ("LEARN", "learnlib")}
+CATALOGUES = {"hunt": ("HUNT", "attackhunt"), "harden": ("HARDEN", "attackharden"), "assess": ("ASSESS", "attackassess"),
+              "clear": ("CLEAR", "attackclear")}
+PERIOD = "the first quarter of 2027"
+# the times: each command is given one, and no two documents of a module share one
+T = {"s2t1": "2026-12-10T09:00:00Z", "goals1": "2026-12-11T09:00:00Z", "plans1": "2026-12-12T09:00:00Z", "eval1": "2026-12-17T09:00:00Z",
+     "ledger1": "2026-12-17T10:00:00Z", "learn1": "2026-12-18T09:00:00Z",
+     "s2t2": "2026-12-22T09:00:00Z", "goals2": "2026-12-22T10:00:00Z", "plans2": "2026-12-22T11:00:00Z", "eval2": "2027-01-05T09:00:00Z",
+     "ledger2": "2027-01-05T10:00:00Z", "learn2": "2027-01-06T09:00:00Z",
+     "goals3": "2026-12-23T10:00:00Z", "plans3": "2026-12-23T11:00:00Z"}
+OPERATOR, OWNER, MODEL = "person:operations-role", "person:owner", "model:helper"
+
+# what the operator did about each step of the first plan, by what the step is (its `detail`): result, what, evidence, a measure value
+CYCLE1_OUTCOMES = {
+    "hunt:T1003.001": ("done", "", ["hunt-report:cred-1"], None),
+    "harden:M1018": ("done-differently", "Restricted the two administrator groups first, the rest later.", ["change-ticket:grp-1"], None),
+    "measure:credential-store-reads": ("done", "", ["weekly-sheet:wk-1"], ("credential-store-reads", 2, "reads", "counted at the weekly check")),
+    "hunt:T1053.005": ("done", "", ["hunt-report:task-1"], None),
+    "clear:T1053.005": ("not-done", "No removal runbook exists yet.", [], None),
+    "hunt:T1136.001": ("done", "", ["hunt-report:acct-1"], None),
+    "harden:M1026": ("partly", "Two of the five privileged groups are reviewed.", ["review-note:priv-1"], None),
+    "measure:unnoticed-local-accounts": ("done", "", ["weekly-sheet:wk-1b"], None),
+    # "measure:unexplained-scheduled-tasks": no outcome at all
+}
+NO_OUTCOME = "measure:unexplained-scheduled-tasks"
+
+
+class Missing(Exception):
+    """A sibling is not beside this repository."""
+
+
+def beside():
+    """The reason the loop cannot run here, or None."""
+    for token, (folder, module) in {**LIBRARIES, **CATALOGUES}.items():
+        if not (BESIDE / folder / module / "__main__.py").is_file():
+            return f"{folder} is not beside the repository ({BESIDE / folder / module}): the loop is not run"
+    return None
+
+
+def read_json(path):
+    """The JSON object of a document's data block."""
+    text = Path(path).read_text(encoding="utf-8")
+    return json.loads(text.split("```json phase-document/1\n")[-1].split("\n```")[0])
+
+
+def write_text(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8") if isinstance(text, str) else text)
+    return path
+
+
+def copy_tree(source, target):
+    for path in sorted(Path(source).rglob("*")):
+        if path.is_file():
+            write_text(Path(target) / path.relative_to(source), path.read_bytes())
+
+
+class Walk:
+    """One walk of the loop into one folder. `rows` is the table of the report: one row for each command."""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self.case, self.work = self.root / "case", self.root / "inputs"
+        self.case.mkdir(parents=True)
+        self.work.mkdir()
+        self.rows = []
+        self.docs = {}                                       # step label -> path of the document
+        self.handed = {}                                     # step label -> the paths handed in to that command
+        self.step = 0
+
+    # ---- one command ---------------------------------------------------------------------------------------------------
+    def shown(self, argv):
+        """A command line as the report prints it: the folder of the walk is `$W`, a sibling's folder is its name."""
+        text = " ".join(str(a) for a in argv)
+        return text.replace(str(self.root), "$W").replace(str(BESIDE), "..")
+
+    def call(self, label, token, argv, doc=None, cycle=1, cwd=None):
+        """Run one command of a sibling (or of a catalogue library, or of HUB) as a fresh process. Returns (exit, stdout, stderr)."""
+        if token == "hub":
+            repo, module = HUB, "hublib"
+        else:
+            folder, module = {**LIBRARIES, **CATALOGUES}[token]
+            repo = BESIDE / folder
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(repo), "LC_ALL": "C",
+               "TZ": "UTC", "HOME": str(self.root)}
+        command = [sys.executable, "-B", "-m", module, *map(str, argv)]
+        began = time.monotonic()
+        try:
+            done = subprocess.run(command, capture_output=True, env=env, cwd=str(cwd or self.root), timeout=LIMIT, shell=False)
+            code, out, err = done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+        except subprocess.TimeoutExpired:
+            code, out, err = -9, "", "timed out"
+        self.step += 1
+        row = {"n": self.step, "label": label, "cycle": cycle, "tool": token, "command": f"{token} {self.shown(argv)}", "exit": code,
+               "seconds": round(time.monotonic() - began, 3), "stderr": err.strip()[:600], "doc": None}
+        self.rows.append(row)
+        if doc is not None and code in (0, 3) and out.strip():
+            name = out.strip().splitlines()[-1].strip()
+            path = self.case / name
+            row["doc"] = name
+            self.docs[label] = path
+        return code, out, err
+
+    def phase(self, label, token, inputs, made_at, extra=(), cycle=1):
+        """`<token> phase INPUTS... --case C-LOOP --made-at T --out case`: the document's path."""
+        self.handed[label] = [Path(i) for i in [*inputs, *extra] if str(i).startswith(str(self.root)) and Path(i).exists()]
+        code, out, err = self.call(label, token, ["phase", *inputs, *extra, "--case", CASE, "--made-at", made_at, "--out", self.case],
+                                   doc=True, cycle=cycle)
+        return self.docs.get(label)
+
+    # ---- the story's inputs --------------------------------------------------------------------------------------------
+    def lay_story(self):
+        copy_tree(STORY, self.work)
+        folder = self.work / "catalogues"
+        for token in CATALOGUES:
+            code, out, err = self.call(f"catalogue-{token}", token, ["catalogue", "--json"])
+            write_text(folder / f"{token}.json", out)
+        self.cats = [folder / f"{t}.json" for t in ("hunt", "harden", "assess", "clear")]
+        self.cats3 = [folder / f"{t}.json" for t in ("hunt", "harden", "clear")]          # what Strat2Task and GOALS are given
+
+    # ---- the records a person writes ----------------------------------------------------------------------------------
+    def form(self, token, argv, **fill):
+        """A blank form of the library's own `outcome new` / `issue new`, filled in the way a person would (by text replacement)."""
+        code, text, err = self.call("form", token, argv)
+        self.rows.pop()                                      # a blank form is no step of the walk
+        self.step -= 1
+        for old, new in fill.items():
+            old = old.replace("__", " ")
+            assert old in text, (old, text)
+            text = text.replace(old, new, 1)
+        return text
+
+    def outcome(self, plan_path, step, ident, result, what, evidence, value, made_at, folder):
+        d = read_json(plan_path)
+        item = next(i for i in d["items"] if i["id"] == step)
+        text = self.form("plans", ["outcome", "new", "--library", "plans", "--item", step, "--sha256", item["sha256"], "--document", d["sha256"]],
+                         **{'result__=__""': f'result = "{result}"', 'what__=__""': f'what = "{what}"',
+                            "evidence__=__[]": "evidence = [" + ", ".join(f'"{e}"' for e in evidence) + "]", 'by__=__"person:"': f'by = "{OPERATOR}"',
+                            'made_at__=__""': f'made_at = "{made_at}"', '# id__=__""': f'id = "{ident}"'})
+        if value:
+            measure, number, unit, how = value
+            text += f'\n[[values]]\nmeasure = "{measure}"\nvalue = {number}\nunit = "{unit}"\nhow = "{how}"\n'
+        return write_text(folder / f"{ident}.toml", text)
+
+    def issue(self, plan_path, step, ident, kind, what, made_at, folder):
+        argv = ["issue", "new", "--phase", "plans"]
+        if step:
+            item = next(i for i in read_json(plan_path)["items"] if i["id"] == step)
+            argv += ["--library", "plans", "--item", step, "--sha256", item["sha256"]]
+        text = self.form("plans", argv, **{'kind__=__""': f'kind = "{kind}"', 'what__=__""': f'what = "{what}"', 'by__=__"person:"': f'by = "{OPERATOR}"',
+                                             'made_at__=__""': f'made_at = "{made_at}"', '# id__=__""': f'id = "{ident}"'})
+        return write_text(folder / f"{ident}.toml", text)
+
+    def record_check(self, path):
+        code, out, err = self.call("record-check", "hub", ["record", "check", path])
+        self.rows[-1]["label"] = f"record-check {Path(path).name}"
+        return code
+
+    def decision(self, doc_path, item, ident, word, by, made_at, folder, reason=""):
+        """A decision on one item of a document, on the hub's own form (`hub decision new DOCUMENT ITEM`): it names the library the item is in."""
+        text = self.form("hub", ["decision", "new", doc_path, item], **{'id__=__""': f'id = "{ident}"', 'decision__=__""': f'decision = "{word}"',
+                                                                         'reason__=__""': f'reason = "{reason}"', 'by__=__"person:"': f'by = "{by}"',
+                                                                         'made_at__=__""': f'made_at = "{made_at}"'})
+        return write_text(folder / f"{ident}.toml", text)
+
+    # ---- the stand-in scorer -------------------------------------------------------------------------------------------
+    def fill_ledger(self, blank_text, guide_path, outcomes, plan_data, s2t_data, made_at, by):
+        """What a person or an agent does in real use: score each row of the blank ledger. This stand-in copies each outcome's result as the
+        score (`unknown` where nothing was handed in), gives a one-line reason where the rules ask for one, and scores each objective
+        `partly-met` with the rows read."""
+        blank = tomllib.loads(blank_text)
+        by_item = {}
+        for path in sorted(Path(outcomes).glob("*.toml")):
+            rec = tomllib.loads(path.read_text(encoding="utf-8"))
+            if rec.get("schema") == "phase-outcome/1":
+                by_item[rec["item"]["id"]] = rec
+        values = {v["measure"]: v["value"] for rec in by_item.values() for v in rec.get("values", [])}
+        targets = {}
+        for item in s2t_data["items"]:
+            if isinstance(item.get("measure"), dict):
+                targets[item["measure"]["id"]] = item["measure"].get("target")
+        lines = [f'schema = "eval-ledger/1"', f'guide = "{read_json(guide_path)["sha256"]}"', f'by = "{by}"', f'made_at = "{made_at}"', ""]
+        item_rows = [r["row"] for r in blank.get("row", []) if r.get("kind", "row") == "row"]
+        for row in blank.get("row", []):
+            kind = row.get("kind", "row")
+            reason, evidence = "", []
+            if kind == "row":
+                rec = by_item.get(row.get("item"))
+                score = rec["result"] if rec else "unknown"
+                if rec:
+                    reason, evidence = rec.get("what", ""), list(rec.get("evidence", []))
+                if score in ("done-differently", "partly", "not-applicable") and not reason:
+                    reason = "As the operator wrote it."
+            else:
+                measure = row.get("item")
+                if measure not in values:
+                    score = "no-value"
+                elif targets.get(measure) is None:
+                    score = "no-target"
+                else:
+                    score = "met" if values[measure] == targets[measure] else "not-met"
+            lines += ["[[row]]"] + [f'{k} = "{row[k]}"' for k in ("row", "kind", "library", "item", "item_sha256") if k in row and row[k] != ""]
+            lines += [f'score = "{score}"']
+            if reason:
+                lines.append(f'reason = "{reason}"')
+            if evidence:
+                lines.append("evidence = [" + ", ".join(f'"{e}"' for e in evidence) + "]")
+            lines.append("")
+        for obj in blank.get("objective", []):
+            lines += ["[[objective]]"] + [f'{k} = "{obj[k]}"' for k in ("row", "library", "item", "item_sha256") if k in obj and obj[k] != ""]
+            lines += ['score = "partly-met"', "read = [" + ", ".join(f'"{r}"' for r in item_rows) + "]", ""]
+        return "\n".join(lines)
+
+
+def tidy(root):
+    """The row of the report for each document: its lines, items, gaps, assumptions and rows for a person."""
+    out = {}
+    for path in sorted(Path(root).glob("*.md")):
+        d = read_json(path)
+        out[path.name] = {"lines": len(path.read_text(encoding="utf-8").splitlines()), "items": len(d["items"]),
+                          "gaps": len(d["gaps"]), "assumptions": len(d["assumptions"]), "for_a_person": len(d["for_a_person"]),
+                          "changes": len(d["changes"]), "proposed": len(d["proposed"])}
+    return out
+
+
+def walk(root):
+    """One whole walk of the loop into `root`. Returns the Walk (its rows, its documents, its folders)."""
+    w = Walk(root)
+    w.lay_story()
+    strategy, lines, auths, limits = w.work / "strategy", w.work / "lines", w.work / "authorities", w.work / "limits.toml"
+    # ---- cycle 1
+    s2t1 = w.phase("s2t-1", "s2t", [strategy], T["s2t1"],
+                   extra=[a for c in w.cats3 for a in ("--catalogue", c)])
+    goals1 = w.phase("goals-1", "goals", [s2t1, lines, auths], T["goals1"], extra=["--period", PERIOD])
+    plans1 = w.phase("plans-1", "plans", [goals1, s2t1, *w.cats, limits], T["plans1"])
+    plan1 = read_json(plans1)
+    steps = {i["detail"]: i["id"] for i in plan1["items"] if i["kind"] == "step"}
+    w.steps1 = steps
+    out1, iss1 = w.work / "outcomes", w.work / "issues"
+    for n, (detail, (result, what, evidence, value)) in enumerate(CYCLE1_OUTCOMES.items(), 1):
+        w.record_check(w.outcome(plans1, steps[detail], f"out-c1-{n}", result, what, evidence, value, f"2026-12-{13 + (n % 3)}T10:00:00Z", out1))
+    w.record_check(w.issue(plans1, steps["clear:T1053.005"], "iss-c1-runbook", "missing", "There is no runbook for removing a scheduled task.",
+                           "2026-12-14T11:00:00Z", iss1))
+    w.record_check(w.issue(plans1, None, "iss-c1-owner", "unclear", "The weekly check has no agreed owner.", "2026-12-15T11:00:00Z", iss1))
+    eval1 = w.phase("eval-1", "eval", [plans1, s2t1, out1, iss1], T["eval1"])
+    code, blank, err = w.call("ledger-new-1", "eval", ["ledger", "new", eval1, "--made-at", T["ledger1"]])
+    write_text(w.work / "ledger-blank-1.toml", blank)
+    ledger1 = write_text(w.work / "ledger-1.toml", w.fill_ledger(blank, eval1, out1, plan1, read_json(s2t1), T["ledger1"], "model:stand-in-scorer"))
+    w.call("ledger-check-1", "eval", ["check", ledger1, eval1])
+    learn1 = w.phase("learn-1", "learn", [ledger1, eval1, iss1, plans1], T["learn1"])
+    # ---- cycle 2
+    learn_data = read_json(learn1)
+    for_plans = [i for i in learn_data["items"] if i.get("for") == "plans"]
+    proposals = [i for i in for_plans if i["kind"] == "proposal"]
+    leads = [i for i in for_plans if i["kind"] == "lead"]
+    w.for_plans = [i["id"] for i in proposals]
+    dec = w.work / "decisions"
+    # the owner accepts the one proposal LEARN addressed to plans; a model "accepts" a lead (it must count for nothing)
+    w.record_check(w.decision(learn1, proposals[0]["id"], "dec-c2-owner", "accept", OWNER, "2026-12-21T10:00:00Z", dec))
+    w.record_check(w.decision(learn1, leads[0]["id"], "dec-c2-model", "accept", MODEL, "2026-12-21T10:30:00Z", dec))
+    s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1], T["s2t2"], cycle=2, extra=[a for c in w.cats3 for a in ("--catalogue", c)])
+    goals2 = w.phase("goals-2", "goals", [goals1, s2t2, lines, auths, learn1], T["goals2"], cycle=2, extra=["--period", PERIOD])
+    plans2 = w.phase("plans-2", "plans", [plans1, goals2, s2t2, *w.cats, limits, out1, ledger1, learn1, dec], T["plans2"], cycle=2)
+    out2 = w.work / "outcomes-2"
+    plan2 = read_json(plans2)
+    todo = [i for i in plan2["items"] if i["kind"] == "step" and i["state"] == "current" and not i.get("lane")]
+    for n, step in enumerate(todo, 1):
+        w.record_check(w.outcome(plans2, step["id"], f"out-c2-{n}", "done", "", [f"report:c2-{n}"], None, f"2027-01-0{2 + (n % 3)}T10:00:00Z", out2))
+    w.todo2 = [i["id"] for i in todo]
+    eval2 = w.phase("eval-2", "eval", [plans2, s2t2, out1, out2, iss1, ledger1, eval1], T["eval2"], cycle=2)
+    code, blank2, err = w.call("ledger-new-2", "eval", ["ledger", "new", eval2, "--made-at", T["ledger2"]], cycle=2)
+    write_text(w.work / "ledger-blank-2.toml", blank2)
+    both = w.work / "outcomes-all"
+    copy_tree(out1, both)
+    copy_tree(out2, both)
+    ledger2 = write_text(w.work / "ledger-2.toml", w.fill_ledger(blank2, eval2, both, plan2, read_json(s2t2), T["ledger2"], "model:stand-in-scorer"))
+    w.call("ledger-check-2", "eval", ["check", ledger2, eval2], cycle=2)
+    learn2 = w.phase("learn-2", "learn", [ledger2, eval2, iss1, plans2, learn1], T["learn2"], cycle=2)
+    # ---- the supersede run: a changed GOALS input (a new line of effort naming a different effect)
+    changed = w.work / "lines-changed"
+    copy_tree(lines, changed)
+    two = json.loads((lines / "LOE-0002.json").read_text(encoding="utf-8"))
+    two["takes_in"] = ["E-02"]
+    write_text(changed / "LOE-0002.json", json.dumps(two, indent=1, sort_keys=True) + "\n")
+    three = json.loads((lines / "LOE-0002.json").read_text(encoding="utf-8"))
+    three.update(id="LOE-0003", name="Notice new accounts", takes_in=["E-03"], end_state="A new local account is noticed within a day.")
+    three.pop("content_hash", None)
+    write_text(changed / "LOE-0003.json", json.dumps(three, indent=1, sort_keys=True) + "\n")
+    goals3 = w.phase("goals-3", "goals", [goals2, s2t2, changed, auths, learn1], T["goals3"], cycle=3, extra=["--period", PERIOD])
+    plans3 = w.phase("plans-3", "plans", [plans2, goals3, s2t2, *w.cats, limits, out1, out2, ledger1, learn1, dec], T["plans3"], cycle=3,
+                     extra=["--supersede", plans2])
+    return w
+
+
+def run(workdir):
+    """Walk the loop twice (`first/`, `replay/`) in `workdir` and return the report."""
+    workdir = Path(workdir)
+    why = beside()
+    if why:
+        return {"skipped": why}
+    first = walk(workdir / "first")
+    replay = walk(workdir / "replay")
+    same = {}
+    for path in sorted(first.case.rglob("*")):
+        if path.is_file():
+            other = replay.case / path.relative_to(first.case)
+            same[path.name] = other.is_file() and other.read_bytes() == path.read_bytes()
+    return {"first": first, "replay": replay, "same": same, "documents": tidy(first.case), "steps": first.rows,
+            "seconds": round(sum(r["seconds"] for r in first.rows), 2), "host": socket.gethostname()}
+
+
+def printable(report):
+    if "skipped" in report:
+        return report
+    return {"steps": report["steps"], "documents": report["documents"], "replay": report["same"], "seconds": report["seconds"]}
+
+
+def main(argv):
+    if len(argv) != 2 or argv[0] != "--out":
+        print("usage: python3 tests/loop/run_loop.py --out DIR", file=sys.stderr)
+        return 2
+    out = Path(argv[1])
+    if out.exists() and any(out.iterdir()):
+        print("the folder is not empty: nothing is written over", file=sys.stderr)
+        return 2
+    out.mkdir(parents=True, exist_ok=True)
+    report = run(out)
+    print(json.dumps(printable(report), indent=1, sort_keys=True))
+    if "skipped" in report:
+        print(report["skipped"], file=sys.stderr)
+        return 0
+    return 0 if all(r["exit"] in (0, 3) for r in report["steps"]) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

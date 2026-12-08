@@ -1,0 +1,7 @@
+# invented limits for the loop story: what is on hand, how many steps of a goal at a time, what waits for what, how one goal ranks
+schema = "plans-limits/1"
+id = "limits-loop"
+have = ["address"]
+max_steps_per_goal = 3
+waits = [{ ref = "harden:M1018", for = "hunt:T1003.001" }]
+rank = [{ goal = "GOAL-LOE-0002-E-02", impact = 5, urgency = 4, effort = 2 }]
