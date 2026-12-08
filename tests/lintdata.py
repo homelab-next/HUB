@@ -82,8 +82,11 @@ def render(d):
     L += table(["Id", "Assumed", "Stands for"], [[a["id"], a["text"], a["stands_for"]] for a in d["assumptions"]]) \
         if d["assumptions"] else ["None."]
     L += ["", "## 5. Gaps", ""]
-    L += table(["Id", "Gap", "What would close it", "For"], [[g["id"], g["text"], g["closes"], g["for"]] for g in d["gaps"]]) \
-        if d["gaps"] else ["None."]
+    other = [g for g in d["gaps"] if g["for"] != "person"]
+    L += table(["Id", "Gap", "What would close it", "For"], [[g["id"], g["text"], g["closes"], g["for"]] for g in other]) if other \
+        else [] if d["gaps"] else ["None."]
+    if len(other) < len(d["gaps"]):                       # C5: a gap for a person is printed once, in section 2; one line counts them
+        L += ([""] if other else []) + [f'{len(d["gaps"]) - len(other)} gap(s) for a person are listed under "Needs a person".']
     L += ["", "## 6. What changed since the last one", ""]
     if d["changes"]:
         L += table(["Item", "Change", "Cause"], [[c["item"], c["change"], f"{c['cause']['kind']} {c['cause'].get('id', '')}"] for c in d["changes"]])
@@ -245,8 +248,8 @@ def world(folder):
                   "question": "Q-1"},
                  {"id": "GP-3", "text": "2 lines of the owner's text were turned into nothing",
                   "closes": "A person proposes what each line becomes", "for": "person"}]
-    a["for_a_person"] = [{"kind": "gap", "id": "GP-1", "text": "Name the role that reviews the log (GP-1)"},
-                         {"kind": "gap", "id": "GP-3", "text": "Say what 2 lines of the owner's text should become (GP-3)"}]
+    a["for_a_person"] = [{"kind": "gap", "id": "GP-1", "text": "Nobody has said which role reviews the log. To close it: A person names the role"},
+                         {"kind": "gap", "id": "GP-3", "text": "2 lines of the owner's text were turned into nothing. To close it: A person proposes what each line becomes"}]
     a["asked"] = [{"id": "Q-1", "module": "path", "question": "Where does the intake log live?"}]
     a["suggested_timing"] = [{"label": "suggestion", "text": "Review the log on the first Monday of each month"}]
     a, atext = finish(a)
@@ -291,8 +294,8 @@ def world(folder):
                     {"item": "P-4", "change": "added", "cause": {"kind": "proposal", "input": h(w["prop"]), "id": "prop-4"}}]
     b["proposed"] = [{"id": "PR-1", "item": "P-2", "change": "changed", "text": "a lesson suggests the weekly review be dropped",
                       "cause": {"kind": "lesson", "input": w["lessons_hash"], "id": "LRN-0001"}}]
-    b["for_a_person"] = [{"kind": "gap", "id": "GP-1", "text": "Name the role that reviews the log (GP-1)"},
-                         {"kind": "gap", "id": "GP-3", "text": "Say what 1 line of the owner's text should become (GP-3)"},
+    b["for_a_person"] = [{"kind": "gap", "id": "GP-1", "text": "Nobody has said which role reviews the log. To close it: A person names the role"},
+                         {"kind": "gap", "id": "GP-3", "text": "1 line of the owner's text was turned into nothing. To close it: A person proposes what it becomes"},
                          {"kind": "decision", "id": "PR-1", "text": "Decide whether the weekly review is dropped (PR-1)"}]
     b["asked"] = copy.deepcopy(a["asked"])
     b["answers"] = [{"asked": "Q-1", "input": w["answer_hash"]}]

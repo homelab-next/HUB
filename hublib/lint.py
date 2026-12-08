@@ -929,6 +929,11 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
     for key in want:
         if key not in have:
             rep.hard("17.8", f"section 2 (`for_a_person`) does not list {key[0]} {key[1]!r}")
+    for gid, g in gaps.items():            # C5: the row of a gap for a person holds the gap and what closes it
+        row = have.get(("gap", gid))
+        if g.get("for") == "person" and row is not None and _isstr(row.get("text")) and \
+                not (_norm(g.get("text", "")) in _norm(row["text"]) and _norm(g.get("closes", "")) in _norm(row["text"])):
+            rep.hard(r, f"the row of section 2 for gap {gid!r} holds the gap and what would close it")
     # changes (a view holds fewer items than the document it views: nothing is checked about its changes, A8)
     view = "view_of" in data
     rev = data.get("revised_from")
@@ -1083,8 +1088,17 @@ def _text_checks(data, text, rep, skip=None):
                 for k in ("text", "stands_for"):
                     if _isstr(a.get(k)) and not _has(body[2], a[k]):
                         rep.hard(r, f"the {k} of assumption {a['id']!r} is not in `Assumptions`")
+    if 3 in body:                       # C5: a gap is printed once; those for a person are in section 2, and a last line counts them
+        sec5 = body[3].split("\n")
+        person = [g for g in data.get("gaps") or [] if isinstance(g, dict) and g.get("for") == "person"]
+        for g in person:
+            if _isstr(g.get("id")) and _row_at(sec5, g["id"]) is not None:
+                rep.hard(r, f"gap {g['id']!r} is for a person: it is printed in `Needs a person` and not again in `Gaps`")
+        line = f'{len(person)} gap(s) for a person are listed under "Needs a person".'
+        if [x for x in sec5 if re.fullmatch(r'[0-9]+ gap\(s\) for a person are listed under "Needs a person"\.', x)] != ([line] if person else []):
+            rep.hard(r, "the last line of `Gaps` says how many gaps for a person are listed under `Needs a person`, exactly when there are any")
     for g in data.get("gaps") or []:
-        if isinstance(g, dict) and _isstr(g.get("id")) and 3 in body:
+        if isinstance(g, dict) and _isstr(g.get("id")) and 3 in body and g.get("for") != "person":
             if not _has_id(body[3], g["id"]):
                 rep.hard(r, f"gap {g['id']!r} is not in `Gaps`")
             else:

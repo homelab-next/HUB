@@ -123,6 +123,9 @@ standard library only, changed from the contract text) both follow; `tests/test_
   were already listed); an item with `legend: true` needs no registry entry for its kind; the kit passes `registry=` to every check,
   the reading of causes too (it used the packaged one); a native record folder of a library is a `folder` input when its records carry a
   listed `schema`.
+- **C5 A gap is printed once.** Section 2 lists the gaps whose `for` is `person`, with what closes each (the row's text holds the gap's
+  `text` and its `closes`; the checker holds that). Section 5 lists the others in its table and ends with one line
+  `N gap(s) for a person are listed under "Needs a person".` when N is more than 0. The data is unchanged: `gaps` holds them all.
 - **C6 A measure with no kind.** `kind` may be null; it is not read as `mop`. A module that needs it lists a gap worded `measure <id> does
   not say whether it measures performance or effectiveness`.
 - **C7 The kit samples views.** Where `phase.view` lists more than two readers the kit checks the first and the last.

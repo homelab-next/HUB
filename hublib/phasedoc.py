@@ -467,6 +467,11 @@ def _items_section(items):
     return out
 
 
+def person_gaps_line(count):
+    """The last line of section 5 (C5): how many gaps are listed under section 2 and not here."""
+    return f'{count} gap(s) for a person are listed under "Needs a person".'
+
+
 def module_line(data):
     g = data.get
     return f"Module {g('library', '')} {g('version', '')}. Case {g('case') or 'none'}. Made {g('made_at') or 'time not given'}."
@@ -489,8 +494,11 @@ def render_text(data):
         if rows else ["Nothing was assumed."]
     out += ["", "## 5. Gaps", ""]
     rows = g("gaps", [])
+    other = [r for r in rows if r.get("for") != "person"]
     out += _table(["ID", "Gap", "What would close it", "For"], [[r.get("id"), r.get("text"), r.get("closes"), r.get("for")]
-                                                                  for r in rows]) if rows else ["No gap."]
+                                                                  for r in other]) if other else [] if rows else ["No gap."]
+    if len(other) < len(rows):                                           # C5: a gap for a person is printed once, in section 2
+        out += (["", ] if other else []) + [person_gaps_line(len(rows) - len(other))]
     out += ["", "## 6. What changed since the last one", ""]
     last = g("revised_from")
     changes, proposed = g("changes", []), g("proposed", [])
@@ -1122,6 +1130,11 @@ def _data_problems(data, registry, file=None):
     for key in want:
         if key not in have:
             add(f"section 2 does not list {key[0]} {_short(key[1])}")
+    for gap in data.get("gaps", []):               # C5: the row of a gap for a person holds the gap and what closes it
+        row = have.get(("gap", gap.get("id")))
+        if gap.get("for") == "person" and row is not None and isinstance(row.get("text"), str) and \
+                not (_norm(gap.get("text", "")) in _norm(row["text"]) and _norm(gap.get("closes", "")) in _norm(row["text"])):
+            add(f"the row of section 2 for gap {_short(gap.get('id'))} holds the gap and what would close it")
     # changes (a view holds fewer items than the document it views: nothing is checked about its changes, A8)
     for row in ([] if view else data.get("changes", [])):
         item = row.get("item")
@@ -1170,6 +1183,7 @@ def _data_problems(data, registry, file=None):
 
 HEADINGS = ("## 2. Needs a person", "## 3. What to do", "## 4. Assumptions", "## 5. Gaps", "## 6. What changed since the last one",
             "## 7. Asked of other modules", "## 8. What it was built from", "## 9. Data")
+_COUNT_LINE = re.compile(r'[0-9]+ gap\(s\) for a person are listed under "Needs a person"\.')
 _HEXRUN = re.compile(r"(?<![0-9A-Fa-f])[0-9a-fA-F]{7,}(?![0-9A-Fa-f])")
 
 
@@ -1216,6 +1230,7 @@ def _text_problems(data, above, skip=()):
         work = lines[at[1] + 1:at[2]]
         found += _legend_problems(data.get("items", []), work, _norm)
         found += _proposal_problems(data, work, lines[at[4] + 1:at[5]])
+        found += _gap_problems(data, lines[at[3] + 1:at[4]])
         for item in data.get("items", []):
             if item.get("beside") and item.get("beside") is not None and beside_line(item) not in work:
                 found.append(f"the beside rows of {_short(item.get('id'))} are not printed as the line `ID: label: text; ...` of `What to do`")
@@ -1249,6 +1264,21 @@ def _legend_problems(items, work, norm):
                 continue
             if (item.get("legend") is True) != (row > marks[0]):
                 found.append(f"the legend is printed after the work: {_short(item.get('id'))} is on the wrong side of `{LEGEND_HEADING}`")
+    return found
+
+
+def _gap_problems(data, section):
+    """C5: a gap is printed once. The gaps for a person are not rows of section 5; the line saying how many are listed under section 2 is
+    there when there are any, and only then."""
+    found = []
+    person = [g for g in data.get("gaps", []) if g.get("for") == "person"]
+    for gap in person:
+        if _row_at(section, gap.get("id")) is not None:
+            found.append(f"gap {_short(gap.get('id'))} is for a person: it is printed under `Needs a person` and not again in `Gaps`")
+    line = person_gaps_line(len(person))
+    counts = [x for x in section if _COUNT_LINE.fullmatch(x)]
+    if counts != ([line] if person else []):
+        found.append("the last line of `Gaps` says how many gaps for a person are listed under `Needs a person`, exactly when there are any")
     return found
 
 

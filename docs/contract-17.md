@@ -78,7 +78,7 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
 | 2 | `## 2. Needs a person` | every decision waited for and every gap a person could close, each in one line |
 | 3 | `## 3. What to do` | the course of action, analysis or guide: the items, in order, with recommendations marked as such |
 | 4 | `## 4. Assumptions` | what the module took as true in order to proceed, and why |
-| 5 | `## 5. Gaps` | what it could not settle, and what would close each |
+| 5 | `## 5. Gaps` | the gaps for the hub or a module, in a table with what would close each; a gap for a person is printed once, in section 2, and a last line says how many (C5) |
 | 6 | `## 6. What changed since the last one` | every item added, changed or retired, each with its cause; proposals not yet applied |
 | 7 | `## 7. Asked of other modules` | what was asked, and the answers that came back (17.10) |
 | 8 | `## 8. What it was built from` | the inputs; decisions and lessons read; anything not used and why; suggested timing |
@@ -114,6 +114,11 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
   `shown` stays for what the MODULE says about its own item (it is in the hash); `beside` is what the inputs say about it (it is not).
   Every `beside` row is carried text: exempt from the hash rule and from the scan for a path, a name or a clock time, like a `carried`
   row (17.8), and so is its text as printed, cut or not. The checker looks for the line.
+- **A gap is printed once (C5).** Section 2 lists the gaps whose `for` is `person`, with what closes each (derived: below). Section 5
+  lists the other gaps (for `hub` or a module) in its table, and ends with one line
+  `N gap(s) for a person are listed under "Needs a person".` exactly when N, the number of gaps for a person, is more than 0: the words are
+  those, with `gap(s)` and `are`, whatever N is. When there is no gap at all, section 5 says `No gap.`; when every gap is for a person it
+  holds that line alone. `gaps` in the data still holds them all.
 - A proposed item or change is printed under the sub-heading for proposals, never as applied (17.5, 17.8): see "What changed".
 - A screen is 40 lines of at most 120 characters (a longer line counts as the lines it wraps to). The text of sections 1 to 5 is meant
   to fit on two screens, 80 such lines, counted from the first line to the line before the heading of section 6, trailing blank lines
@@ -180,7 +185,7 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 | `answers` row | `{asked, input}` | `asked`: the `id` of the question. `input`: the hash of what came back |
 | `suggested_timing` row | `{text, label}` | `label` is always `suggestion` |
 
-**section 2 is derived.** `for_a_person` holds exactly: one `gap` row for each gap whose `for` is `person`; one row for each `proposed`
+**section 2 is derived.** `for_a_person` holds exactly: one `gap` row for each gap whose `for` is `person`, whose `text` holds the gap's `text` and what would close it (`closes`); one row for each `proposed`
 row (`proposal` when its `item` is null, `decision` when not); one `decision` row for each `read` row whose effect is `stale`, whose
 `text` is exactly `a decision no longer matches what it was made about`. No other rows, none twice. Each row's `text` is shown in section 2.
 

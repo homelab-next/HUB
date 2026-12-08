@@ -1101,6 +1101,65 @@ class C4Registry(Both):
         self.assertTrue(all(call.args[1:] == (custom,) for call in spy.call_args_list), spy.call_args_list)
 
 
+class C5GapPrintedOnce(Both):
+    def sec(self, text, number):
+        return text.split(f"## {number}.")[1].split("\n## ")[0].split("\n", 1)[1]
+
+    def test_a_gap_for_a_person_is_in_section_2_alone_and_section_5_counts_it(self):
+        d = data(proposed=[], items=[])
+        text = phasedoc.make(d)
+        two, five = self.sec(text, 2), self.sec(text, 5)
+        self.assertIn("No owner is named. To close it: name an owner", two)
+        self.assertNotIn("G-1", five)
+        self.assertIn("| G-2 |", five)
+        self.assertEqual(five.rstrip("\n").split("\n")[-1], '1 gap(s) for a person are listed under "Needs a person".')
+        self.assertEqual([g["id"] for g in phasedoc.parse(text)[0]["gaps"]], ["G-1", "G-2"])       # the data still holds them all
+        self.both_pass(text)
+
+    def test_the_other_shapes_of_section_5(self):
+        for label, gaps, want in (("no gap", [], ["No gap."]),
+                                  ("only hub", [data()["gaps"][1]], None),
+                                  ("only a person", [data()["gaps"][0]], ['1 gap(s) for a person are listed under "Needs a person".']),
+                                  ("two for a person", [data()["gaps"][0], {**data()["gaps"][0], "id": "G-3"}],
+                                   ['2 gap(s) for a person are listed under "Needs a person".'])):
+            with self.subTest(label):
+                text = phasedoc.make(data(proposed=[], items=[], gaps=gaps))
+                body = [x for x in self.sec(text, 5).split("\n") if x.strip()]
+                if want is not None:
+                    self.assertEqual(body[-1:], want)
+                    self.assertEqual(len(body), 1)
+                else:
+                    self.assertNotIn("gap(s) for a person", "\n".join(body))
+                self.both_pass(text)
+
+    def test_both_sides_refuse_a_gap_printed_twice_or_a_count_that_is_wrong_or_missing(self):
+        d = phasedoc.parse(phasedoc.make(data(proposed=[], items=[])))[0]
+        line = '1 gap(s) for a person are listed under "Needs a person".'
+        again = "| G-1 | No owner is named. | name an owner | person |"
+        for label, fn in (("printed again", lambda t: t.replace(line, line + "\n\n" + again)),
+                          ("the count missing", lambda t: t.replace(line, "")),
+                          ("a wrong count", lambda t: t.replace(line, line.replace("1 gap", "2 gap"))),
+                          ("a count with none", lambda t: t.replace("| G-2 |", "| G-2 |", 1) + "")):
+            if label == "a count with none":
+                d2 = phasedoc.parse(phasedoc.make(data(proposed=[], items=[], gaps=[])))[0]
+                text = resealed(d2, lambda t: t.replace("No gap.", line))
+            else:
+                text = resealed(d, fn)
+            with self.subTest(label):
+                mine, _, theirs, _ = self.judge(text)
+                self.assertTrue(mine and theirs, (mine, theirs))
+
+    def test_the_row_of_section_2_holds_the_gap_and_what_closes_it(self):
+        d = phasedoc.parse(phasedoc.make(data(proposed=[], items=[])))[0]
+        for what in ("No owner is named.", "name an owner"):
+            with self.subTest(what):
+                text = self.forge(d, lambda x: x["for_a_person"][0].__setitem__("text", x["for_a_person"][0]["text"].replace(what, "x")))
+                mine, _, theirs, _ = self.judge(text)
+                self.assertTrue(mine and theirs, (mine, theirs))
+        for words in ("A gap is printed once (C5)", "N gap(s) for a person are listed under"):
+            self.assertIn(words, " ".join(CONTRACT.split()))
+
+
 class C6MeasureKind(Both):
     def test_a_measure_may_have_no_kind_and_is_not_read_as_mop(self):
         measure = {"id": "M-01", "kind": None, "indicator": "reports sent", "target": 5, "target_in_words": None}
@@ -1218,7 +1277,7 @@ class Revision(unittest.TestCase):
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
         for n in range(1, 13):
             self.assertIn(f"**A{n} ", decisions)
-        for n in (1, 2, 3, 4, 6, 7, 9, 10):
+        for n in (1, 2, 3, 4, 5, 6, 7, 9, 10):
             self.assertIn(f"**C{n} ", decisions)
 
 

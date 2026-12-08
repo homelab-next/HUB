@@ -179,7 +179,7 @@ class FromTheFile(Base):
         def fn(d):
             del d["for_a_person"][0]
         self.fires(self.lint_a(fn), "does not list gap 'GP-1'")
-        text = "\n".join(x for x in self.w["a_text"].split("\n") if "(GP-1)" not in x)
+        text = "\n".join(x for x in self.w["a_text"].split("\n") if "| GP-1 |" not in x)
         self.fires(lint.check_text(self.w["a"], text), "not in `Needs a person`")
 
     def test_a_proposal_missing_from_the_first_section(self):
