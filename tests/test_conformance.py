@@ -1,0 +1,80 @@
+"""The kit passes the reference module and catches every rule broken on purpose."""
+import sys
+import unittest
+
+from hublib import conformance
+from .conformance import refmod, story
+from .support import tmp
+
+REFERENCE = [sys.executable, "-B", str(story.REFMOD)]
+
+
+def kit(test, *breaks, changed=True):
+    work = tmp(test)
+    for name in ("first", "other", "kit"):
+        (work / name).mkdir()
+    inputs = story.write_cycle1(work / "first")
+    more = story.write_cycle1(work / "other", ask_text="Ask the owner of the source list to confirm it, in writing.")
+    command = [*REFERENCE, *[w for name in breaks for w in ("--break", name)]]
+    return conformance.run(command, inputs, work / "kit", changed=more if changed else None)
+
+
+class Reference(unittest.TestCase):
+    def test_the_reference_module_passes_every_rule(self):
+        results = kit(self)
+        self.assertEqual([r.name for r in results], [*conformance.RULES])
+        self.assertEqual([r for r in results if not r.ok], [])
+
+    def test_the_kit_writes_only_inside_its_work_folder(self):
+        work = tmp(self)
+        (work / "in").mkdir()
+        inputs = story.write_cycle1(work / "in")
+        before = sorted(p.name for p in work.iterdir())
+        (work / "kit").mkdir()
+        conformance.run(REFERENCE, inputs, work / "kit")
+        self.assertEqual(sorted(p.name for p in work.iterdir()), sorted([*before, "kit"]))
+
+
+# the rule each broken variant must be caught by (a variant may be caught by more than one)
+CAUGHT_BY = {
+    "nondeterministic": "same-bytes",
+    "order": "input-order",
+    "refuse-missing": "missing-input-is-a-gap",
+    "out-needs-made-at": "out-needs-made-at",
+    "overwrite": "never-overwrites",
+    "exit-code": "missing-input-is-a-gap",
+    "bad-hash": "text-from-data",
+    "not-idempotent": "second-call-changes-nothing",
+    "changes-incomplete": "changes-are-exact",
+    "no-cause": "every-change-has-a-cause",
+    "outcome-edits": "outcome-never-edits-an-item",
+    "path-leak": "document-passes-check",
+    "describe": "describe-says-17-7",
+    "hand-edit": "exit-codes",
+    "junk-exit0": "exit-codes",
+    "bad-out-code": "never-overwrites",
+}
+
+
+class Broken(unittest.TestCase):
+    def test_every_rule_has_a_broken_variant_the_kit_catches(self):
+        self.assertEqual(set(CAUGHT_BY), set(refmod.BREAKS))
+        for name, rule in CAUGHT_BY.items():
+            with self.subTest(name):
+                results = kit(self, name)
+                caught = {r.name for r in results if not r.ok}
+                self.assertIn(rule, caught, f"{name} was not caught by {rule}: {results}")
+
+    def test_the_path_leak_is_also_a_leak_of_the_machine(self):
+        caught = {r.name for r in kit(self, "path-leak") if not r.ok}
+        self.assertIn("no-path-machine-or-account", caught)
+
+    def test_a_module_that_is_not_a_command_fails_without_a_crash(self):
+        work = tmp(self)
+        (work / "k").mkdir()
+        results = conformance.run([sys.executable, "-B", "-c", "import sys; sys.exit(9)"], [], work / "k")
+        self.assertTrue([r for r in results if not r.ok])
+
+
+if __name__ == "__main__":
+    unittest.main()

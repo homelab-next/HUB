@@ -1,0 +1,332 @@
+"""The conformance kit: what a library runs against its own `phase` command (contract part 17).
+
+    results = conformance.run(["python3", "-m", "mylib"], inputs, work=folder, changed=more_inputs)
+
+`command` is the argv up to the verb: the kit calls `<command> phase [INPUT ...] --case ID --made-at TIME [--out DIR] [--json]` and
+`<command> describe --json`. `inputs` is a list of paths a complete first cycle is made from; `changed` (optional) is the same set with
+at least one input changed, for the cycle that must show changes. `work` is a folder the caller made and removes: the kit writes
+inside it and nowhere else. Nothing here is run but the command it is given. The kit never raises for a rule a library breaks: it
+answers with a Result for each rule, ok or not.
+"""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+from . import describe, inputs as inputs_module, phasedoc, records, registry as registry_module
+from .text import HEX
+
+T1, T2, T3 = "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z", "2026-12-22T09:00:00Z"
+CASE = "C-0001"
+RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
+         "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
+         "every-change-has-a-cause", "outcome-never-edits-an-item", "describe-says-17-7", "no-path-machine-or-account")
+
+
+class Result:
+    def __init__(self, name, ok, detail=""):
+        self.name, self.ok, self.detail = name, ok, detail
+
+    def __repr__(self):
+        return f"{'ok  ' if self.ok else 'FAIL'} {self.name}" + (f": {self.detail}" if self.detail else "")
+
+
+class Kit:
+    def __init__(self, command, inputs, work, changed=None, token=None, registry=None, env=None):
+        self.command, self.inputs, self.changed = [str(c) for c in command], [str(p) for p in inputs], changed
+        self.work, self.env, self.output = Path(work), env or {}, []
+        self.registry = registry or registry_module.default()
+        self.token = token
+        self.count = 0
+
+    # ---- running
+    def folder(self, name):
+        path = self.work / name
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def call(self, *words):
+        done = subprocess.run([*self.command, *map(str, words)], capture_output=True, cwd=self.work, timeout=300,
+                              env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **self.env})
+        out, err = done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+        self.output += [out, err]
+        return done.returncode, out, err
+
+    def phase(self, paths, made_at=T1, *extra, case=CASE):
+        words = ["phase", *paths]
+        if case is not None:
+            words += ["--case", case]
+        if made_at is not None:
+            words += ["--made-at", made_at]
+        return self.call(*words, *extra)
+
+    def data(self, paths, made_at=T1):
+        code, out, err = self.phase(paths, made_at, "--json")
+        try:
+            return code, json.loads(out), out
+        except ValueError:
+            return code, None, out
+
+    def document(self, paths, made_at, folder):
+        """(exit code, the path of the file written, its data) for a call with --out."""
+        code, out, err = self.phase(paths, made_at, "--out", folder)
+        name = phasedoc.file_name(self.token, made_at)
+        path = Path(folder) / name
+        data = phasedoc.parse(path)[0] if path.is_file() else None
+        return code, path, data
+
+    # ---- the rules
+    def rule_same_bytes(self):
+        a, b = self.phase(self.inputs, T1, "--json"), self.phase(self.inputs, T1, "--json")
+        c, d = self.phase(self.inputs, T1), self.phase(self.inputs, T1)
+        if a[0] not in (0, 3):
+            return False, f"exit {a[0]} for complete inputs: {a[2][:200]}"
+        if a[1] != b[1] or c[1] != d[1] or a[0] != b[0]:
+            return False, "the same inputs, case and time gave different bytes"
+        if not a[1].strip():
+            return False, "nothing was printed"
+        return True, ""
+
+    def rule_text_from_data(self):
+        code, data, raw = self.data(self.inputs)
+        if data is None:
+            return False, "--json did not print JSON"
+        text = self.phase(self.inputs, T1)[1]
+        if text != phasedoc.render(data):
+            return False, "the printed text is not what the data renders to"
+        if raw != phasedoc.canonical(data).decode("utf-8") + "\n":
+            return False, "--json is not the canonical JSON of the data block"
+        if data.get("sha256") != phasedoc.data_hash(data):
+            return False, "the data hash does not recompute"
+        return True, ""
+
+    def rule_input_order(self):
+        if len(self.inputs) < 2:
+            return True, "one input: nothing to reorder"
+        a = self.phase(self.inputs, T1, "--json")
+        b = self.phase(list(reversed(self.inputs)), T1, "--json")
+        rotated = self.phase(self.inputs[1:] + self.inputs[:1], T1, "--json")
+        same = a == b == rotated
+        return same, "" if same else "the order of the inputs changed the bytes"
+
+    def rule_missing_input(self):
+        for label, paths in (("no input at all", []), ("the first input left out", self.inputs[1:]),
+                             ("the last input left out", self.inputs[:-1])):
+            code, data, _ = self.data(paths)
+            if code not in (0, 3):
+                return False, f"{label}: exit {code}, not a document with its gaps"
+            if data is None:
+                return False, f"{label}: no document"
+        code, data, _ = self.data([])
+        if code != 0:
+            return False, f"no input at all: exit {code}; gaps are not a fault, exit 0"
+        folder = self.folder("gaps")
+        c, path, _ = self.document(self.inputs[1:], T1, folder)
+        found = phasedoc.check(path, self.inputs[1:])
+        return (not found[0]), "; ".join(found[0][:3])
+
+    def rule_bad_path(self):
+        code, out, err = self.phase([*self.inputs, str(self.work / "no-such-input")], T1, "--json")
+        return code == 2, "" if code == 2 else f"a path that does not exist gave exit {code}, not 2"
+
+    def rule_out_needs_made_at(self):
+        folder = self.folder("untimed")
+        code, out, err = self.phase(self.inputs, None, "--out", folder)
+        if code != 2:
+            return False, f"--out without --made-at gave exit {code}, not 2"
+        if any(folder.iterdir()):
+            return False, "--out without --made-at wrote a file"
+        return True, ""
+
+    def rule_never_overwrites(self):
+        folder = self.folder("twice")
+        code, path, data = self.document(self.inputs, T1, folder)
+        if code not in (0, 3) or not path.is_file():
+            return False, f"--out gave exit {code} and no file named {phasedoc.file_name(self.token, T1)}"
+        before = path.read_bytes()
+        again = self.phase(self.inputs, T1, "--out", folder)[0]
+        if again != 1:
+            return False, f"an existing file gave exit {again}, not 1"
+        if path.read_bytes() != before:
+            return False, "an existing file was written over"
+        if [p.name for p in folder.iterdir()] != [path.name]:
+            return False, "the folder holds more than the one file"
+        code, out, err = self.phase(self.inputs, T1, "--out", self.work / "no-such-folder")
+        return code in (1, 2), "" if code in (1, 2) else f"a folder that does not exist gave exit {code}"
+
+    def rule_exit_codes(self):
+        junk = self.work / "junk.bin"
+        junk.write_bytes(b"\xff\xfe\x00\x01\x02")
+        code, data, _ = self.data([*self.inputs, junk])
+        if code != 3 or data is None:
+            return False, f"an input that cannot be used gave exit {code}, not 3"
+        if not any(r.get("fault") and "junk.bin" in r.get("name", "") for r in data["unused"]):
+            return False, "an input that cannot be used is not listed under `unused` with fault: true"
+        folder = self.folder("edited")
+        code, path, first = self.document(self.inputs, T1, folder)
+        text = path.read_text(encoding="utf-8").replace("## 3.", "## 3. (edited)", 1)
+        edited = self.folder("edited-in") / path.name
+        edited.write_text(text, encoding="utf-8")
+        code, data, _ = self.data([*self.inputs, edited], T2)
+        if code != 3:
+            return False, f"a document whose text was edited by hand gave exit {code}, not 3"
+        if data is None or not data["revised_from"] or data["revised_from"]["sha256"] != first["sha256"]:
+            return False, "the data of a hand-edited document was not used"
+        flipped = self.folder("flipped-in") / path.name
+        flipped.write_text(path.read_text(encoding="utf-8").replace('"library":"', '"library":"x', 1), encoding="utf-8")
+        code, data, _ = self.data([*self.inputs, flipped], T2)
+        if code != 3:
+            return False, f"a document whose data was edited by hand gave exit {code}, not 3"
+        return True, ""
+
+    def rule_document_passes_check(self):
+        folder = self.folder("check")
+        code, path, data = self.document(self.inputs, T1, folder)
+        if data is None:
+            return False, "no document was written"
+        problems, notes = phasedoc.check(path, self.inputs, registry=self.registry)
+        if problems or notes:
+            return False, "; ".join([*problems, *notes][:4])
+        text, _ = path.read_text(encoding="utf-8"), None
+        if phasedoc.screens(text) > 2:
+            return False, "sections 1 to 5 take more than two screens"
+        stdout = self.data(self.inputs)[1]
+        if stdout != data:
+            return False, "--json and the file's data block differ"
+        return True, ""
+
+    def _first(self):
+        folder = self.folder("cycle1")
+        code, path, data = self.document(self.inputs, T1, folder)
+        return path, data
+
+    def rule_second_call(self):
+        path, first = self._first()
+        if first is None:
+            return False, "no first document"
+        folder = self.folder("cycle2")
+        code, second_path, second = self.document([*self.inputs, path], T2, folder)
+        if second is None:
+            return False, f"the second call gave exit {code} and no document"
+        if not second["revised_from"] or second["revised_from"] != {"name": path.name, "sha256": first["sha256"]}:
+            return False, "the second document does not say it was revised from the first"
+        if second["items"] != first["items"]:
+            return False, "handed its own first document, the items changed"
+        if second["changes"] or second["proposed"] != first["proposed"]:
+            return False, "handed its own first document, `changes` is not empty"
+        if "Nothing changed since" not in second_path.read_text(encoding="utf-8"):
+            return False, "the document does not say nothing changed"
+        problems, notes = phasedoc.check(second_path, [*self.inputs, path], registry=self.registry)
+        return not (problems or notes), "; ".join([*problems, *notes][:4])
+
+    def rule_changes_exact(self):
+        if self.changed is None:
+            return True, "no changed inputs were given: not run"
+        path, first = self._first()
+        folder = self.folder("cycle3")
+        paths = [*self.changed, path]
+        code, third_path, third = self.document(paths, T3, folder)
+        if third is None:
+            return False, f"the call with changed inputs gave exit {code} and no document"
+        problems, notes = phasedoc.check(third_path, paths, registry=self.registry)
+        if problems:
+            return False, "; ".join(problems[:4])
+        if not third["changes"] and not third["proposed"]:
+            return False, "an input changed and nothing in the document says so"
+        want = phasedoc.diff(first, third)
+        got = [{k: r[k] for k in ("item", "change", "fields")} for r in third["changes"]]
+        return got == want, "" if got == want else "`changes` is not exactly the difference of the items"
+
+    def rule_every_change_has_a_cause(self):
+        if self.changed is None:
+            return True, "no changed inputs were given: not run"
+        path, first = self._first()
+        code, data, _ = self.data([*self.changed, path], T3)
+        known = set()
+        loaded = inputs_module.read_all([*self.changed, path])
+        known = loaded.hashes()
+        for row in [*data["changes"], *data["proposed"]]:
+            cause = row.get("cause")
+            if not isinstance(cause, dict) or cause.get("kind") not in phasedoc.CAUSES:
+                return False, f"the change of {row.get('item')} has no cause of the kinds of 17.5"
+            if cause.get("input") not in known:
+                return False, f"the cause of {row.get('item')} is not among the inputs"
+        return True, ""
+
+    def rule_outcome_never_edits(self):
+        path, first = self._first()
+        if first is None or not first["items"]:
+            return True, "the first document has no item to write an outcome about"
+        item = first["items"][0]
+        form = records.form("outcome", library=first["library"], id=item["id"], sha256=item["sha256"], document=first["sha256"])
+        form = form.replace('result = ""', 'result = "done"').replace('by = "person:"', 'by = "person:operator"') \
+            .replace('made_at = ""', f'made_at = "{T2}"')
+        outcome = self.folder("outcomes") / "outcome.toml"
+        outcome.write_text(form, encoding="utf-8")
+        found = records.problems(records.read(outcome)[0])
+        if found:
+            return False, "the kit's own outcome is not whole: " + found[0]
+        code, second, _ = self.data([*self.inputs, path, outcome], T2)
+        if second is None:
+            return False, f"an outcome in the inputs gave exit {code} and no document"
+        if second["items"] != first["items"] or second["changes"]:
+            return False, "an outcome edited an item"
+        return True, ""
+
+    def rule_no_machine(self):
+        secrets = {str(self.work), str(Path.home()), *(str(Path(p).resolve().parent) for p in self.inputs),
+                   *phasedoc.machine_names(), os.getcwd()}
+        text = "\n".join(self.output)
+        for secret in sorted(secrets):
+            if len(secret) >= 4 and secret not in ("/", "/tmp") and secret in text:
+                return False, "something printed names the machine, an account or a path"
+        return True, ""
+
+    def rule_describe(self):
+        code, out, err = self.call("describe", "--json")
+        try:
+            said = json.loads(out)
+        except ValueError:
+            return False, f"describe --json did not print JSON (exit {code})"
+        if code != 0:
+            return False, f"describe --json gave exit {code}"
+        found = describe.phase_problems(said)
+        if found:
+            return False, "; ".join(found[:4])
+        if said.get("library") != self.token:
+            return False, "describe names another library than the documents do"
+        return True, ""
+
+
+def run(command, inputs, work, changed=None, token=None, registry=None, env=None):
+    """Every rule of 17.2 to 17.10 that can be tried from outside, as a list of Result, in the order of RULES. The token is read
+    from `describe --json` unless given."""
+    kit = Kit(command, inputs, work, changed, token, registry, env)
+    if kit.token is None:
+        code, out, _ = kit.call("describe", "--json")
+        try:
+            kit.token = json.loads(out)["library"]
+        except (ValueError, KeyError, TypeError):
+            kit.token = "unknown"
+    steps = [("same-bytes", kit.rule_same_bytes), ("text-from-data", kit.rule_text_from_data), ("input-order", kit.rule_input_order),
+             ("missing-input-is-a-gap", kit.rule_missing_input), ("bad-path-is-exit-2", kit.rule_bad_path),
+             ("out-needs-made-at", kit.rule_out_needs_made_at), ("never-overwrites", kit.rule_never_overwrites),
+             ("exit-codes", kit.rule_exit_codes), ("document-passes-check", kit.rule_document_passes_check),
+             ("second-call-changes-nothing", kit.rule_second_call), ("changes-are-exact", kit.rule_changes_exact),
+             ("every-change-has-a-cause", kit.rule_every_change_has_a_cause), ("outcome-never-edits-an-item", kit.rule_outcome_never_edits),
+             ("describe-says-17-7", kit.rule_describe)]
+    results = []
+    for name, step in steps:
+        try:
+            ok, detail = step()
+        except Exception as error:                       # a library that breaks a rule badly is a failed rule, not a crash
+            ok, detail = False, f"the kit could not run the rule: {type(error).__name__}"
+        results.append(Result(name, bool(ok), detail))
+    ok, detail = kit.rule_no_machine()
+    results.append(Result("no-path-machine-or-account", ok, detail))
+    return results
+
+
+def failures(results):
+    return [r for r in results if not r.ok]

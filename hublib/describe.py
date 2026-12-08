@@ -1,0 +1,99 @@
+"""`hub describe --json`: library-describe/1 (contract part 14), and what a phase module's own describe must say (17.7)."""
+
+from . import __version__, phasedoc, records
+from .contract import DESCRIBE, TOKEN
+
+EXAMPLE = "hublib/data/examples/case"
+DOC = EXAMPLE + "/NOTES_20261215T090000Z.md"
+OWNER = EXAMPLE + "/owner.txt"
+RECORD = EXAMPLE + "/hub/outcome-1.toml"
+
+# what `describe --json` of a phase module says under `phase` (17.7): key -> what it is
+PHASE_KEYS = {
+    "inputs": "the input kinds it understands (of the kinds of 17.4)",
+    "item_kinds": "its item kinds",
+    "id_shape": "per item kind, the shape of its IDs (a regular expression)",
+    "same_thing": "per item kind, what makes two items the same",
+    "catalogues": "the catalogues of other libraries it draws on",
+    "siblings": "the siblings it may ask, read-only (17.10)",
+    "reference_content": "which of its records are reference content",
+    "case_work": "which of its records are case work",
+    "complete_input": "the input that, when complete, lets it answer with no gaps",
+}
+
+
+def phase_problems(said):
+    """What a module's describe lacks of 17.7: [] when the `phase` key says everything."""
+    phase = said.get("phase") if isinstance(said, dict) else None
+    if not isinstance(phase, dict):
+        return ["describe has no `phase` key"]
+    found = [f"phase.{key} is missing" for key in PHASE_KEYS if key not in phase]
+    for key in ("inputs", "item_kinds", "catalogues", "siblings", "reference_content", "case_work"):
+        if key in phase and not (isinstance(phase[key], list) and all(isinstance(x, str) for x in phase[key])):
+            found.append(f"phase.{key} is a list of texts")
+    for key in ("id_shape", "same_thing"):
+        if key in phase and not (isinstance(phase[key], dict) and all(isinstance(v, str) for v in phase[key].values())):
+            found.append(f"phase.{key} is a table of texts, one per item kind")
+    if "complete_input" in phase and not (isinstance(phase["complete_input"], str) and phase["complete_input"]):
+        found.append("phase.complete_input is a text")
+    if isinstance(phase.get("item_kinds"), list):
+        for key in ("id_shape", "same_thing"):
+            if isinstance(phase.get(key), dict) and set(phase["item_kinds"]) != set(phase[key]):
+                found.append(f"phase.{key} has an entry for each item kind and no other")
+    if isinstance(phase.get("inputs"), list):
+        found += [f"phase.inputs names {x}, which is not a kind of 17.4" for x in phase["inputs"] if x not in phasedoc.INPUT_KINDS]
+    return found
+
+
+def _command(name, emits, arguments, example, unknown=None):
+    row = {"name": name, "emits": emits, "arguments": arguments, "example": example}
+    if unknown:
+        row["unknown"] = unknown
+    return row
+
+
+ANSWER = "library-answer/1"
+COMMANDS = (
+    _command("check", ANSWER, ["file", "inputs", "json"], ["check", DOC, "--json"], ["check", "no-such-file.md", "--json"]),
+    _command("show", ANSWER, ["file", "json"], ["show", DOC, "--json"], ["show", "no-such-file.md", "--json"]),
+    _command("outcome new", ANSWER, ["document", "item", "json"], ["outcome", "new", DOC, "NOTE-001", "--json"],
+             ["outcome", "new", DOC, "NOTE-999", "--json"]),
+    _command("issue new", ANSWER, ["document", "item", "json"], ["issue", "new", DOC, "NOTE-001", "--json"],
+             ["issue", "new", DOC, "NOTE-999", "--json"]),
+    _command("proposal new", ANSWER, ["file", "line", "library", "json"], ["proposal", "new", OWNER, "2", "--json"],
+             ["proposal", "new", OWNER, "999", "--json"]),
+    _command("decision new", ANSWER, ["document", "item", "json"], ["decision", "new", DOC, "NOTE-001", "--json"],
+             ["decision", "new", DOC, "NOTE-999", "--json"]),
+    _command("record check", ANSWER, ["file", "json"], ["record", "check", RECORD, "--json"],
+             ["record", "check", "no-such-file.toml", "--json"]),
+    _command("registry", ANSWER, ["token", "json"], ["registry", "--json"], ["registry", "nosuch", "--json"]),
+    _command("describe", DESCRIBE, ["json"], ["describe", "--json"]),
+)
+
+
+def build():
+    return {
+        "schema": DESCRIBE, "contract": 1, "library": TOKEN, "version": __version__,
+        "title": "Human-agent Unified Broker, slice 1: the phase-document contract, the registry and the conformance kit",
+        "schemas": {
+            "library-answer/1": {"private": False, "maps": []},
+            DESCRIBE: {"private": False, "maps": []},
+            phasedoc.SCHEMA: {"private": True, "form": "markdown", "maps": [], "hash": {"field": "sha256", "without": ["sha256"]}},
+            **{schema: {"private": True, "form": "toml", "maps": [], "hash": None} for schema in sorted(records.KEYS)},
+        },
+        "commands": [dict(c) for c in COMMANDS],
+        "tools": [],
+        "vocab": {
+            "status": [], "status_scope": None, "sections": [], "kinds": [], "action_effect": ["read-only"], "gates": [],
+            "dispositions": list(records.DECISIONS),
+            "item_states": list(phasedoc.STATES), "input_kinds": list(phasedoc.INPUT_KINDS),
+            "change_words": list(phasedoc.CHANGES), "cause_kinds": list(phasedoc.CAUSES),
+            "outcome_results": list(records.RESULTS), "issue_kinds": list(records.ISSUE_KINDS),
+        },
+        "phase": None,
+        "phase_describe_keys": dict(PHASE_KEYS),
+        "private_inputs": [],
+        "exit": {"0": "done", "1": "refused or a failed check", "2": "input it does not know", "3": "served, with a note"},
+        "limits": {"text": phasedoc.TEXT_CAP if hasattr(phasedoc, "TEXT_CAP") else 400, "document_bytes": phasedoc.MAX_BYTES,
+                   "screen": f"{phasedoc.SCREEN_LINES} lines of at most {phasedoc.SCREEN_WIDTH} characters"},
+    }
