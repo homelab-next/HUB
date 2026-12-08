@@ -1,0 +1,302 @@
+"""The library's own check (`phasedoc.check`) and the independent checker (`hublib.lint`) must agree on problem-or-not for every document:
+the shipped examples, the reference module, the sixteen broken variants, a seeded generator of documents with one-break mutations, and the
+fuzz. A difference is a bug in one of them, or a place where the contract is not exact. HUB_TWO=N sets the number of generated documents."""
+import copy
+import json
+import os
+import random
+import sys
+import unittest
+
+from hublib import lint, phasedoc, registry
+from .conformance import refmod, story
+from .support import REPO, tmp, write
+
+REG = registry.default()
+TABLE = REG.table()
+EXAMPLES = REPO / "hublib" / "data" / "examples" / "case"
+COUNT = int(os.environ.get("HUB_TWO", "300"))
+START = int(os.environ.get("HUB_TWO_START", "0"))
+NAMES = ["x" * 40]                                    # no machine name looked for: the two checkers run as the same account
+
+
+def hexes(rng):
+    return "".join(rng.choice("0123456789abcdef") for _ in range(64))
+
+
+def agree(test, path, inputs=None, label=""):
+    """Both checkers judge the file; they must give the same answer to 'is there a problem'. Returns (library, checker)."""
+    mine = phasedoc.check(path, inputs, registry=REG, names=NAMES)
+    theirs = lint.check_with_inputs(str(path), [str(p) for p in inputs], TABLE) if inputs is not None else lint.check_file(str(path), TABLE)
+    test.assertEqual(bool(mine[0]), bool(theirs[0]), f"{label}\nlibrary: {mine[0][:4]}\nchecker: {theirs[0][:4]}")
+    return mine, theirs
+
+
+def generate(seed):
+    """The data of a valid document, built from a seed: invented, generic, never the same shape twice."""
+    rng = random.Random(seed)
+    inputs_ = [{"name": f"input-{n}.txt", "kind": "text", "sha256": hexes(rng)} for n in range(rng.randint(0, 3))]
+    if rng.random() < 0.3:
+        inputs_.append({"name": "folder", "kind": "folder", "sha256": hexes(rng), "members": rng.randint(0, 5)})
+    items = []
+    for n in range(1, rng.randint(0, 6) + 1):
+        item = phasedoc.new_item(f"NOTE-{n:03d}", "note", f"Do thing number {n}.", state=rng.choice(["current", "current", "retired", "proposed"]),
+                                 rests_on=[{"input": rng.choice(inputs_)["sha256"], "id": f"ln-{rng.randrange(16 ** 12):012x}"}]
+                                 if inputs_ and rng.random() < 0.6 else [], recommended=rng.random() < 0.3, because="a reason",
+                                 detail=rng.choice([None, None, "routine", "needs-review"]), carried=rng.random() < 0.3)
+        if items and rng.random() < 0.3:
+            item["group"] = rng.choice([items[0]["id"], "A heading"])
+        items.append(item)
+    proposed = [{"id": i["id"], "item": None, "change": "added", "text": f"Take {i['id']}.",
+                 "cause": {"kind": "proposal", "input": hexes(rng), "id": f"prop-{n}", "name": "proposal.toml"}}
+                for n, i in enumerate(items) if i["state"] == "proposed"]
+    gaps = [{"id": f"G-{n}", "text": f"Gap {n}.", "closes": "someone says", "for": rng.choice(["person", "hub", "plans", "path"])}
+            for n in range(rng.randint(0, 3))]
+    asked, answers = [], []
+    if rng.random() < 0.3:
+        asked = [{"id": "Q-1", "module": "path", "question": "Where does it live?"}]
+        if rng.random() < 0.5 and inputs_:
+            answers = [{"asked": "Q-1", "input": inputs_[0]["sha256"]}]
+        else:
+            gaps.append({"id": "G-q", "text": "No answer.", "closes": "ask path", "for": "path", "question": "Q-1"})
+    revised = None
+    changes = []
+    if inputs_ and inputs_[0]["kind"] == "text" and rng.random() < 0.4:
+        revised = {"name": "NOTES_20261201T090000Z.md", "sha256": inputs_[0]["sha256"]}
+        inputs_[0] = {**inputs_[0], "name": "NOTES_20261201T090000Z.md", "kind": "phase-document"}
+        changes = [{"item": i["id"], "change": "retired" if i["state"] == "retired" else "added",
+                    "cause": {"kind": "decision", "input": rng.choice(inputs_)["sha256"], "id": "dec-1", "name": "decision.toml"}}
+                   for i in items if i["state"] != "proposed" and rng.random() < 0.7]
+    read = [{"kind": "lesson", "input": hexes(rng), "id": f"LRN-{n}", "effect": rng.choice(phasedoc.EFFECTS[:2])} for n in range(rng.randint(0, 2))]
+    for n in range(rng.randint(0, 1)):
+        read.append({"kind": "decision", "input": hexes(rng), "id": f"dec-{n + 5}", "effect": "stale"})
+    unused = [{"name": f"junk-{n}.bin", "why": "not text", "fault": rng.random() < 0.5} for n in range(rng.randint(0, 2))]
+    out = {"library": "notes", "version": "0.1.0", "case": rng.choice([None, "C-1"]), "made_at": rng.choice([None, "2026-12-08T09:00:00Z"]),
+           "headline": rng.choice(["Some notes wait.", "Notes: some current, some retired.", "Nothing much."]), "built_from": inputs_,
+           "revised_from": revised, "items": items, "assumptions": [{"id": "A-1", "text": "Weekly.", "stands_for": "the period"}] * rng.randint(0, 1),
+           "gaps": gaps, "changes": changes, "proposed": proposed, "asked": asked, "answers": answers, "read": read, "unused": unused,
+           "suggested_timing": [{"text": "look again soon", "label": "suggestion"}] * rng.randint(0, 1)}
+    return out
+
+
+def one_break(rng, d):
+    """A copy of the sealed data with one rule broken, written as a module would have written it: re-rendered and re-sealed, so that the
+    text is the data's. Returns (name, text)."""
+    d = copy.deepcopy(d)
+    items, gaps = d["items"], d["gaps"]
+    pick = lambda rows: rng.choice(rows) if rows else None
+    tries = []
+
+    def add(name):
+        def wrap(fn):
+            tries.append((name, fn))
+            return fn
+        return wrap
+
+    @add("state")
+    def _(): items and items[0].update(state="weird")
+
+    @add("duplicate id")
+    def _(): items and items.append(copy.deepcopy(items[0]))
+
+    @add("gap without closes")
+    def _(): gaps and gaps[0].pop("closes")
+
+    @add("gap for nobody")
+    def _(): gaps and gaps[0].update({"for": "nobody"})
+
+    @add("an unknown key")
+    def _(): d["unused"].append({"name": "a", "why": "b", "fault": True, "extra": 1})
+
+    @add("headline of two lines")
+    def _(): d.update(headline="one\ntwo")
+
+    @add("recommended false")
+    def _(): items and items[0].update(recommended=False)
+
+    @add("because alone")
+    def _(): items and items[0].update(because="x") and items[0].pop("recommended", None)
+
+    @add("a path")
+    def _(): d["gaps"].append({"id": "G-p", "text": "See /srv/data/x", "closes": "y", "for": "hub"})
+
+    @add("a clock time")
+    def _(): d["gaps"].append({"id": "G-t", "text": "At 10:15:00 sharp", "closes": "y", "for": "hub"})
+
+    @add("a carried path")
+    def _(): d["gaps"].append({"id": "G-c", "text": "See /srv/data/x", "closes": "y", "for": "hub", "carried": True})
+
+    @add("a number for case")
+    def _(): d.update(case=5)
+
+    @add("made_at")
+    def _(): d.update(made_at="yesterday")
+
+    @add("alias")
+    def _(): d.update(library="hublib")
+
+    @add("a bad id")
+    def _(): items and items[0].update(id="bad id")
+
+    @add("an id of the wrong shape")
+    def _(): items and items[0].update(id="N-1")
+
+    @add("a group cycle")
+    def _(): len(items) > 1 and (items[0].update(group=items[1]["id"]) or items[1].update(group=items[0]["id"]))
+
+    @add("an outcome word in detail")
+    def _(): items and items[0].update(detail="done")
+
+    @add("a read effect")
+    def _(): d["read"].append({"kind": "lesson", "input": "a" * 64, "id": "L", "effect": "maybe"})
+
+    @add("a role")
+    def _(): d["unused"].append({"name": "a", "why": "b", "fault": False, "role": "later"})
+
+    @add("members on a text")
+    def _(): d["built_from"] and d["built_from"][0].update(members=1)
+
+    @add("a built_from hash")
+    def _(): d["built_from"] and d["built_from"][0].update(sha256="abc")
+
+    @add("a name with a path")
+    def _(): d["built_from"] and d["built_from"][0].update(name="dir/x.txt")
+
+    @add("a change with no revised_from")
+    def _(): d.update(revised_from=None, changes=d["changes"] or [{"item": "NOTE-001", "change": "added", "cause": {"kind": "decision", "input": "a" * 64, "id": "d"}}])
+
+    @add("a cause of an unknown kind")
+    def _(): d["changes"] and d["changes"][0]["cause"].update(kind="hunch")
+
+    @add("a cause not among the inputs")
+    def _(): d["changes"] and d["changes"][0]["cause"].update(input="c" * 64)
+
+    @add("a question without an answer")
+    def _(): d["asked"].append({"id": "Q-9", "module": "path", "question": "Where?"})
+
+    @add("an answer to nothing")
+    def _(): d["answers"].append({"asked": "Q-9", "input": "a" * 64})
+
+    @add("a timing label")
+    def _(): d["suggested_timing"].append({"text": "x", "label": "plan"})
+
+    @add("a proposed row with an item's id")
+    def _(): items and d["proposed"].append({"id": items[0]["id"], "item": items[0]["id"], "change": "changed", "text": "t",
+                                            "cause": {"kind": "lesson", "input": "a" * 64, "id": "L"}})
+
+    @add("a proposed item with no row")
+    def _(): items and items[0].update(state="proposed")
+
+    @add("a section 2 row dropped")
+    def _(): d["for_a_person"] = d.get("for_a_person", phasedoc.for_a_person(d))[1:] if phasedoc.for_a_person(d) else []
+
+    @add("a section 2 row added")
+    def _(): d["for_a_person"] = [*phasedoc.for_a_person(d), {"kind": "gap", "id": "G-none", "text": "x"}]
+
+    @add("a stale text")
+    def _(): d["read"].append({"kind": "decision", "input": "a" * 64, "id": "dec-z", "effect": "stale"})
+
+    @add("a changes row of a proposed item")
+    def _(): d["proposed"] and d["changes"].append({"item": d["proposed"][0]["id"], "change": "added", "cause": d["proposed"][0]["cause"]})
+
+    @add("nothing")
+    def _(): None
+
+    name, fn = rng.choice(tries)
+    fn()
+    keep = d.get("for_a_person")
+    sealed = phasedoc.prepare(d, strict=False)[0]
+    if "for_a_person" in d and keep is not None and name in ("a section 2 row dropped", "a section 2 row added"):
+        sealed = phasedoc.seal({**sealed, "for_a_person": d["for_a_person"]})
+    return name, phasedoc.render(sealed)
+
+
+class Generated(unittest.TestCase):
+    def test_a_generated_document_is_whole_for_both(self):
+        for seed in range(START, START + COUNT):
+            with self.subTest(seed):
+                path = write(tmp(self), "NOTES_20261208T090000Z.md" if generate(seed)["made_at"] else "doc.md", phasedoc.make(generate(seed)))
+                mine, theirs = agree(self, path, label=f"seed {seed}")
+                self.assertEqual((mine[0], theirs[0]), ([], []), f"seed {seed}")
+
+    def test_one_break_both_agree(self):
+        broke = {}
+        for seed in range(START, START + COUNT):
+            rng = random.Random(seed * 7 + 1)
+            name, text = one_break(rng, generate(seed))
+            made = phasedoc.parse(text)[0]
+            file = "doc.md"
+            if made and phasedoc.is_time(made.get("made_at")):
+                file = phasedoc.file_name("notes", made["made_at"])
+            path = write(tmp(self), file, text)
+            with self.subTest(f"{seed} {name}"):
+                mine, theirs = agree(self, path, label=f"seed {seed}: {name}")
+                broke[name] = broke.get(name, 0) + bool(mine[0])
+        self.assertGreaterEqual(sum(1 for n in broke.values() if n), 12, broke)          # the breaks are caught, not merely agreed on
+
+    def test_text_edits_agree(self):
+        for seed in range(START, START + min(COUNT, 100)):
+            rng = random.Random(seed)
+            text = phasedoc.make(generate(seed))
+            above, block = text.split("```json phase-document/1")
+            variants = {"a word": above.replace("## 4.", "## 4. (edited)"), "a table": above.replace("|---|", "|--|", 1),
+                        "text after": text + "\nmore\n", "a bom": "﻿" + text,
+                        "a second block": text + "\n```json phase-document/1\n{}\n```\n", "no block": above}
+            for name, variant in variants.items():
+                made = phasedoc.parse(text)[0]
+                path = write(tmp(self), phasedoc.file_name("notes", made["made_at"]) if made["made_at"] else "doc.md", variant)
+                with self.subTest(f"{seed} {name}"):
+                    agree(self, path, label=f"seed {seed}: {name}")
+            del rng
+
+
+class Shipped(unittest.TestCase):
+    def test_the_examples_with_and_without_their_inputs(self):
+        one, two = EXAMPLES / "NOTES_20261208T090000Z.md", EXAMPLES / "NOTES_20261215T090000Z.md"
+        self.assertEqual(agree(self, one)[1][0], [])
+        self.assertEqual(agree(self, two)[1][0], [])
+        self.assertEqual(agree(self, two, [EXAMPLES / "owner.txt", EXAMPLES / "proposals", EXAMPLES / "hub", one])[1], ([], []))
+        first = tmp(self)
+        self.assertEqual(agree(self, one, story.write_cycle1(first))[1], ([], []))
+
+    def test_the_reference_module_across_a_cycle_and_every_broken_variant(self):
+        for brk in [None, *refmod.BREAKS]:
+            with self.subTest(brk):
+                work = tmp(self)
+                inputs_ = story.write_cycle1(work / "in")
+                out1, out2 = work / "one", work / "two"
+                out1.mkdir()
+                out2.mkdir()
+                argv = [sys.executable, "-B", str(story.REFMOD), *(["--break", brk] if brk else [])]
+                import subprocess
+                run = lambda *a: subprocess.run([*argv, "phase", *map(str, a)], capture_output=True, timeout=120,
+                                                env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin"})
+                if run(*inputs_, "--case", "C-1", "--made-at", story.T1, "--out", out1).returncode not in (0, 3):
+                    continue
+                first = out1 / phasedoc.file_name("notes", story.T1)
+                if first.is_file():
+                    agree(self, first, label=f"{brk}: cycle 1")
+                    agree(self, first, inputs_, label=f"{brk}: cycle 1 with inputs")
+                    if run(*inputs_, first, "--case", "C-1", "--made-at", story.T2, "--out", out2).returncode in (0, 3):
+                        second = out2 / phasedoc.file_name("notes", story.T2)
+                        if second.is_file():
+                            agree(self, second, label=f"{brk}: cycle 2")
+                            agree(self, second, [*inputs_, first], label=f"{brk}: cycle 2 with inputs")
+
+
+class Fuzzed(unittest.TestCase):
+    def test_a_mutated_document_gets_the_same_answer_from_both_or_a_note(self):
+        from .test_fuzz import mutate
+        base = [(EXAMPLES / "NOTES_20261215T090000Z.md").read_text(encoding="utf-8"), (EXAMPLES / "NOTES_20261208T090000Z.md").read_text(encoding="utf-8")]
+        rounds = min(int(os.environ.get("HUB_FUZZ", "10000")), 400)
+        folder = tmp(self)
+        for seed in range(rounds):
+            rng = random.Random(seed)
+            text = mutate(rng, rng.choice(base))
+            path = write(folder, "NOTES_20261215T090000Z.md", text.encode("utf-8", "replace"))
+            with self.subTest(seed):
+                agree(self, path, label=f"fuzz seed {seed}")
+
+
+if __name__ == "__main__":
+    unittest.main()

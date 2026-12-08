@@ -67,7 +67,7 @@ class Docs(unittest.TestCase):
     def test_the_notes_have_their_heading_and_one_list(self):
         text = self.read("notes.md")
         self.assertIn("Points settled while building", text)
-        self.assertGreaterEqual(len(re.findall(r"^\d+\. ", text, re.M)), 30)
+        self.assertGreaterEqual(len(re.findall(r"^\| [BC]\d+", text, re.M)), 40)         # the one table of the two lists
 
     def test_testing_says_how_to_run_the_suite_and_the_fuzz(self):
         text = self.read("testing.md")
