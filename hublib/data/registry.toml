@@ -147,7 +147,6 @@ utility = "util\\.[a-z0-9-]+@[0-9]+"
 tool = "tool\\.[a-z0-9-]+@[0-9]+"
 memory = "mem\\.[a-z0-9-]+@[0-9]+"
 unknown = "unknown\\.[a-z0-9-]+@[0-9]+"
-decision = "DEC-[0-9]{4,}"
 
 [[module]]
 token = "detect"

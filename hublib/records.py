@@ -203,7 +203,7 @@ def problems(record, registry=None):
             found.append("evidence is a list")
         else:
             for entry in evidence:
-                if not (isinstance(entry, str) and (HEX.fullmatch(entry) or LOCATOR.fullmatch(entry))) or phasedoc._PATH.search(str(entry)):
+                if not (isinstance(entry, str) and (HEX.fullmatch(entry) or LOCATOR.fullmatch(entry))) or phasedoc._PATH.search(str(entry)) or re.search(r":[/~\\]", str(entry)):
                     found.append("evidence holds hashes and locators only (a hash, or name:place with no space and no path)")
                     break
         values = record.get("values", [])
