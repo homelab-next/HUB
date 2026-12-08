@@ -176,6 +176,30 @@ class Fuzz(unittest.TestCase):
             self.assertIsInstance(inputs.read_all([path, folder]).unused(), list)
             self.assertIsInstance(phasedoc.check(doc, [path], names=[])[0], list, seed)
 
+    def test_a_text_with_no_final_newline_is_text_on_both_sides_and_never_a_file_name(self):
+        """D3: a mutated text of one line or many, with no final line feed, is plain text for the library and for the independent checker
+        (the same kind and the same hash); a one-line text that names a file that exists is still text."""
+        from hublib import lint, registry
+        table = lint._registry(registry.default().table())[0]
+        folder = tmp(self)
+        real = folder / "real.md"
+        real.write_text(GOOD, encoding="utf-8")
+        for seed in range(START, START + max(1, min(ROUNDS, 600))):
+            rng = random.Random(seed + 3 * 10 ** 6)
+            body = rng.choice(["a b", "x", "a line\nand another", str(real), "```json other\nx", " " * rng.randint(0, 3) + "ok", "ä ö"])
+            body = mutate(rng, body).rstrip("\n").replace("\x00", "").replace("\r", "")
+            if not body.strip() or "`" in body or "\ud800" in body:
+                continue
+            path = folder / f"t{seed % 4}.txt"
+            path.write_bytes(body.encode("utf-8", "surrogatepass"))
+            try:
+                body.encode("utf-8")
+            except UnicodeEncodeError:
+                continue
+            mine, theirs = inputs.read_file(path), lint._load_file(str(path), table)
+            self.assertEqual((mine.kind, mine.sha256), ("text", theirs.hash), (seed, body[:40]))
+            self.assertEqual(theirs.kind, "text", seed)
+
     def test_the_same_seed_gives_the_same_result(self):
         for seed in (1, 2, 3):
             a = mutate(random.Random(seed), GOOD)

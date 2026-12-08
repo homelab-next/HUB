@@ -159,3 +159,21 @@ standard library only, changed from the contract text) both follow; `tests/test_
   numbers, booleans or lists of those; never `case`, `made_at`, `out`, `json`, `context`), printed in section 8 as `Arguments: name: value;
   ...`; the cause `{kind: "argument", name}` for a change an argument alone caused. Replay needs the same arguments (17.6).
 - **C16 Registry.** `goals` gains the item kind `goal`, `GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}`.
+
+## Revision 4 of part 17, 2026-12-08
+
+PLANS, GOALS, Strat2Task, EVAL and LEARN each adopted revision 3 and wrote down what they still had to work around (their `docs/notes.md`).
+The designer changed the contract in response; this is revision 4 (`part17_revision: 4`). Each change is written into `docs/contract-17.md`
+with its named keys and wording; the library (`hublib/phasedoc.py`, `inputs.py`) and the independent checker (`hublib/lint.py`, still standard
+library only, changed from the contract text) both follow; `tests/test_rulings.py` holds one test for each (`D1` to `D13`);
+`tests/test_two_checkers.py` keeps the two agreeing. What a library must change to follow is in `docs/adopting.md`.
+
+- **D2 Registry.** EVAL's kind `before` is dropped (it was no longer made). `plans` gains the item kinds `step` (`STEP-[0-9]{4,}`),
+  `collection` (`COL-[0-9]{4,}`) and `limit` (`LIM-[0-9]{4,}`) and the schema `plans-limits/1`, read from PLANS's own `describe`.
+- **D3 Two reader bugs.** (a) A text file with no final line feed was an unusable document to the library (`inputs.read_file` handed the
+  reader of documents the TEXT, which a one-line text made a file name) and text to the independent checker: it is plain text on both sides.
+  (b) A one-line text with no final line feed is never taken for a file name, even when such a file exists: the reader is handed the bytes.
+  Fuzz cases added (`tests/test_fuzz.py`).
+- **D4 Size limits by kind.** A catalogue up to 16 MiB (real catalogues here are 300 to 400 KB), a phase document 4 MiB, a record 200,000
+  bytes, the owner's text 1 MiB. One table in the contract (17.4); the library reads it from `phasedoc.SIZE_LIMITS`, the checker keeps
+  `lint.SIZE_LIMITS`, and a test holds the two equal.

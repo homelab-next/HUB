@@ -17,6 +17,7 @@ REG = registry.default()
 CONTRACT = (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8")
 EX = REPO / "hublib" / "data" / "examples" / "case"
 NAMES = []
+FLAT = " ".join(CONTRACT.split())             # the contract with its line breaks folded, for a phrase that wraps
 
 
 def sha(raw):
@@ -689,7 +690,7 @@ class A6Success(Both):
 class A7Registry(Both):
     def test_the_registry_knows_the_ledger_the_improvement_and_the_new_kinds(self):
         eval_, learn = REG.find("eval"), REG.find("learn")
-        self.assertEqual(sorted(eval_["kinds"]), sorted(["row", "measure-row", "objective", "before", "word", "rule"]))
+        self.assertEqual(sorted(eval_["kinds"]), sorted(["row", "measure-row", "objective", "word", "rule"]))
         self.assertIn("eval-ledger/1", eval_["schemas"])
         self.assertIn("improvement/1", learn["schemas"])
         for kind in ("lead", "look", "proposal"):
@@ -1459,13 +1460,77 @@ class C10TwoDisagreements(Both):
             self.assertIn(f"`{key}`", table)
 
 
+class D2D3D4Registry(Both):
+    """Revision 4, D2 to D4 (docs/decisions.md, "Revision 4 of part 17")."""
+
+    def test_d2_the_registry_drops_before_and_knows_plans(self):
+        self.assertNotIn("before", REG.find("eval")["kinds"])
+        plans = REG.find("plans")
+        for kind, example in (("step", "STEP-0001"), ("collection", "COL-0012"), ("limit", "LIM-0003")):
+            self.assertIsNotNone(REG.id_shape("plans", kind).fullmatch(example), kind)
+        self.assertIn("plans-limits/1", plans["schemas"])
+        self.assertIn("plans-limits/1", REG.schemas())
+        for words in ("`before`", "`step` (`STEP-[0-9]{4,}`)", "`plans-limits/1`"):
+            self.assertIn(words, FLAT)
+
+    def test_d3a_a_text_with_no_final_newline_is_plain_text_on_both_sides(self):
+        d = tmp(self)
+        for name, body in (("one.txt", "a b"), ("two.md", "first line\nsecond line"), ("odd.txt", "no block labelled here"),
+                           ("tick.md", "a ```json phase-document/1 in a line")):
+            path = write(d, name, body)
+            mine, theirs = inputs.read_file(path), lint._load_file(str(path), lint._registry(REG.table())[0])
+            self.assertEqual((mine.kind, mine.sha256), ("text", sha(body.encode())), name)
+            self.assertEqual((theirs.kind, theirs.hash), ("text", sha(body.encode())), name)
+
+    def test_d3b_a_one_line_text_with_no_final_newline_is_never_taken_for_a_file_name(self):
+        d = tmp(self)
+        other = self.put(phasedoc.make(data()), "NOTES_20261208T100000Z.md")
+        path = write(d, "names-a-file.txt", str(other))             # one line, no final newline, and it names a file that exists
+        mine = inputs.read_file(path)
+        self.assertEqual((mine.kind, mine.sha256), ("text", sha(str(other).encode())))
+        theirs = lint._load_file(str(path), lint._registry(REG.table())[0])
+        self.assertEqual((theirs.kind, theirs.hash), ("text", mine.sha256))
+        self.assertEqual(inputs.read_all([path]).built_from(), [{"name": "names-a-file.txt", "kind": "text", "sha256": mine.sha256}])
+
+    def test_d4_the_size_limit_of_each_kind_is_one_table_and_both_sides_hold_it(self):
+        self.assertEqual(phasedoc.SIZE_LIMITS, lint.SIZE_LIMITS)
+        self.assertEqual(phasedoc.SIZE_LIMITS, {"catalogue": 16 * 1024 * 1024, "phase-document": 4 * 1024 * 1024, "record": 200_000,
+                                                "text": 1024 * 1024})
+        for words in ("16 MiB", "4 MiB", "200,000", "1 MiB", "Size limits by kind"):
+            self.assertIn(words, FLAT)
+        d = tmp(self)
+        pad = "x" * 400
+        cat = {"schema": "library-catalogue/1", "library": "hunt", "items": [{"id": f"T{n:04d}", "text": pad} for n in range(1, 1000)]}
+        big = write(d, "catalogue.json", json.dumps(cat))
+        self.assertGreater(big.stat().st_size, 200_000)
+        for read in (lambda p: inputs.read_file(p).kind, lambda p: lint._load_file(str(p), lint._registry(REG.table())[0]).kind):
+            self.assertIn(read(big), ("catalogue",))
+        record = {"schema": "phase-issue/1", "phase": "notes", "kind": "other", "what": pad, "item": None, "by": "person:a",
+                  "made_at": "2026-12-08T10:00:00Z", "pad": [pad] * 600}
+        rec = write(d, "record.json", json.dumps(record))
+        self.assertGreater(rec.stat().st_size, 200_000)
+        text = write(d, "text.txt", "word " * 250_000 + "\n")               # more than 1 MiB
+        self.assertGreater(text.stat().st_size, 1024 * 1024)
+        for path in (rec, text):
+            mine, theirs = inputs.read_file(path), lint._load_file(str(path), lint._registry(REG.table())[0])
+            self.assertEqual((mine.kind, mine.fault), ("unused", True), path.name)
+            self.assertEqual((theirs.kind, theirs.hash), ("unusable", mine.sha256), path.name)
+        fits = write(d, "fits.txt", "word " * 150_000 + "\n")                # under 1 MiB
+        self.assertEqual(inputs.read_file(fits).kind, "text")
+        three = write(d, "three.md", "y" * (3 * 1024 * 1024))            # a text over 1 MiB, under 4 MiB: unusable, not a document
+        self.assertEqual(inputs.read_file(three).kind, "unused")
+        huge = write(d, "huge.json", "[" + "0," * 9_000_000 + "0]")        # over 16 MiB
+        self.assertEqual((inputs.read_file(huge).kind, inputs.read_file(huge).sha256), ("unused", None))
+        self.assertEqual(lint._load_file(str(huge), None).hash, None)
+
+
 class Revision(unittest.TestCase):
-    def test_the_contract_says_revision_3_and_describe_prints_it(self):
+    def test_the_contract_says_revision_4_and_describe_prints_it(self):
         from hublib import describe
-        self.assertIn("Part 17, revision 3", CONTRACT.split("\n", 3)[2])
-        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"]), (3, 3))
+        self.assertIn("Part 17, revision 4", CONTRACT.split("\n", 3)[2])
+        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"]), (4, 4))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual(doc["part17_revision"], 3)
+        self.assertEqual(doc["part17_revision"], 4)
         decisions = (REPO / "docs" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("Amendments to part 17 after the first two adoptions, 2026-12-08", decisions)
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
@@ -1473,6 +1538,9 @@ class Revision(unittest.TestCase):
             self.assertIn(f"**A{n} ", decisions)
         for n in range(1, 17):
             self.assertIn(f"**C{n} ", decisions)
+        self.assertIn("## Revision 4 of part 17, 2026-12-08", decisions)
+        for n in range(2, 5):
+            self.assertIn(f"**D{n} ", decisions)
 
 
 if __name__ == "__main__":

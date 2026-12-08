@@ -48,7 +48,7 @@ class Registry(unittest.TestCase):
         self.assertIsNone(self.reg.id_shape("learn", "lead").fullmatch("LED-1"))
         self.assertIn("eval-ledger/1", self.reg.schemas())
         self.assertIn("improvement/1", self.reg.schemas())
-        for kind in ("row", "measure-row", "objective", "before", "word", "rule"):
+        for kind in ("row", "measure-row", "objective", "word", "rule"):
             self.assertIn(kind, self.reg.find("eval")["kinds"])
         for kind in ("lead", "look", "proposal"):
             self.assertIn(kind, self.reg.find("learn")["kinds"])
@@ -69,6 +69,7 @@ class Registry(unittest.TestCase):
 
 
 DROPPED_IN_3 = {"eval": {"found"}}
+DROPPED_IN_4 = {"eval": {"before"}}
 
 
 class AgreesWithTheSiblings(unittest.TestCase):
@@ -100,6 +101,8 @@ class AgreesWithTheSiblings(unittest.TestCase):
                     left = set(phase["id_shape"]) - set(module["kinds"])
                     if said.get("part17_revision", 0) < 3:
                         left -= DROPPED_IN_3.get(token, set())
+                    if said.get("part17_revision", 0) < 4:
+                        left -= DROPPED_IN_4.get(token, set())      # D2: EVAL's `before`
                     self.assertEqual(left, set())
                 else:
                     kinds = said.get("vocab", {}).get("kinds", [])

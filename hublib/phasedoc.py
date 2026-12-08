@@ -16,7 +16,7 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
-REVISION = 3                      # the revision of part 17 this code follows (docs/contract-17.md)
+REVISION = 4                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
 STATES = ("current", "proposed", "retired")
@@ -37,7 +37,10 @@ NEEDS = ("gap", "proposal", "decision")
 READ_KINDS = ("decision", "lesson")
 EFFECTS = ("applied", "nothing-to-change", "stale", "counts-for-nothing")
 STALE = "a decision no longer matches what it was made about"
-MAX_BYTES = 4_000_000
+MIB = 1024 * 1024
+# 17.4 "Size limits by kind" (D4): the most a file of each kind may hold, in bytes. The checker keeps its own copy; a test holds them equal.
+SIZE_LIMITS = {"catalogue": 16 * MIB, "phase-document": 4 * MIB, "record": 200_000, "text": 1 * MIB}
+MAX_BYTES = SIZE_LIMITS["phase-document"]
 MAX_DEPTH = 24
 SCREEN_LINES = 40
 SCREEN_WIDTH = 120

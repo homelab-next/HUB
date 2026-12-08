@@ -1,9 +1,10 @@
 # The family contract, part 17: phase documents
 
-Date: 2026-12-08. **Part 17, revision 3.** Status: built in HUB slice 1; amended the same day by the designer's rulings (`docs/decisions.md`,
+Date: 2026-12-08. **Part 17, revision 4.** Status: built in HUB slice 1; amended the same day by the designer's rulings (`docs/decisions.md`,
 "Rulings on part 17, 2026-12-08"), again after the first two adoptions by the amendments of "Amendments to part 17 after the first two
 adoptions, 2026-12-08" (A1 to A12, which make revision 2), and again after three adoptions by the changes of "Revision 3 of part 17,
-2026-12-08" (C1 to C11, which make revision 3). A library says which revision its vendored spine follows; `hub describe --json`
+2026-12-08" (C1 to C16, which make revision 3), and again after five adoptions by the changes of "Revision 4 of part 17, 2026-12-08" (D1 to
+D13, which make revision 4). A library says which revision its vendored spine follows; `hub describe --json`
 prints the revision (`part17_revision`). This part is added to the shared contract every library carries. HUB holds the one copy the others
 are tested against. Every shape a library writes is named here exactly; where a rule is a numbered clarification it is in 17.12.
 
@@ -283,6 +284,21 @@ The canonical JSON is the one of the family contract part 9: keys sorted, the se
 they are, no floating-point number, no NaN. Inputs are put in a fixed order (by name, then hash, then kind); the same input handed in twice
 is one input.
 
+**Size limits by kind (D4).** A file is read up to the limit of its kind and not further; a larger one is `unusable` (17.12.4):
+
+| Kind | Most it may hold |
+|---|---|
+| a `catalogue` (`library-catalogue/1`) | 16 MiB (16,777,216 bytes); the real catalogues in this family are 300 to 400 KB |
+| a phase document | 4 MiB (4,194,304 bytes) |
+| any other record (`.json` or `.toml`) | 200,000 bytes |
+| the owner's text | 1 MiB (1,048,576 bytes) |
+
+A file with the suffix `.json` or `.toml` is read up to 16 MiB to find its schema; only a catalogue may be larger than 200,000 bytes. Any other
+file is read up to 4 MiB; a file that is not a phase document and holds more than 1 MiB is not text. A file larger than the most any kind
+allows for its suffix has no hash and no `built_from` row; one read and then refused for its size has its hash and the kind `unusable`. The
+library holds these numbers in one table (`phasedoc.SIZE_LIMITS`) and the independent checker in its own copy (`hublib.lint.SIZE_LIMITS`);
+a test holds the two equal.
+
 **Free text is the degraded path.** A module is code: it matches, links, orders and derives. It does not understand
 prose. A line of the owner's text becomes an item only through a proposal a person has taken. Lines nobody turned
 into anything are a gap, in one row, with the count.
@@ -415,6 +431,9 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
 two items the same; which catalogues it draws on; which siblings it may ask; which of its records are reference
 content and which are case work; and the input that, when complete, lets it answer with no gaps. The registry
 (`hublib/data/registry.toml`) holds each module's item kinds and ID shapes.
+
+**The registry for `plans` and `eval` (D2).** Revision 4 drops EVAL's item kind `before`, and lists for `plans` the item kinds `step`
+(`STEP-[0-9]{4,}`), `collection` (`COL-[0-9]{4,}`) and `limit` (`LIM-[0-9]{4,}`) and the schema `plans-limits/1`.
 
 **The registry is extensible (A7).** A library's `describe --json` `phase` block is the source for its own kinds and ID shapes; HUB's
 registry is the family's copy, and a test in each library holds the two equal. A library that adds a kind or a schema has HUB's registry
@@ -549,7 +568,8 @@ of the ruling is given (docs/decisions.md).
    character; the closing fence has at least as many and nothing else. The data block is the last labelled block and the last block of
    the file, and nothing but blank lines follows it. A byte-order mark is a problem. Line ends are `\n`; a `\r` is part of the text and makes
    `text_sha256` stop matching.
-4. **Bounds.** A file handed in or a document: at most 4,000,000 bytes. A record file (`.json` or `.toml`): at most 200,000. JSON nested at
+4. **Bounds.** The size of a file is limited by its kind (17.4, "Size limits by kind", D4): a catalogue 16 MiB, a phase document 4 MiB, any other
+   record 200,000 bytes, the owner's text 1 MiB. JSON nested at
    most 24 deep, no floating-point number, no NaN, no key twice. A folder: at most 1000 members read. A larger input is unusable, with a
    reason.
 5. **Exactly the keys.** A row has the keys of its table in 17.3 and 17.9 and no other; the top level has the keys of the data table and no
@@ -667,3 +687,9 @@ rows: 17.4. C3 IDs on outcomes and issues, `also`: 17.9, 17.3 Rows. C4 registry:
 no kind: 17.3 Rows. C7 the kit samples views: 17.8. C8 one plan replacing or taking in another: 17.3, 17.5. C9 no network library: 17.12.27. C10
 two disagreements: 17.3, 17.12.28. C11 the rest of the notes: 17.12.29 to 17.12.34. C12 `concerns`: 17.3 Rows. C13 `under`: 17.3 Rows. C14 a retired
 upstream item is a cause: 17.5. C15 `arguments` and the cause `argument`: 17.3 Rows, 17.6. C16 the `goal` kind: the registry.
+
+35. **A text is read as bytes, never as a name (D3).** A file whose suffix is not `.json` or `.toml` and that holds no labelled phase-document
+    block is the owner's text, whether or not it ends with a line feed, and whether it holds one line or many: both the library and the
+    independent checker call it text. A text of one line with no final line feed is never taken for the name of a file, even when a file of that
+    name exists: what is read is the bytes of the file handed in and nothing else (the library's `inputs.read_file` hands the bytes, not the text, to
+    the reader of documents).

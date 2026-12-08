@@ -76,8 +76,11 @@ WHY_NOT_CARRIED = ("no-longer-serves-a-goal", "done-by-record", "replaced", "sup
 BY_NEEDED = ("replaced", "done-by-record", "superseded-by-decision")
 FROM_LABEL = "From"
 NOT_CARRIED_HEADING = "### Not carried from"
-MAX_BYTES = 4_000_000
-MAX_RECORD_BYTES = 200_000
+MIB = 1024 * 1024
+# 17.4 "Size limits by kind" (D4): the most a file of each kind may hold, in bytes. The checker's own copy; a test holds it equal to the library's.
+SIZE_LIMITS = {"catalogue": 16 * MIB, "phase-document": 4 * MIB, "record": 200_000, "text": 1 * MIB}
+MAX_BYTES = SIZE_LIMITS["phase-document"]
+MAX_RECORD_BYTES = SIZE_LIMITS["record"]
 MAX_DEPTH = 24
 MAX_MEMBERS = 1000
 TEXT_CAP = 400
@@ -1549,7 +1552,8 @@ def _plain(value):
 def _load_file(path, reg):
     """One file as an input. A record is recognised by its suffix, `.json` or `.toml`; any other text is the owner's text."""
     inp = _Input(os.path.basename(os.path.normpath(path)), path)
-    raw, err = _read_bytes(path, MAX_BYTES)
+    cap = SIZE_LIMITS["catalogue"] if path.lower().endswith((".json", ".toml")) else SIZE_LIMITS["phase-document"]
+    raw, err = _read_bytes(path, cap)
     if raw is None:
         inp.missing = err == "not a file or does not exist"
         return inp
@@ -1564,9 +1568,6 @@ def _load_file(path, reg):
     unusable = _sha(raw)
     low = inp.name.lower()
     if low.endswith((".json", ".toml")):
-        if len(raw) > MAX_RECORD_BYTES:
-            inp.hash = unusable
-            return inp
         try:
             if low.endswith(".json"):
                 rec = _parse(text)
@@ -1587,6 +1588,10 @@ def _load_file(path, reg):
             inp.hash = unusable
             return inp
         inp.kind = "catalogue" if schema == CATALOGUE_SCHEMA else "answer" if schema == ANSWER_SCHEMA else "record"
+        if len(raw) > MAX_RECORD_BYTES and inp.kind != "catalogue":          # D4: only a catalogue may be larger than a record
+            inp.kind = "unusable"
+            inp.hash = unusable
+            return inp
         inp.value = rec
         return inp
     data, above, problems = _read_doc_text(text)
@@ -1604,6 +1609,9 @@ def _load_file(path, reg):
         inp.hash = unusable
         return inp
     if labelled:                      # a labelled block that did not give a whole phase document: not a document, not text (C10)
+        inp.hash = unusable
+        return inp
+    if len(raw) > SIZE_LIMITS["text"]:
         inp.hash = unusable
         return inp
     inp.kind, inp.hash = "text", unusable
