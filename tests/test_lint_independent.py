@@ -1,5 +1,5 @@
 """The checker shares nothing with any library: the standard library only, no hublib module, no network or process
-library, no eval or exec, no clock, no writing. And the tests make temporary folders only through one helper."""
+library, no eval or exec, no clock, no writing. (The tests' temporary folders are guarded by tests/test_tmp_hygiene.py.)"""
 import ast
 import os
 import re
@@ -75,41 +75,6 @@ class Independent(unittest.TestCase):
         for fn in ("read_document", "canonical", "data_hash", "item_hash", "check_text", "check_file", "check_with_inputs",
                    "check_record", "main"):
             self.assertIn(fn, names)
-
-
-class TempFolders(unittest.TestCase):
-    """Temporary folders only through tests/lintdata.tmp, which registers the removal of exactly its own folder."""
-    BAD = re.compile(r"mkdtemp|TemporaryDirectory|mkstemp|NamedTemporaryFile|gettempdir|mktemp|/tmp|/dev/shm|rmtree|\.unlink\(|os\.remove")
-
-    def test_only_the_helper_makes_or_removes_temporary_folders(self):
-        for name in sorted(os.listdir(HERE)):
-            if not name.endswith(".py") or name in ("lintdata.py", "test_lint_independent.py"):
-                continue
-            with open(os.path.join(HERE, name), encoding="utf-8") as fh:
-                text = fh.read()
-            with self.subTest(name):
-                self.assertIsNone(self.BAD.search(text), f"{name} makes or removes a temporary folder itself")
-
-    def test_the_helper_is_one_function_that_registers_its_cleanup(self):
-        with open(os.path.join(HERE, "lintdata.py"), encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
-        makers = [fn for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef)
-                  if any(isinstance(c, ast.Call) and getattr(c.func, "attr", "") in ("mkdtemp", "mkstemp", "TemporaryDirectory")
-                         for c in ast.walk(fn))]
-        self.assertEqual([f.name for f in makers], ["tmp"])
-        calls = [getattr(c.func, "attr", "") for c in ast.walk(makers[0]) if isinstance(c, ast.Call)]
-        self.assertIn("addCleanup", calls)
-        for c in ast.walk(tree):
-            if isinstance(c, ast.Call) and getattr(c.func, "attr", "") in ("rmtree",):
-                self.assertTrue(any(isinstance(a, ast.Name) and a.id == "path" for a in c.args), "removes a folder it did not make")
-
-    def test_no_test_deletes_by_pattern(self):
-        for name in sorted(os.listdir(HERE)):
-            if name.endswith(".py"):
-                with open(os.path.join(HERE, name), encoding="utf-8") as fh:
-                    text = fh.read()
-                if name != "test_lint_independent.py":
-                    self.assertNotRegex(text, r"glob|fnmatch")
 
 
 if __name__ == "__main__":

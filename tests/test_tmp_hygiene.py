@@ -9,7 +9,7 @@ from .support import REPO, tmp
 
 # the contract test is the family's file, copied unchanged; its own context manager removes what it makes
 FAMILY_FILES = ("test_contract.py",)
-FORBIDDEN = {"mkdtemp", "mkstemp", "TemporaryDirectory", "NamedTemporaryFile", "gettempdir", "mktemp", "rmtree"}
+FORBIDDEN = {"mkdtemp", "mkstemp", "TemporaryDirectory", "NamedTemporaryFile", "gettempdir", "mktemp", "rmtree", "unlink", "rmdir", "removedirs"}
 TEMP_PLACE = r"^(/tmp|/dev/shm|/var/tmp)\b"
 SLICE = ("tests.test_phasedoc", "tests.test_records", "tests.test_inputs", "tests.test_conformance")
 
@@ -24,9 +24,9 @@ class Hygiene(unittest.TestCase):
             with self.subTest(str(path.relative_to(REPO))):
                 for node in ast.walk(tree):
                     if isinstance(node, ast.Import):
-                        self.assertNotIn("tempfile", [a.name for a in node.names])
+                        self.assertFalse({"tempfile", "shutil", "glob", "fnmatch"} & {a.name for a in node.names})
                     elif isinstance(node, ast.ImportFrom):
-                        self.assertNotEqual(node.module, "tempfile")
+                        self.assertNotIn(node.module, ("tempfile", "shutil", "glob", "fnmatch"))
                     elif isinstance(node, ast.Attribute):
                         self.assertNotIn(node.attr, FORBIDDEN, f"line {node.lineno}")
                     elif isinstance(node, ast.Name):

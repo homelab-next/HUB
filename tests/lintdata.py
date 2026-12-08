@@ -3,13 +3,12 @@
 It calls no hublib module: the canonical JSON, the hashes and the text a document shows are stated again here, so this
 file and hublib/lint.py are two readings of the contract. The content is invented and generic: roles, not persons.
 
-The one place a test makes a temporary folder is `tmp`; it registers the removal of exactly that folder."""
+The temporary-folder helper is tests.support.tmp, the one of the whole suite."""
 import copy
 import hashlib
 import json
-import os
-import shutil
-import tempfile
+
+from .support import tmp  # noqa: F401  the one helper of the whole suite
 
 LABEL = "json phase-document/1"
 
@@ -26,12 +25,6 @@ def sha_bytes(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def tmp(case):
-    """A new folder of this test's own, removed by its exact path when the test ends."""
-    base = "/dev/shm" if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK) else None
-    path = tempfile.mkdtemp(prefix="hublint-", dir=base)
-    case.addCleanup(shutil.rmtree, path, True)
-    return path
 
 
 # ---- items and documents ---------------------------------------------------------------------------------------------
