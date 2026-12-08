@@ -47,6 +47,16 @@ def generate(seed):
         if items and rng.random() < 0.3:
             item["group"] = rng.choice([items[0]["id"], "A heading"])
         items.append(item)
+    parents = {i.get("group") for i in items}
+    for item in items:                                # legend, shown and measure (A1, A3, A5); a legend item is never grouped with an actionable one
+        if rng.random() < 0.25 and item["id"] not in parents and item.get("group") not in {i["id"] for i in items}:
+            item["legend"] = True
+        if rng.random() < 0.3:
+            item["shown"] = [{"label": "For", "text": rng.choice(["plans", "path", "the owner"])}] + \
+                ([{"label": "Success", "text": "five reports"}] if rng.random() < 0.3 else [])
+        if rng.random() < 0.2:
+            item["measure"] = {"id": "M-01", "kind": rng.choice(["mop", "moe"]), "indicator": "reports sent",
+                               "target": rng.choice([None, 5, True, {"op": "at-least", "value": 3}]), "target_in_words": rng.choice([None, "about five"])}
     proposed = [{"id": i["id"], "item": None, "change": "added", "text": f"Take {i['id']}.",
                  "cause": {"kind": "proposal", "input": hexes(rng), "id": f"prop-{n}", "name": "proposal.toml"}}
                 for n, i in enumerate(items) if i["state"] == "proposed"]
@@ -144,8 +154,23 @@ def one_break(rng, d):
     @add("a group cycle")
     def _(): len(items) > 1 and (items[0].update(group=items[1]["id"]) or items[1].update(group=items[0]["id"]))
 
-    @add("an outcome word in detail")
+    @add("an outcome word in detail is no problem")
     def _(): items and items[0].update(detail="done")
+
+    @add("a bad measure kind")
+    def _(): items and items[0].update(measure={"id": "M-1", "kind": "mope", "indicator": "x", "target": None, "target_in_words": None})
+
+    @add("a fixed column as a label")
+    def _(): items and items[0].update(shown=[{"label": "ID", "text": "x"}])
+
+    @add("a hash-like run in a shown text")
+    def _(): items and items[0].update(shown=[{"label": "Line", "text": "see ln-9c1e04a7b3d2"}])
+
+    @add("legend false")
+    def _(): items and items[0].update(legend=False)
+
+    @add("a legend item under an actionable one")
+    def _(): len(items) > 1 and (items[0].update(legend=True) or items[1].pop("legend", None) or items[0].update(group=items[1]["id"]))
 
     @add("a read effect")
     def _(): d["read"].append({"kind": "lesson", "input": "a" * 64, "id": "L", "effect": "maybe"})

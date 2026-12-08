@@ -155,6 +155,27 @@ class Fuzz(unittest.TestCase):
             path.write_text(text, encoding="utf-8", errors="replace")
             self.assertIsInstance(phasedoc.check(path, names=[])[0], list, seed)
 
+    def test_a_lone_surrogate_in_a_record_is_an_unusable_input_never_a_traceback(self):
+        """A11: a JSON record whose text holds a lone surrogate (a key or a value, anywhere) is `unusable` with a reason, a fault row;
+        the inputs reader and the library's check, given it, never raise."""
+        folder = tmp(self)
+        doc = folder / "NOTES_20261208T100000Z.md"
+        doc.write_text(GOOD, encoding="utf-8")
+        for seed in range(START, START + max(1, min(ROUNDS, 400))):
+            rng = random.Random(seed + 2 * 10 ** 6)
+            record = {"schema": rng.choice(sorted(records.KEYS)), "id": "X-1", "what": self.odd(rng)}
+            body = json.dumps(record, ensure_ascii=True)
+            lone = rng.choice(["\\ud800", "\\udfff", "\\udc00x"])
+            body = rng.choice([lambda b: b.replace('"X-1"', f'"{lone}"'), lambda b: b.replace('"what"', f'"w{lone}"'),
+                               lambda b: b[:-1] + f', "extra": ["{lone}"]' + "}"])(body)
+            path = folder / f"r{seed % 3}.json"
+            path.write_bytes(body.encode("utf-8"))
+            found = inputs.read_file(path)
+            self.assertEqual(found.kind, "unused", seed)
+            self.assertTrue(found.fault and found.why, seed)
+            self.assertIsInstance(inputs.read_all([path, folder]).unused(), list)
+            self.assertIsInstance(phasedoc.check(doc, [path], names=[])[0], list, seed)
+
     def test_the_same_seed_gives_the_same_result(self):
         for seed in (1, 2, 3):
             a = mutate(random.Random(seed), GOOD)

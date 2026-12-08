@@ -78,3 +78,37 @@ The reconciler chose the following. Each is written in the contract.
 | record size and depth | 200,000 bytes, 24 | 1 MiB, 40 | the smaller bounds: the more cautious |
 | the cause of a proposed row | not checked against the inputs | a note | a hard problem unless the row is carried unchanged from `revised_from` |
 | a text with a hand edit | a note | a problem | a note (R2); the checker's text findings are then notes too |
+
+## Amendments after the first two adoptions, 2026-12-08 (part 17, revision 2)
+
+EVAL and LEARN each adopted part 17 and wrote down what they had to work around (their own notes). The designer's amendments A1 to A12 are in
+`docs/decisions.md` and written into `docs/contract-17.md`. What follows is what the work found and settled.
+
+**Word-list heuristics removed (A2).** No check reads the words of a text any more. Each one that was there:
+
+| Where | The heuristic | Now |
+|---|---|---|
+| `lint.py` `MARKER` and `_context_marker` | a proposed ID's line, its table header or its nearest heading had to hold one of `proposed`, `proposal`, `awaiting`, `not applied`, `waits`, `waiting`, `suggested`, `pending`, `take or leave`, `decide` | structure: the `### Proposed, not applied` sub-heading of section 6, the row under it, and a `proposed` cell for an item |
+| `lint.py` `APPLIED` | a proposed ID's line that held `applied`, `adopted`, `accepted` or `done` "read as applied" (LEARN wrote `d·one` to get past it) | removed; no `changes` row may name a proposed row's ID, which is data |
+| `lint.py` `OUTCOME_WORDS` on `detail` | `done`, `done-differently`, `partly`, `not-done`, `not-applicable`, `unknown` in an item's `detail` was a problem | removed: `detail` is data, one line |
+| `lint.py` `SOFT_OUTCOME_WORDS` on `detail` | `completed`, `finished`, `executed`, `implemented`, `failed`, `skipped`, `succeeded`, `abandoned` was a note | removed |
+| `lint.py` and `phasedoc.py` | an item text that began `done looks like` or `success looks like` outside EVAL was a problem | removed: what a module prints on its items is its own; A6 says when success is stated |
+| `phasedoc.py` `OUTCOME_WORDS` on `detail` | the same as in the checker | removed |
+| `lint.py` section 3 | the word `recommend` somewhere in "What to do" marked a recommendation | the item's `because` is in the item's own table row |
+| `lint.py` section 8 | the word `suggest` somewhere marked a suggested timing | the row's `label` is in the timing's line |
+
+**What was settled where the amendments were silent (A12, in 17.12.21 to 17.12.26).** `--json` with `--out` prints only the data block (EVAL and
+the reference module did it already; 17.2 was silent). An `unused` reason never quotes the input (EVAL stripped paths and clock times from a
+quoted schema by hand; `inputs.py` now says `the schema is not one the registry lists`). A carried row's strings are exempt from the
+no-hash-above-section-8 rule (LEARN printed `[hash]` for them) and the text left once they are taken out cannot form a path (LEARN's `look/plans/...`
+key: each removed string is replaced by a character that joins no token). A legend item groups only with legend items. The two sub-headings
+are exact lines. Not changed: section 2 still says each gap for a person once and section 5 says it again (derived, as 17.3 says);
+the kit still fails any note of the first cycle (a library that wants longer documents than two screens says so in its own tests: the
+legend is not counted, which is what EVAL asked for); LEARN's `PRP-nnnn` shape for its proposal item and its stored proposals is its own
+business; EVAL's and LEARN's MCP details, the IDs over 100 characters and the machine-name ID (P20) are the libraries' to settle.
+
+**Readings of the amendments.** A5's "JSON number" is a whole number (the family has no floating-point number: a decimal target is null with
+`target_in_words`). A3's "IDs" in a `shown` text are read as the ID of a line (`ln-` and 12 hex digits), which a hash-like run of 7 or more hex
+digits with at least one digit covers; an item ID is allowed. A8's "names `view_of` in `built_from`" is a key `view_of?` of the row of that input.
+A4's "the record's own `id`" for a `ledger-row` is the row's `row` value; the other record kinds name the record's own `id` or none. A10: an
+item grouped under another item shares its table, with a Kind column when the table holds more than one kind.
