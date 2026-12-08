@@ -22,7 +22,7 @@ PATHS = []
 VERSION = "0.1.0"
 BREAKS = ("nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
           "not-idempotent", "changes-incomplete", "no-cause", "outcome-edits", "path-leak", "describe", "hand-edit",
-          "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld")
+          "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld", "beside-edits")
 LEGEND = ("WORD-read", "A note marked proposed waits for a person: take it or leave it.")
 DESCRIBE = {
     "schema": "library-describe/1", "contract": 1, "library": TOKEN, "version": VERSION, "title": "An invented reference phase",
@@ -197,12 +197,28 @@ def build(loaded, case, made_at, rows, brk):
         if items[about["item"]]["state"] != before:
             cause[about["item"]] = {**mark, "name": inp.name}
         read.append({**mark, "effect": "applied" if changed else "nothing-to-change"})
-    # an outcome never edits an item (it goes to EVAL); an issue only suggests: a judgement waits for a decision
-    for inp, rec in loaded.records(records.OUTCOME):
-        unused.append({"name": inp.name, "why": "an outcome never edits an item: it goes to EVAL", "fault": False})
-        if "outcome-edits" in brk and rec["item"]["id"] in items:
-            items[rec["item"]["id"]] = {**items[rec["item"]["id"]], "state": "retired", "detail": rec["result"]}
-            cause[rec["item"]["id"]] = {"kind": "lesson", "input": inp.sha256, "id": inputs.lesson_id(inp.sha256)}
+    # an outcome never edits an item: what was done is handed in beside it (C1), outside its hash and never a change
+    besides = {i["id"]: [dict(r) for r in i.get("beside", [])] for i in (old["items"] if old else [])}
+    for inp, rec in sorted(loaded.records(records.OUTCOME), key=lambda p: (p[1].get("made_at", ""), p[0].sha256)):
+        ref = rec["item"] if isinstance(rec.get("item"), dict) else {}
+        if ref.get("library") != TOKEN or ref.get("id") not in items:
+            unused.append({"name": inp.name, "why": "an outcome for no item of this document: it goes to EVAL", "fault": False})
+            continue
+        row = {"label": "Outcome", "text": rec["result"] + (": " + rec["what"] if rec.get("what") else ""), "input": inp.sha256}
+        if isinstance(rec.get("id"), str):
+            row["id"] = rec["id"]
+        if row not in besides.setdefault(ref["id"], []):
+            besides[ref["id"]].append(row)
+        if "beside-edits" in brk:                    # broken on purpose: the outcome also edits the item
+            items[ref["id"]] = {**items[ref["id"]], "detail": rec["result"]}
+        if "outcome-edits" in brk:
+            items[ref["id"]] = {**items[ref["id"]], "state": "retired", "detail": rec["result"]}
+            cause[ref["id"]] = {"kind": "lesson", "input": inp.sha256, "id": inputs.lesson_id(inp.sha256)}
+    for ident in list(items):
+        mine = besides.get(ident)
+        items[ident] = {k: v for k, v in items[ident].items() if k != "beside"}
+        if mine:
+            items[ident]["beside"] = mine
     for inp, rec in loaded.records(records.ISSUE):
         item = rec.get("item") or {}
         lesson = inputs.lesson_id(inp.sha256)

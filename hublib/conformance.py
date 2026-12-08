@@ -21,7 +21,7 @@ T1, T2, T3 = "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z", "2026-12-22T09:00:0
 CASE = "C-0001"
 RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
          "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
-         "every-change-has-a-cause", "outcome-never-edits-an-item", "describe-says-17-7", "legend-after-the-work",
+         "every-change-has-a-cause", "outcome-never-edits-an-item", "beside-does-not-edit-an-item", "describe-says-17-7", "legend-after-the-work",
          "no-wording-workaround", "a-view-is-not-a-case-document", "checkers-agree", "no-path-machine-or-account")
 WORDS = "The report was done, applied and accepted last week."      # the words no checker may read (A2)
 
@@ -273,25 +273,53 @@ class Kit:
                 return False, f"the cause of {row.get('item')} is not among the inputs"
         return True, ""
 
-    def rule_outcome_never_edits(self):
-        path, first = self._first()
-        if first is None or not first["items"]:
-            return True, "the first document has no item to write an outcome about"
+    def _outcome_for(self, first):
+        """The path of a filled outcome about the first item of the first document (the kit's own), or None where there is no item."""
         item = first["items"][0]
         form = records.form("outcome", library=first["library"], id=item["id"], sha256=item["sha256"], document=first["sha256"])
         form = form.replace('result = ""', 'result = "done"').replace('by = "person:"', 'by = "person:operator"') \
             .replace('made_at = ""', f'made_at = "{T2}"')
         outcome = self.folder("outcomes") / "outcome.toml"
         outcome.write_text(form, encoding="utf-8")
+        return outcome
+
+    @staticmethod
+    def _bare(items):
+        """The items without their `beside` rows: what an outcome handed in must leave as it was (17.5, C1)."""
+        return [{k: v for k, v in item.items() if k != "beside"} for item in items]
+
+    def rule_outcome_never_edits(self):
+        path, first = self._first()
+        if first is None or not first["items"]:
+            return True, "the first document has no item to write an outcome about"
+        outcome = self._outcome_for(first)
         found = records.problems(records.read(outcome)[0])
         if found:
             return False, "the kit's own outcome is not whole: " + found[0]
         code, second, _ = self.data([*self.inputs, path, outcome], T2)
         if second is None:
             return False, f"an outcome in the inputs gave exit {code} and no document"
-        if second["items"] != first["items"] or second["changes"]:
+        if self._bare(second["items"]) != self._bare(first["items"]) or second["changes"]:
             return False, "an outcome edited an item"
         return True, ""
+
+    def rule_beside(self):
+        """C1: handing in an outcome changes `beside` and no item hash, no `changes` row, and the document passes both checkers with the
+        inputs (the outcome is listed under `unused` or named by a `beside` row, whichever the module does)."""
+        path, first = self._first()
+        if first is None or not first["items"]:
+            return True, "the first document has no item to write an outcome about"
+        outcome = self._outcome_for(first)
+        code, second_path, second = self.document([*self.inputs, path, outcome], T2, self.folder("beside"))
+        if second is None:
+            return False, f"an outcome in the inputs gave exit {code} and no document"
+        hashes = lambda data: {i["id"]: (i["sha256"], i["state"]) for i in data["items"]}
+        if hashes(second) != hashes(first):
+            return False, "handing in an outcome changed the hash or the state of an item: it belongs in `beside`"
+        if second["changes"]:
+            return False, "handing in an outcome made a `changes` row: a change in `beside` alone is not a change"
+        problems, notes = self.judged[second_path]
+        return not problems, "; ".join(problems[:3])
 
     def rule_legend(self):
         """A1: the legend items are printed after every actionable item, under `### How to read this`, and not otherwise."""
@@ -433,7 +461,7 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("exit-codes", kit.rule_exit_codes), ("document-passes-check", kit.rule_document_passes_check),
              ("second-call-changes-nothing", kit.rule_second_call), ("changes-are-exact", kit.rule_changes_exact),
              ("every-change-has-a-cause", kit.rule_every_change_has_a_cause), ("outcome-never-edits-an-item", kit.rule_outcome_never_edits),
-             ("describe-says-17-7", kit.rule_describe), ("legend-after-the-work", kit.rule_legend),
+             ("beside-does-not-edit-an-item", kit.rule_beside), ("describe-says-17-7", kit.rule_describe), ("legend-after-the-work", kit.rule_legend),
              ("no-wording-workaround", kit.rule_no_workaround), ("a-view-is-not-a-case-document", kit.rule_view),
              ("checkers-agree", kit.rule_checkers_agree)]
     results = []

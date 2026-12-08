@@ -104,6 +104,14 @@ named keys and wording; the library (`hublib/phasedoc.py`, `inputs.py`, `records
 standard library only, changed from the contract text) both follow; `tests/test_rulings.py` holds one test for each (`C1` to `C11`);
 `tests/test_two_checkers.py` keeps the two agreeing. What a library must change to follow is in `docs/adopting.md`.
 
+- **C1 `beside`: what was handed in about an item, without editing the item.** An item may carry `beside`, a list of rows `{label, text,
+  input, id?}`: something a handed-in record says about it (an outcome, an issue, an earlier score). It is not in the item's hash and a
+  change in `beside` alone is not a `changes` row. Every row is carried text and names its `input` (a `built_from` hash or a folder
+  member's) and, where the record has one, its `id`; the checker, given the inputs, verifies the input exists and holds the `id`. It is not
+  a table column: one line `<ID>: <label>: <text>; <label>: <text>` for each item that has any, under the last table of its group, each
+  text cut at 200 characters with a counted note. `shown` stays for what the module says of its own item. A kit rule,
+  `beside-does-not-edit-an-item`: handing in an outcome changes `beside` and no item hash. An outcome that a `beside` row names is used
+  (no `unused` row); in a view the check is not made, a view holding fewer items. The reference module puts an outcome in `beside`.
 - **C2 Citable rows of a record.** The registry lists, per record schema, its citable lists: `citable = [{schema, list, id}]`. For
   `eval-ledger/1`: `row` and `objective`, each with the key `row`. The citable ID of a row is `<row>#<key>` when it has a `key` (a
   correction reuses a `row` with a new `key`), else `<row>`. `inputs.row_ids` and the checker read the registry; a `ledger-row` cause and a

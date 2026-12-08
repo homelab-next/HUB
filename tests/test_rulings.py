@@ -70,7 +70,7 @@ class R1RowShapes(Both):
             "assumption": "assumptions", "gap": "gaps", "`for_a_person` row": "for_a_person", "`changes` row": "changes",
             "`proposed` row": "proposed", "cause": "cause", "`read` row": "read", "`unused` row": "unused", "`asked` row": "asked",
             "`answers` row": "answers", "`suggested_timing` row": "suggested_timing", "`shown` row": "shown",
-            "`measure` row": "measure"}
+            "`beside` row": "beside", "`measure` row": "measure"}
 
     def contract_rows(self):
         out = {}
@@ -88,7 +88,7 @@ class R1RowShapes(Both):
         for name, keys in rows.items():
             with self.subTest(name):
                 mine = phasedoc._ROW.get(name) or {"rests_on": phasedoc._REST, "cause": phasedoc._CAUSE, "revised_from": phasedoc._REVISED,
-                                                         "shown": phasedoc._SHOWN, "measure": phasedoc._MEASURE}[name]
+                                                         "shown": phasedoc._SHOWN, "beside": phasedoc._BESIDE, "measure": phasedoc._MEASURE}[name]
                 theirs = lint.SPECS[name]
                 for table in (mine, theirs):
                     self.assertEqual({k for k in table if k != "carried"}, set(keys))
@@ -838,6 +838,122 @@ class A11Bugs(Both):
 
 # ---------------------------------------------------------------- revision 3 (docs/decisions.md, "Revision 3 of part 17")
 
+class C1Beside(Both):
+    CASE = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "NOTES_20261208T090000Z.md"]
+
+    def setUp(self):
+        self.second = self.example("NOTES_20261215T090000Z.md")
+        self.item = next(i for i in self.second["items"] if i["id"] == "NOTE-002")
+        self.outcome = inputs.read_input(EX / "hub" / "outcome-2.toml").sha256
+
+    def test_beside_is_not_in_the_hash_and_a_change_in_it_alone_is_not_a_change(self):
+        bare = {k: v for k, v in self.item.items() if k != "beside"}
+        self.assertTrue(self.item["beside"])
+        self.assertEqual((phasedoc.item_sha256(self.item), lint.item_hash(self.item)), (self.item["sha256"],) * 2)
+        self.assertEqual((phasedoc.item_sha256(bare), lint.item_hash(bare)), (self.item["sha256"],) * 2)
+        first = self.example("NOTES_20261208T090000Z.md")
+        before = next(i for i in first["items"] if i["id"] == "NOTE-003")
+        after = next(i for i in self.second["items"] if i["id"] == "NOTE-003")
+        self.assertTrue(after["beside"] and "beside" not in before)
+        self.assertEqual(before["sha256"], after["sha256"])                   # an outcome was handed in: the item is the same item
+        self.assertNotIn("NOTE-003", [c["item"] for c in self.second["changes"]])
+        self.assertIn("`beside`", CONTRACT.split("{\"id\", \"kind\"")[0])
+        self.assertIn("a change in `beside` alone is NOT a `changes`", " ".join(CONTRACT.split()))
+
+    def test_it_is_printed_as_one_line_under_the_tables_of_a_group_never_as_a_column(self):
+        text = phasedoc.render(self.second)
+        work = sec3(text)
+        self.assertIn("NOTE-002: Outcome: partly: asked, no reply yet", work.split("\n"))
+        head = next(line for line in work.split("\n") if line.startswith("| ID"))
+        self.assertNotIn("Outcome", head)
+        self.assertLess(work.index("| NOTE-003 |"), work.index("NOTE-002: Outcome"))
+        several = copy.deepcopy(self.second)
+        several["items"][1]["beside"] = [{"label": "Outcome", "text": "done", "input": self.outcome}, {"label": "Issue", "text": "unclear", "input": self.outcome}]
+        self.assertIn("NOTE-002: Outcome: done; Issue: unclear", phasedoc.render_text(several).split("\n"))
+        self.assertEqual(phasedoc.beside_line(several["items"][1]), lint._beside_line(several["items"][1]))
+
+    def test_each_text_is_cut_at_two_hundred_characters_with_a_counted_note_and_both_sides_agree(self):
+        long = "x" * 230
+        first = copy.deepcopy(self.second)
+        first["items"][1]["beside"] = [{"label": "Outcome", "text": long, "input": self.outcome}]
+        text = self.forge(first, lambda d: None)
+        self.assertIn("NOTE-002: Outcome: " + "x" * 200 + " [30 more characters]", text.split("\n"))
+        self.assertEqual(phasedoc.beside_shown("short"), "short")
+        self.assertEqual(lint._beside_shown(long), phasedoc.beside_shown(long))
+        mine, _, theirs, _ = self.judge(text, self.CASE)
+        self.assertEqual((mine, theirs), ([], []))
+        self.assertIn("cut at 200 characters", " ".join(CONTRACT.split()))
+
+    def test_beside_text_is_carried_exempt_from_the_hash_path_and_time_rules(self):
+        odd = "see /srv/data and a1b2c3d4e5f6 at 2026-12-10T14:00:00Z"
+        first = copy.deepcopy(self.second)
+        first["items"][1]["beside"] = [{"label": "Outcome", "text": odd, "input": self.outcome, "id": "a1b2c3d4e5f6"}]
+        text = self.forge(first, lambda d: None)
+        mine, _, theirs, _ = self.judge(text)
+        self.assertEqual((mine, theirs), ([], []))
+        first["items"][1]["shown"] = [{"label": "Note", "text": odd}]
+        mine, _, theirs, _ = self.judge(self.forge(first, lambda d: None))
+        self.assertTrue(mine and theirs)                                      # the same text in `shown` is not exempt
+
+    def test_given_the_inputs_the_row_names_an_input_that_exists_and_holds_its_id(self):
+        base = copy.deepcopy(self.second)
+        for label, row, ok in (("the outcome", {"label": "Outcome", "text": "partly", "input": self.outcome}, True),
+                               ("an id the record does not hold", {"label": "Outcome", "text": "partly", "input": self.outcome, "id": "nope"}, False),
+                               ("an input never handed in", {"label": "Outcome", "text": "partly", "input": H3}, False)):
+            with self.subTest(label):
+                d = copy.deepcopy(base)
+                d["items"][1]["beside"] = [row]
+                mine, _, theirs, _ = self.judge(self.forge(d, lambda x: None), self.CASE)
+                self.assertEqual((mine == [], theirs == []), (ok, ok), (mine, theirs))
+
+    def test_a_row_carried_from_the_earlier_document_may_name_an_input_no_longer_handed_in(self):
+        paths = [EX / "owner.txt", EX / "proposals", EX / "NOTES_20261215T090000Z.md"]          # the outcomes are not handed in again
+        done = story.subprocess.run([story.sys.executable, "-B", str(story.REFMOD), "phase", *map(str, paths), "--case", "C-0001",
+                                     "--made-at", "2026-12-22T09:00:00Z", "--json"], capture_output=True, timeout=120,
+                                    env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin"})
+        third = json.loads(done.stdout)
+        self.assertTrue(next(i for i in third["items"] if i["id"] == "NOTE-002")["beside"])
+        mine, _, theirs, _ = self.judge(phasedoc.render(third), paths, name="NOTES_20261222T090000Z.md")
+        self.assertEqual((mine, theirs), ([], []))
+        d = copy.deepcopy(third)
+        d["revised_from"] = None                                                  # not carried from anything: the input was never handed in
+        d["changes"] = []
+        mine, _, theirs, _ = self.judge(self.forge(d, lambda x: None), [EX / "owner.txt", EX / "proposals"], name="NOTES_20261222T090000Z.md")
+        self.assertTrue(mine and theirs)
+
+    def test_an_outcome_named_by_a_beside_row_needs_no_unused_row_and_an_unnamed_one_still_does(self):
+        paths = self.CASE
+        mine, _, theirs, _ = self.judge(phasedoc.render(self.second), paths)
+        self.assertEqual((mine, theirs), ([], []))
+        self.assertFalse([u for u in self.second["unused"] if u["name"].startswith("outcome")])
+        d = copy.deepcopy(self.second)
+        d["items"] = [{k: v for k, v in i.items() if k != "beside"} for i in d["items"]]
+        mine, _, theirs, _ = self.judge(self.forge(d, lambda x: None), paths)
+        self.assertTrue(any("outcome" in p for p in mine) and any("outcome" in p for p in theirs), (mine, theirs))
+        self.assertIn("17.12.31", CONTRACT)
+
+    def test_a_beside_line_missing_from_the_text_or_a_bad_row_is_refused_by_both(self):
+        text = phasedoc.render(self.second).replace("NOTE-002: Outcome: partly: asked, no reply yet\n", "")
+        text = resealed(self.second, lambda t: t.replace("NOTE-002: Outcome: partly: asked, no reply yet\n", ""))
+        mine, _, theirs, _ = self.judge(text)
+        self.assertTrue(mine and theirs, (mine, theirs))
+        for label, row in (("no input", {"label": "Outcome", "text": "x"}), ("an extra key", {"label": "Outcome", "text": "x", "input": H3, "by": "y"}),
+                           ("an empty text", {"label": "Outcome", "text": "", "input": H3}), ("a long label", {"label": "L" * 41, "text": "x", "input": H3}),
+                           ("a bad input", {"label": "Outcome", "text": "x", "input": "abc"})):
+            with self.subTest(label):
+                d = copy.deepcopy(self.second)
+                d["items"][1]["beside"] = [row]
+                self.assertTrue(all(self.judge(self.forge(d, lambda x: None))[0:3:2]))
+        d = copy.deepcopy(self.second)
+        d["items"][1]["beside"] = []
+        self.assertTrue(all(self.judge(self.forge(d, lambda x: None))[0:3:2]))
+
+    def test_the_kit_holds_it_and_catches_a_module_that_lets_an_outcome_edit_an_item(self):
+        from hublib import conformance
+        self.assertIn("beside-does-not-edit-an-item", conformance.RULES)
+        self.assertIn("beside-does-not-edit-an-item", (REPO / "docs" / "adopting.md").read_text(encoding="utf-8"))
+
+
 class C2CitableRows(Both):
     LEDGER = ('schema = "eval-ledger/1"\nguide = "' + "0" * 64 + '"\n\n[[row]]\nrow = "ROW-notes-NOTE-001"\nitem = "NOTE-001"\n\n'
               '[[row]]\nrow = "ROW-notes-NOTE-001"\nkey = "second"\nreplaces = "ROW-notes-NOTE-001"\nitem = "NOTE-001"\n\n'
@@ -1102,7 +1218,7 @@ class Revision(unittest.TestCase):
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
         for n in range(1, 13):
             self.assertIn(f"**A{n} ", decisions)
-        for n in (2, 3, 4, 6, 7, 9, 10):
+        for n in (1, 2, 3, 4, 6, 7, 9, 10):
             self.assertIn(f"**C{n} ", decisions)
 
 

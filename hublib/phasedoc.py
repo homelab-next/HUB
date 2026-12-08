@@ -52,7 +52,7 @@ _ROW = {
     "built_from": {"name": (str, 1), "kind": (str, 1), "sha256": (str, 1), "members": (int, 0), "view_of": (str, 0)},
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
               "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
-              "measure": (dict, 0), "sha256": (str, 1), "carried": (bool, 0)},
+              "measure": (dict, 0), "beside": (list, 0), "sha256": (str, 1), "carried": (bool, 0)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
     "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "carried": (bool, 0)},
     "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "carried": (bool, 0)},
@@ -69,6 +69,8 @@ _CAUSE = {"kind": (str, 1), "input": (str, 1), "id": (str, 0), "name": (str, 0)}
 _REVISED = {"name": (str, 1), "sha256": (str, 1)}
 _REST = {"input": (str, 1), "id": (str, 1)}
 _SHOWN = {"label": (str, 1), "text": (str, 1)}
+_BESIDE = {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)}
+BESIDE_CUT = 200                                      # C1: a `beside` text is printed cut at this many characters, with a counted note
 _MEASURE = {"id": (str, 1), "kind": ((str, _NULL), 1), "indicator": (str, 1), "target": ((int, bool, dict, _NULL), 1),
             "target_in_words": ((str, _NULL), 1)}
 _TARGET = {"op": (str, 1), "value": (int, 1)}
@@ -107,7 +109,7 @@ def text_hash(text):
 
 
 def new_item(id, kind, text, state="current", rests_on=(), recommended=False, because=None, detail=None, group=None,
-             carried=False, legend=False, shown=None, measure=None):
+             carried=False, legend=False, shown=None, measure=None, beside=None):
     """An item as a module builds it; `prepare` fills its sha256."""
     item = {"id": id, "kind": kind, "text": text, "state": state, "rests_on": [dict(row) for row in rests_on]}
     if recommended:
@@ -122,6 +124,8 @@ def new_item(id, kind, text, state="current", rests_on=(), recommended=False, be
         item["shown"] = [dict(row) for row in shown]
     if measure:
         item["measure"] = dict(measure)
+    if beside:
+        item["beside"] = [dict(row) for row in beside]
     if carried:
         item["carried"] = True
     return item
@@ -221,6 +225,9 @@ def shape_problems(data, final=True):
                 for number_, shown in enumerate(row.get("shown") if isinstance(row.get("shown"), list) else [], 1):
                     found += _row_problems(shown, _SHOWN, f"{label}: shown row {number_}") if isinstance(shown, dict) \
                         else [f"{label}: shown rows are objects"]
+                for number_, beside in enumerate(row.get("beside") if isinstance(row.get("beside"), list) else [], 1):
+                    found += _row_problems(beside, _BESIDE, f"{label}: beside row {number_}") if isinstance(beside, dict) \
+                        else [f"{label}: beside rows are objects"]
                 if isinstance(row.get("measure"), dict):
                     found += _row_problems(row["measure"], _MEASURE, f"{label}: measure")
                     if isinstance(row["measure"].get("target"), dict):
@@ -377,6 +384,17 @@ def display_order(items):
     return out
 
 
+def beside_shown(text):
+    """A `beside` text as it is printed (C1): at most 200 characters, and a counted note where it was cut."""
+    return text if len(text) <= BESIDE_CUT else f"{text[:BESIDE_CUT]} [{len(text) - BESIDE_CUT} more characters]"
+
+
+def beside_line(item):
+    """The one line printed under the tables of a group for an item that has `beside` rows (C1): `<ID>: <label>: <text>; <label>: <text>`."""
+    rows = [r for r in item.get("beside") or [] if isinstance(r, dict)]
+    return f"{item.get('id', '')}: " + "; ".join(f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in rows)
+
+
 def _tables(items):
     """The lines of one part of section 3 (the work, or the legend): group by group, table by table per kind, a child under its parent."""
     out = []
@@ -431,6 +449,9 @@ def _tables(items):
                 line += [mine.get(label, "") for label in labels]
                 body.append(line)
             out += _table(head, body)
+        lines = [beside_line(e[0]) for e in entries if e[0].get("beside")]
+        if lines:
+            out += [""] + lines
     return out[1:] if out and out[0] == "" else out
 
 
@@ -797,6 +818,12 @@ def scannable(value, path="", skip=None):
             if key == "name":
                 skip.update(_all_strings(inner))
                 continue
+            if key == "beside" and isinstance(inner, list):          # C1: handed-in text, carried: shown as given (as printed, too)
+                for row in inner:
+                    skip.update(_all_strings(row))
+                    if isinstance(row, dict) and isinstance(row.get("text"), str):
+                        skip.add(beside_shown(row["text"]))
+                continue
             more, _ = scannable(inner, f"{path}.{key}" if path else key, skip)
             found += more
     elif isinstance(value, list):
@@ -861,6 +888,27 @@ def _shown_problems(item, label, add):
             add(f"{label}: shown row {number} needs its text in one line")
         elif item.get("carried") is not True and isinstance(row.get("text"), str) and _HASHLIKE.search(row["text"]):
             add(f"{label}: shown row {number} holds a hash-like run: that is shown only in a carried row")
+
+
+def _beside_problems(item, label, add):
+    """The rules of a `beside` row (C1): a label, a text and an input hash, and an `id` where the record has one."""
+    rows = item.get("beside")
+    if rows is None:
+        return
+    if not rows:
+        add(f"{label}: beside is present only with at least one row")
+    for number, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            continue
+        name = row.get("label")
+        if not _oneline(name) or len(name) > SHOWN_LABEL_CAP:
+            add(f"{label}: beside row {number} needs a label of one to {SHOWN_LABEL_CAP} characters")
+        if not _oneline(row.get("text")):
+            add(f"{label}: beside row {number} needs its text in one line")
+        if not HEX.fullmatch(row.get("input", "")):
+            add(f"{label}: beside row {number} names its input by the 64-digit hash")
+        if "id" in row and not _oneline(row["id"]):
+            add(f"{label}: beside row {number}: id is one line, not empty")
 
 
 def _measure_problems(item, label, add):
@@ -964,6 +1012,7 @@ def _data_problems(data, registry, file=None):
         if "legend" in item and item["legend"] is not True:
             add(f"{label}: legend is true or absent")
         _shown_problems(item, label, add)
+        _beside_problems(item, label, add)
         _measure_problems(item, label, add)
         if isinstance(item.get("group"), str):
             group_of[ident] = item["group"]
@@ -1167,6 +1216,9 @@ def _text_problems(data, above, skip=()):
         work = lines[at[1] + 1:at[2]]
         found += _legend_problems(data.get("items", []), work, _norm)
         found += _proposal_problems(data, work, lines[at[4] + 1:at[5]])
+        for item in data.get("items", []):
+            if item.get("beside") and item.get("beside") is not None and beside_line(item) not in work:
+                found.append(f"the beside rows of {_short(item.get('id'))} are not printed as the line `ID: label: text; ...` of `What to do`")
         flat = _norm("\n".join(work))
         for item in data.get("items", []):
             for row in item.get("shown") or []:
@@ -1328,6 +1380,7 @@ def _input_problems(data, loaded, registry):
         if not rows_:
             add(f"{_short(name)} ({label}) is not listed under unused with fault: {str(fault).lower()}")
 
+    beside_inputs = {r.get("input") for it in data.get("items", []) for r in it.get("beside") or [] if isinstance(r, dict)}
     for inp, _ in docs[1:]:
         listed(inp.name, False, "an earlier document", "earlier")
     for i in every:
@@ -1335,7 +1388,7 @@ def _input_problems(data, loaded, registry):
             listed(i.name, True, "it could not be used, or was cut, or was edited by hand")
         if i.kind == "record":
             schema, value = i.value.get("schema"), i.value
-            if schema == "phase-outcome/1" and token != "eval":
+            if schema == "phase-outcome/1" and token != "eval" and i.sha256 not in beside_inputs and not view:
                 listed(i.name, False, "an outcome goes to EVAL")
             about = value.get("about") if isinstance(value.get("about"), dict) else {}
             if schema == "phase-decision/1" and about.get("library") == token and not _person(value.get("by")):
@@ -1380,6 +1433,14 @@ def _input_problems(data, loaded, registry):
                     add(f"item {_short(item.get('id'))} rests on something that was never handed in")
             else:
                 notes.append(f"item {_short(item.get('id'))} rests on an input that is not handed in")
+    for item in data.get("items", []):                  # C1: what a `beside` row names was handed in (or is carried from `revised_from`)
+        for row in item.get("beside") or []:
+            key, ident = row.get("input"), row.get("id")
+            if key in held:
+                if ident is not None and ident not in held[key]:
+                    add(f"item {_short(item.get('id'))} has a beside row for {_short(ident)}, which its input does not hold")
+            elif old is None or row not in carried.get(item.get("id"), {}).get("beside", []):
+                add(f"item {_short(item.get('id'))} has a beside row whose input was never handed in")
     if old is not None and not view:
         problems += verify_changes(old, data, data.get("changes", []))
     # the causes

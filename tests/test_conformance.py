@@ -56,6 +56,7 @@ CAUGHT_BY = {
     "legend-first": "legend-after-the-work",
     "view-written": "a-view-is-not-a-case-document",
     "words-withheld": "no-wording-workaround",
+    "beside-edits": "beside-does-not-edit-an-item",
 }
 
 

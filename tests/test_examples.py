@@ -52,8 +52,9 @@ class Examples(unittest.TestCase):
         self.assertEqual([(r["item"], r["change"], r["cause"]["kind"]) for r in two["changes"]],
                          [("NOTE-001", "added", "decision"), ("NOTE-002", "changed", "proposal")])
         self.assertEqual(two["revised_from"], {"name": ONE.name, "sha256": one["sha256"]})
-        same = [i for i in two["items"] if i["id"] not in ("NOTE-001", "NOTE-002")]
-        self.assertEqual(same, [i for i in one["items"] if i["id"] not in ("NOTE-001", "NOTE-002")])
+        bare = lambda items: [{k: v for k, v in i.items() if k != "beside"} for i in items if i["id"] not in ("NOTE-001", "NOTE-002")]
+        self.assertEqual(bare(two["items"]), bare(one["items"]))               # what was handed in beside an item is not the item (C1)
+        self.assertEqual({i["id"] for i in two["items"] if i.get("beside")}, {"NOTE-002", "NOTE-003"})
         self.assertEqual(phasedoc.verify_changes(one, two, two["changes"]), [])
 
     def test_an_outcome_naming_an_item_later_reworded_is_found_by_its_id(self):

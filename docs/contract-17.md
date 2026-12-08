@@ -57,7 +57,7 @@ Exit 3 is decided by the `unused` rows with `fault: true` and by nothing else. A
 could not be read or used at all (unreadable, too large, not text, a record whose schema is not listed, a document whose data was changed
 by hand); a cut at a limit (a text cut at 400 characters, a folder cut at 1000 members); a document handed in whose text was changed by
 hand (its data is used). Everything the module understood and set aside is `fault: false`: a decision by a model, an outcome handed to a
-module that is not EVAL, an earlier document of its own, a proposal or decision for another module, a record whose ID another record also
+module that is not EVAL (unless a `beside` row names it, 17.12.31), an earlier document of its own, a proposal or decision for another module, a record whose ID another record also
 holds.
 
 ## 17.3 The document
@@ -107,6 +107,13 @@ line saying so). Section 1 is the headline and has no heading line. What needs a
   carries a `measure` or a `shown` row labelled `Success`. A constant such as "as worded" on every row is not printed. The renderer prints
   what `shown` holds and nothing more: this rule is for the module that composes the `shown` rows (EVAL's guide, or any module that
   states success).
+- **What was handed in about an item (C1).** `beside` rows are not table columns, so that the tables stay narrow. Under the last table of a
+  group, one line for each item of that group that has any `beside` row, in the order the items are printed, each exactly
+  `<ID>: <label>: <text>; <label>: <text>`: the item's ID, then each row's label and text in the order of the rows, joined by `; `. Each
+  text is cut at 200 characters; a cut text ends with a counted note ` [N more characters]`, N being the number of characters left out.
+  `shown` stays for what the MODULE says about its own item (it is in the hash); `beside` is what the inputs say about it (it is not).
+  Every `beside` row is carried text: exempt from the hash rule and from the scan for a path, a name or a clock time, like a `carried`
+  row (17.8), and so is its text as printed, cut or not. The checker looks for the line.
 - A proposed item or change is printed under the sub-heading for proposals, never as applied (17.5, 17.8): see "What changed".
 - A screen is 40 lines of at most 120 characters (a longer line counts as the lines it wraps to). The text of sections 1 to 5 is meant
   to fit on two screens, 80 such lines, counted from the first line to the line before the heading of section 6, trailing blank lines
@@ -156,8 +163,9 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 |---|---|---|
 | `built_from` | `{name, kind, sha256, members?, view_of?}` | `name`: the input's name as given, no folder path. `kind`: one of `phase-document`, `record`, `folder`, `catalogue`, `answer`, `text`, `unusable`. `sha256`: the input's hash (17.4). `members`: for a folder, and only a folder, the count of members read. `view_of`: for a `phase-document` that is a view (below), and only then, the data hash of the full document it views |
 | `revised_from` | `{name, sha256}` | the name of the earlier document and its data hash |
-| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: one line of data for programs, never printed (17.3, A3). `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `legend`: `true` or absent: the item explains how to read or act on the others (17.3, A1). `shown`: a list of `shown` rows, what a reader sees beside the item. `measure`: a `measure` row. `sha256`: the item hash (below) |
+| item | `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, sha256}` | `id`: the library's own shape, a plain token. `kind`: the library's item kind. `text`: one line. `state`: `current`, `proposed` or `retired`. `detail`: one line of data for programs, never printed (17.3, A3). `group`: see below. `rests_on`: a list of `{input, id}` rows (below). `recommended`: `true` or absent; with it `because`, one line, the reason; `because` is present only with `recommended`. `legend`: `true` or absent: the item explains how to read or act on the others (17.3, A1). `shown`: a list of `shown` rows, what a reader sees beside the item. `measure`: a `measure` row. `beside`: a list of `beside` rows, what a handed-in record says about this item, outside its hash (C1, below). `sha256`: the item hash (below) |
 | `shown` row | `{label, text}` | `label`: one line of 1 to 40 characters, not `ID`, `Kind`, `What`, `State` or `Why`, and used once in the item. `text`: one line, not empty. In an item that is not `carried`, a `text` holds no hash-like run (7 or more hex digits in a row, at least one of them a digit): a hash or an ID of a line is shown only in a `carried` row |
+| `beside` row | `{label, text, input, id?}` | something a handed-in record or document says about the item: an outcome, an issue, an earlier score, an answer (C1). `label`: one line of 1 to 40 characters (it may repeat within an item). `text`: one line, not empty. `input`: the hash of the input it came from, as in `built_from` (a folder member's hash is allowed). `id`: where the record has one, its ID in that input (one line, not empty) |
 | `measure` row | `{id, kind, indicator, target, target_in_words}` | a measure an item carries, so that any module hands EVAL one. `id`: a plain token. `kind`: `mop`, `moe` or null (C6): a measure with no kind is not read as `mop`, and a module that needs the kind lists a gap worded `measure <id> does not say whether it measures performance or effectiveness`. `indicator`: one line, not empty. `target`: a whole number, `true` or `false`, an object of the keys `op` (`at-least`, `at-most` or `equals`) and `value` (a whole number), or null. `target_in_words`: one line or null. A decimal target is null, with `target_in_words` saying it; the family has no floating-point number. The renderer does not print a `measure`: a module that wants one read puts it in `shown` |
 | `rests_on` row | `{input, id}` | `input`: the input's hash as in `built_from` (a folder member's hash is allowed); `id`: the item, catalogue entry, line (`ln-` ID) or record in that input |
 | assumption | `{id, text, stands_for}` | `stands_for`: what the assumption stands in for |
@@ -182,7 +190,7 @@ and any other absent key `null` (`shown` is the list as given, in order; `measur
 
     {"id", "kind", "text", "detail", "group", "rests_on", "recommended", "because", "legend", "shown", "measure"}
 
-It does NOT cover `state`: a retirement is a `changes` row, not a content change; and it does not cover `carried`. It does not cover the
+It does NOT cover `state`: a retirement is a `changes` row, not a content change; and it does not cover `carried` or `beside`. It does not cover the
 input hashes: otherwise a new upstream document would change every downstream item, and carry-forward would fail. A worked example. The
 item `NOTE-002`, kind `note`, text `Ask the owner of the source list to confirm it.`, state `current`, recommended with reason `the list
 has two owners`, resting on the lines `ln-9c1e04a7b3d2` and `ln-1a2b3c4d5e6f` of some inputs, no legend, no `shown`, no `measure`, has the
@@ -201,6 +209,14 @@ and its `sha256` is `1540be59b9ac3a46dc4e7821916d19dce7229a94c31b7cfbdcf07d411be
 model, or awaiting a decision; shown, never relied on: no item that is not itself proposed rests on a proposed item of an input), `retired`.
 A library may add a `detail` word of its own beside it. What was DONE about an item is never part of the item: that lives in outcomes (17.9).
 
+**`beside`: what was handed in about an item, without editing the item (C1).** An item may carry `beside`, a list of `beside` rows (Rows,
+above). It is NOT in the item's hash preimage (the eleven keys above are unchanged), and a change in `beside` alone is NOT a `changes`
+row: what was done about an item never changes the item. Handing in an outcome therefore changes `beside` and no item hash; the item's
+`sha256` is the same before and after, and `changes` is empty for it. `beside` is present only with at least one row. A `beside` row of an
+item carried forward from `revised_from` that names an input no longer handed in is kept as it was (like `rests_on`, 17.12.15). The checker,
+given the inputs, verifies that each row's `input` is the hash of an input (a folder member's hash is allowed) and that the input holds
+its `id` where the row has one.
+
 **groups.** An item may carry `group`: the `id` of another item of the same document, or a short heading text (one line, at most 60
 characters). A `group` that is the ID of an item of the document is that item; any other value is a heading. A group is never an item's
 own ID and never a cycle. The text renders an item under its group: an item grouped under another item is printed directly under it, and
@@ -212,7 +228,8 @@ by the rules of 17.3 ("Grouping").
 `view_of`, the data hash of the full document it narrows, and `view_for`, one line saying for whom. A view is not a case document: it is
 never written with `--out` (a call that asks for one is exit 2), is never `revised_from`, and a module handed a view reads it for what it
 holds and names `view_of` in the `built_from` row of that input. A view holds fewer items than the document it views and keeps `revised_from`
-as it was; the checker accepts that, and checks nothing about `changes` in it (no comparison with the earlier document, no item dropped).
+as it was; the checker accepts that, and checks nothing about `changes` in it (no comparison with the earlier document, no item dropped), and
+does not ask that an outcome handed in be listed under `unused` or be named by a `beside` row (the row may be on an item the view left out).
 A module that prints views says so in `describe --json`, `phase.view`: `{"option": "--for", "values": [...]}`.
 
 **An item's ID** has the library's own shape, declared in `describe` and in the registry: a plain token (17.12.2). It stays the same across
@@ -336,7 +353,8 @@ A renamed file is a new input: the old name is not handed in, and nothing is ret
 - **what is applied and what is only proposed.** Applied: what the inputs settle by themselves: an upstream item changed or was
   retired; a person took a proposal; a decision was made. Proposed only: anything that is a judgement, such as a lesson suggesting an
   objective be dropped. It waits in `proposed` for a decision; a lesson as the cause of a change needs a `person:` decision among the inputs.
-- **what was done does not change the plan.** An outcome never edits an item of the plan it is about. Outcomes go to EVAL.
+- **what was done does not change the plan.** An outcome never edits an item of the plan it is about. Outcomes go to EVAL. A module that
+  wants a reader to see what was handed in about an item puts it in the item's `beside` (17.3, C1), which is not in the hash.
 - **what a decision or a taken proposal set stays set** in later cycles without being handed in again,
   because the item now holds it. It changes only when a later input changes it.
 
@@ -403,7 +421,9 @@ definitions are in 17.12.12. A carried row's strings are also taken out of the t
 a line is shown only in a `carried` row (17.3, `shown`).
 
 Given the inputs as well: every `built_from` row matches an input and every input has a row; `revised_from` is the newest document of this
-module among the inputs; every `rests_on` names an item its input holds, or one carried from `revised_from`; `changes` is exactly the
+module among the inputs; every `rests_on` names an item its input holds, or one carried from `revised_from`; every `beside` row names an input that was handed in,
+or is the same row of the same item of `revised_from`, and an `id` its input holds; every item with `beside` rows has the line of 17.3
+in "What to do"; `changes` is exactly the
 difference from `revised_from`; no item rests on something that was never handed in in any cycle (read: a row that no input holds must be
 carried from the same item of `revised_from`); every cause is held by its input (for a cause of a record kind, 17.5: the record exists, its
 schema is the kind's, a `ledger-row`'s ledger holds the row, the `id` is the record's own); a `built_from` row of a view names the `view_of`
@@ -576,6 +596,10 @@ of the ruling is given (docs/decisions.md).
     `nothing-to-change` and leaves the `proposed` row where it is, waiting (17.5); a person who wants it gone rejects it. A reject removes
     the row. An accept that makes a proposed item `current` removes its row (it is then a `changes` row `added`). (The reference module's
     reading; nothing is dropped silently.)
+
+31. **An outcome handed to a module that is not EVAL (C1).** It is listed under `unused` with `fault: false`, unless the `input` of a
+    `beside` row of an item is its hash: then it is used, and no `unused` row is needed (both checkers). EVAL's guide, which scores, is
+    unchanged.
 
 ## 17.13 The rulings of 2026-12-08, where they sit
 

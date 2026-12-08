@@ -38,7 +38,7 @@ JSON; the owner's text and an unusable file its bytes; a folder the hash of its 
 - A decision names an item and its hash, `about {library, item, item_sha256, proposal?}`. It applies only while the hash is still the item's (or, for a
   proposed new item, while the proposed row is there); otherwise it is `read` with effect `stale` and a row in section 2. Only a `person:` counts
   (`records.counts`); a model's decision is `read` with `counts-for-nothing` and `unused` with `fault: false`.
-- An outcome never edits an item.
+- An outcome never edits an item. What was handed in about an item goes in its `beside` (below), outside the item's hash.
 
 ## 3. The data
 
@@ -54,7 +54,7 @@ hashes, `for_a_person`, `text_sha256` and `sha256`; it refuses a row of the wron
 | `headline` | one line: what this is and what it asks of the reader |
 | `built_from` | `inputs.read_all(paths).built_from()`: `{name, kind, sha256, members?, view_of?}`; `view_of` names the full document of a view that was handed in |
 | `revised_from` | `{name, sha256}` of your newest earlier document, else null |
-| `items` | `phasedoc.new_item(id, kind, text, state, rests_on, recommended, because, detail, group, carried, legend, shown, measure)`: `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, sha256}`; `sha256` is set for you |
+| `items` | `phasedoc.new_item(id, kind, text, state, rests_on, recommended, because, detail, group, carried, legend, shown, measure, beside)`: `{id, kind, text, state, detail?, group?, rests_on, recommended?, because?, legend?, shown?, measure?, beside?, sha256}`; `sha256` is set for you |
 | `assumptions` | `{id, text, stands_for}` |
 | `gaps` | `{id, text, closes, for, question?}`; `for` is `person`, `hub` or a registry token; `question` links a gap to an unanswered question |
 | `for_a_person` | derived for you: every gap for a person, every `proposed` row, every stale decision; leave it out |
@@ -77,6 +77,9 @@ What an item can carry beyond its text (revision 2):
   row labelled `Success`; never a constant such as "as worded" on every row.
 - `measure`: `{id, kind, indicator, target, target_in_words}`, `kind` `mop` or `moe`; `target` a whole number, a boolean, `{op, value}` (`at-least`,
   `at-most`, `equals`) or null; a decimal is null with `target_in_words`. This is how any module hands EVAL a measure.
+- `beside` (revision 3): `[{label, text, input, id?}]`, what a handed-in record says about the item (an outcome, an issue, an earlier score). It is NOT
+  in the hash and a change in `beside` alone is NOT a `changes` row. `input` is the hash of the input it came from, `id` the record's own ID where it has
+  one. It is printed as one line `<ID>: <label>: <text>; ...` under the tables of the group, never as a column; each text is cut at 200 characters.
 - `group`: an item whose `group` is another item's ID is printed directly under it, in its table, with the arrow; a heading text groups items under it.
 - A cause may name a record: `outcome`, `issue`, `ledger-row` (the `id` is the row's `row`), `record`; `input` is the hash of the record. A record that has
   no `id` is a cause by its hash alone. A record that holds a list `row` of objects (a ledger) holds those row IDs, so an item may rest on one.
@@ -234,7 +237,8 @@ and the two must agree. The rules, in order:
 | `second-call-changes-nothing` | handed its own first document, nothing changes |
 | `changes-are-exact` | with an input changed, `changes` is exactly the difference |
 | `every-change-has-a-cause` | each change and proposal has a cause among the inputs |
-| `outcome-never-edits-an-item` | an outcome in the inputs edits no item |
+| `outcome-never-edits-an-item` | an outcome in the inputs edits no item (what is in `beside` is not the item) |
+| `beside-does-not-edit-an-item` | handing in an outcome changes `beside` and no item hash, state or `changes` row, and both checkers pass the document |
 | `describe-says-17-7` | `describe --json` holds the `phase` keys above |
 | `legend-after-the-work` | with a legend item, `### How to read this` is printed once, after every actionable item; legend items are after it |
 | `no-wording-workaround` | a proposal whose text holds `done`, `applied` and `accepted` is handed in: no problem is found and its text is shown as given |

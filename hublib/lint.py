@@ -77,6 +77,7 @@ TEXT_CAP = 400
 GROUP_CAP = 60
 SCREEN_LINES = 40
 SCREEN_WIDTH = 120
+BESIDE_CUT = 200            # C1: a `beside` text is printed cut at this many characters, with a counted note
 
 _N = type(None)
 # 17.3 "Rows": field -> (python types, required). A key that is not listed, a missing required key or another type is a problem.
@@ -85,9 +86,10 @@ SPECS = {
     "revised_from": {"name": (str, 1), "sha256": (str, 1)},
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
               "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
-              "measure": (dict, 0), "sha256": (str, 1), "carried": (bool, 0)},
+              "measure": (dict, 0), "beside": (list, 0), "sha256": (str, 1), "carried": (bool, 0)},
     "rests_on": {"input": (str, 1), "id": (str, 1)},
     "shown": {"label": (str, 1), "text": (str, 1)},
+    "beside": {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)},
     "measure": {"id": (str, 1), "kind": ((str, _N), 1), "indicator": (str, 1), "target": ((int, bool, dict, _N), 1),
                 "target_in_words": ((str, _N), 1)},
     "target": {"op": (str, 1), "value": (int, 1)},
@@ -636,6 +638,37 @@ def _check_revised(data, built, folders, rep):
         rep.hard(r, "revised_from is not among the inputs listed in built_from")
 
 
+def _beside_shown(text):
+    """A `beside` text as it is printed (C1): at most 200 characters, and a counted note of the characters cut."""
+    return text if len(text) <= BESIDE_CUT else f"{text[:BESIDE_CUT]} [{len(text) - BESIDE_CUT} more characters]"
+
+
+def _beside_line(it):
+    """The line printed under the tables of a group for an item with `beside` rows (C1): `<ID>: <label>: <text>; <label>: <text>`."""
+    rows = [r for r in it.get("beside") or [] if isinstance(r, dict)]
+    return f"{it.get('id')}: " + "; ".join(f"{r.get('label')}: {_beside_shown(str(r.get('text')))}" for r in rows)
+
+
+def _check_beside(it, where, rep):
+    r = "17.3"
+    rows = it.get("beside")
+    if rows is None:
+        return
+    if not rows:
+        rep.hard(r, f"{where}.beside is present only with at least one row")
+    for j, row in enumerate(rows):
+        if not _spec(rep, r, f"{where}.beside[{j}]", row, "beside"):
+            continue
+        if not _line(row.get("label")) or len(row["label"]) > SHOWN_LABEL_CAP:
+            rep.hard(r, f"{where}.beside[{j}] needs a label of 1 to {SHOWN_LABEL_CAP} characters")
+        if not _line(row.get("text")):
+            rep.hard(r, f"{where}.beside[{j}] needs its text in one line")
+        if not _hex(row.get("input")):
+            rep.hard(r, f"{where}.beside[{j}] names its input by the 64-hex hash")
+        if "id" in row and not _line(row["id"]):
+            rep.hard(r, f"{where}.beside[{j}].id is one line, not empty")
+
+
 def _check_shown_measure(it, where, rep):
     """`shown` and `measure` (17.3 Rows): the labels, the texts, the hash-like runs of a row that is not carried, the measure's words."""
     r = "17.3"
@@ -696,6 +729,7 @@ def _check_items(data, reg, rep):
         if "legend" in it and it["legend"] is not True:
             rep.hard(r, f"{where} legend must be true when present")
         _check_shown_measure(it, where, rep)
+        _check_beside(it, where, rep)
         if "recommended" in it and it["recommended"] is not True:
             rep.hard(r, f"{where} recommended must be true when present")
         if (it.get("recommended") is True) != ("because" in it):
@@ -1028,6 +1062,9 @@ def _text_checks(data, text, rep, skip=None):
             at_row = _row_at(sec3.split("\n"), it["id"])
             if at_row is None or _norm(it["because"]) not in _norm(sec3.split("\n")[at_row]):
                 rep.hard(r, f"recommendation {it['id']!r} is not shown with its because in its own row")
+        if isinstance(it.get("beside"), list) and it["beside"] and all(isinstance(b, dict) for b in it["beside"]) and \
+                _beside_line(it) not in sec3.split("\n"):
+            rep.hard(r, f"the beside rows of item {it['id']!r} are not printed as the line `ID: label: text; ...` in `What to do`")
         for row in it.get("shown") if isinstance(it.get("shown"), list) else []:
             if isinstance(row, dict) and _isstr(row.get("text")) and _isstr(row.get("label")) and not (_has(sec3, row["text"]) and _has(sec3, row["label"])):
                 rep.hard(r, f"the shown row {row['label']!r} of item {it['id']!r} is not in `What to do`")
@@ -1204,6 +1241,12 @@ def _scannable(value, path, skip):
                 continue
             if k == "name":
                 skip.update(s for _, s in _walk(v) if _isstr(s))
+                continue
+            if k == "beside" and isinstance(v, list):               # C1: handed-in text: carried, as given and as printed
+                for row in v:
+                    skip.update(s for _, s in _walk(row) if _isstr(s))
+                    if isinstance(row, dict) and _isstr(row.get("text")):
+                        skip.add(_beside_shown(row["text"]))
                 continue
             found += _scannable(v, f"{path}.{k}" if path else k, skip)
     elif isinstance(value, list):
@@ -1421,6 +1464,8 @@ def _shape_bad(data):
         if isinstance(it, dict):
             for row in it.get("shown") if isinstance(it.get("shown"), list) else []:
                 _spec(rep, "x", "shown", row, "shown")
+            for row in it.get("beside") if isinstance(it.get("beside"), list) else []:
+                _spec(rep, "x", "beside", row, "beside")
             if isinstance(it.get("measure"), dict):
                 _spec(rep, "x", "measure", it["measure"], "measure")
                 if isinstance(it["measure"].get("target"), dict):
@@ -1590,6 +1635,8 @@ def _with_inputs(data, inputs, reg, rep):
         if not any(bool(u.get("fault")) == fault and (role is None or u.get("role") == role) for u in named.get(name, [])):
             rep.hard("17.4", f"{name!r} ({why}) is not listed under unused with fault: {str(fault).lower()}")
 
+    beside_inputs = {b.get("input") for it in data.get("items") or [] if isinstance(it, dict) and isinstance(it.get("beside"), list)
+                     for b in it["beside"] if isinstance(b, dict)}
     for d in docs[1:]:
         listed(d.name, False, "an earlier document of this module", "earlier")
     for i in leaves:
@@ -1597,7 +1644,7 @@ def _with_inputs(data, inputs, reg, rep):
             listed(i.name, True, "it could not be used, was cut at a limit or had its text changed by hand")
         if i.kind == "record":
             schema = i.value.get("schema")
-            if schema == OUTCOME and token != "eval":
+            if schema == OUTCOME and token != "eval" and i.hash not in beside_inputs and not view:
                 listed(i.name, False, "an outcome goes to EVAL")
             if schema == DECISION and _about(i.value).get("library") == token and _principal(i.value.get("by")) != "person":
                 listed(i.name, False, "a decision that counts for nothing")
@@ -1641,6 +1688,16 @@ def _with_inputs(data, inputs, reg, rep):
                     rep.hard(r, f"item {iid!r} rests on {x.get('id')!r} of an input never handed in (and not carried from revised_from)")
             else:
                 rep.note(r, f"item {iid!r} rests on an input that is not handed in, and revised_from is not among the inputs")
+    # beside (C1): what a row names was handed in, or is carried from revised_from
+    for iid, it in new_items.items():
+        for b in it.get("beside") if isinstance(it.get("beside"), list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("input") in held:
+                if "id" in b and b["id"] not in held[b["input"]]:
+                    rep.hard(r, f"item {iid!r} has a beside row for {b['id']!r}, which its input does not hold")
+            elif old is None or b not in ((old_items.get(iid) or {}).get("beside") or []):
+                rep.hard(r, f"item {iid!r} has a beside row whose input was never handed in (and is not carried from revised_from)")
     # changes: exactly the difference
     rows = {}
     for c in [] if view else data.get("changes") or []:
