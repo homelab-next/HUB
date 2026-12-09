@@ -1055,7 +1055,7 @@ def scannable(value, path="", skip=None):
 def blank_set_aside(text, skip, made_at):
     """`text` with each string of `skip` replaced by a character that joins no token, except inside the document's own `made_at` (either
     spelling), which is kept whole: the text is cut at each occurrence of it, the pieces are blanked, and `made_at` is put back (Q1)."""
-    keep = [k for k in (made_at, made_at.replace("-", "").replace(":", "") if made_at else None) if k]
+    keep = [k for k in (made_at, made_at.replace("-", "").replace(":", "") if isinstance(made_at, str) else None) if isinstance(k, str) and k]
     pieces = re.split("(" + "|".join(re.escape(k) for k in sorted(keep, key=len, reverse=True)) + ")", text) if keep else [text]
     for number in range(0, len(pieces), 2):
         for string in sorted(skip, key=len, reverse=True):
