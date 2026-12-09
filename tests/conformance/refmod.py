@@ -465,8 +465,8 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
             items[ident] = {**items[ident], "beside": [*[b for b in items[ident].get("beside", []) if b.get("label") != phasedoc.SAME_ITEM_LABEL or "same-item-carried" in brk],
                                                        *[{"label": phasedoc.SAME_ITEM_LABEL, "id": o["id"], "text": one_line(o["text"])[0]} for o in group]]}
             if any(o["waiting"] for o in group):     # P4: raised only while at least one of them still waits
-                gaps.append({"id": f"GAP-same-{ident}", "text": "these concern the same item and may not all be wanted",
-                             "closes": "a person decides each row: deciding one does not decide the other", "for": "person",
+                gaps.append({"id": f"GAP-same-{ident}", "text": f"these concern {ident} and may not all be wanted",
+                             "closes": "decide which of them is wanted; deciding one does not decide the other", "for": "person",
                              "items": [o["id"] for o in group]})
     notes = [i for i in items.values() if i["kind"] == "note"]
     count = {s: len([i for i in notes if i["state"] == s]) for s in phasedoc.STATES}

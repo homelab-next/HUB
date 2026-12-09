@@ -1845,9 +1845,9 @@ class Revision(unittest.TestCase):
     def test_the_contract_says_revision_6_and_describe_prints_it(self):
         from hublib import describe
         self.assertIn("Part 17, revision 6", CONTRACT.split("\n", 3)[2])
-        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (6, 6, 1, 1))
+        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (6, 6, 2, 2))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (6, 1))
+        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (6, 2))
         decisions = (REPO / "docs" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("Amendments to part 17 after the first two adoptions, 2026-12-08", decisions)
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)

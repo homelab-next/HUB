@@ -173,7 +173,7 @@ class Loop(unittest.TestCase):
         doc = data(self.d["plans-2"])
         retire = next(r for r in doc["proposed"] if r["cause"]["id"] == self.one.retire_lesson)
         added = next(c for c in doc["changes"] if c["cause"].get("id") == "dec-c2-owner")
-        [gap] = [g for g in doc["gaps"] if g["text"] == "these concern the same item and may not all be wanted"]
+        [gap] = [g for g in doc["gaps"] if g["text"] == "these concern STEP-0001 and may not all be wanted"]
         self.assertEqual(sorted(gap["items"]), sorted([retire["id"], added["item"]]))
         step = next(i for i in doc["items"] if i["id"] == "STEP-0001")
         named = sorted(b["id"] for b in step["beside"] if b["label"] == "Also about this item")

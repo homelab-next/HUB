@@ -664,7 +664,8 @@ class Kit:
     # ---- revision 6: delegated decisions (docs/revision-6.md)
     ACT, LIST_ID, LEVEL_ID, ROLE = "ACT-01", "ACTIONS-0001", "LEVEL-0001", "kit-role"
     SAME_ID_A, SAME_ID_B = "PRP-0101", "PRP-0102"
-    SAME_GAP = "these concern the same item and may not all be wanted"
+    SAME_GAP = "these concern {} and may not all be wanted"          # {} is the ID of the item they concern (Q2)
+    SAME_CLOSES = "decide which of them is wanted; deciding one does not decide the other"
 
     def _delegation_off(self):
         """(whether the delegation rules are not run, why): the module that writes the lessons, and a module no item of which a lesson can change,
@@ -862,8 +863,8 @@ class Kit:
 
     def rule_same_item(self):
         """Revision 6: when two or more of the module's own rows that came from lessons or proposals concern the same item, each carries a `beside` row
-        `Also about this item` naming the others (ID and text), and the document holds ONE gap for a person, `these concern the same item and may
-        not all be wanted`, with `items`. The module does not choose between them. The kit hands in two lessons that name one item in `concerns`;
+        `Also about this item` naming the others (ID and text), and the document holds ONE gap for a person, `these concern <ID> and may
+        not all be wanted` (the ID of the item, Q2), whose `closes` is `decide which of them is wanted; deciding one does not decide the other`, with `items`. The module does not choose between them. The kit hands in two lessons that name one item in `concerns`;
         a module that makes no two rows about one item from them has nothing to name, and passes with a note. The rows beside each other are those
         waiting or applied in THIS document (a row applied earlier and only carried is not named); they sit on the concerned item, naming every such
         row, and are made afresh for each document, never carried."""
@@ -893,9 +894,12 @@ class Kit:
             if not any(b.get("id") == row["id"] and "input" not in b and row["text"][:40] in b.get("text", "") for b in named):
                 return False, (f"the row {row['id']} is about the item {item['id']}, which other rows are about, and no `Also about this item` row of the item "
                                "names it (`{label, id, text}`, the ID of a row of this document, no `input`, its text)")
-        gaps = [g for g in second["gaps"] if g.get("for") == "person" and g.get("text") == self.SAME_GAP]
+        gaps = [g for g in second["gaps"] if g.get("for") == "person" and g.get("text") == self.SAME_GAP.format(item["id"])]
         if len(gaps) != 1 or not {r["id"] for r in rows} <= set(gaps[0].get("items", [])):
-            return False, f"rows about the same item are ONE gap for a person with the text `{self.SAME_GAP}` and `items` naming the row IDs"
+            return False, (f"rows about the same item are ONE gap for a person with the text `{self.SAME_GAP.format(item['id'])}` (the ID of the item they concern) "
+                           "and `items` naming the row IDs")
+        if gaps[0].get("closes") != self.SAME_CLOSES:
+            return False, f"the gap about rows on the same item says what closes it in the words `{self.SAME_CLOSES}`"
         code, third_path, third = self.document([*self.inputs, lessons, second_path], T3, self.folder("same-item-again"))
         if third is not None:          # P3: made afresh: a row carried from the second document is not kept beside the new one
             if self.judged[third_path][0]:

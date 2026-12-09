@@ -689,3 +689,11 @@ For a library's builder. The designer's rulings P1 to P9 (`docs/revision-6.md`, 
 8. **P8, the kit.** It fails a module that leaves a list or level record under `unused`; its same-item rule hands in two lessons that become NEW items and name an existing one in `concerns`, then a later document that must hold no row carried from the earlier one; its delegation rules say `not run: <why>` where `phase.lessons` is `none`; its below-the-level rule also hands in a decision that is not whole.
 9. **P9, the form.** The plain `hub decision new` form offers `origin` and `as_role` in comments (HUB's form; if you print your own, do the same).
 
+## 13. What changed from 6.1 to 6.2 (`part17_patch: 2`)
+
+For a library's builder. Two rulings (`docs/revision-6.md`, section 11). Take HUB's `phasedoc.py` and `contract-17.md` again and say `part17_patch: 2`; `records.py`, `inputs.py` and `registry.py` are unchanged (re-copy them only if your copy differs).
+
+1. **Re-vendor** `phasedoc.py` and `contract-17.md` byte for byte (import lines apart), and put `part17_patch: 2` in your `describe`. The spine now keeps the document's own `made_at` whole when it sets strings aside, so a short number in a `beside` text no longer reads as a broken clock time. Nothing in your module changes for this.
+2. **The one wording to change.** If your module makes the same-item gap, it now reads `these concern <ID> and may not all be wanted`, where `<ID>` is the item the rows concern (the item of your document, or the `<token>:<ID>` the lessons name when it is not one), and its `closes` is `decide which of them is wanted; deciding one does not decide the other`. `items` stays the row IDs. The kit checks the new words in `rows-about-the-same-item-are-named-beside-each-other`.
+
+Nothing else changes.
