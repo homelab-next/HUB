@@ -6,7 +6,7 @@ is not open, decisions and attention are different lists, and what was asked, do
 
 import re
 
-from . import authority as authority_module, danger, inputs, owed as owed_module, records, registry as registry_module
+from . import authority as authority_module, danger, inputs, orient as orient_module, owed as owed_module, records, registry as registry_module
 from .text import one_line, shown
 
 COMMAND = "[a command: see the document]"
@@ -114,20 +114,25 @@ def _waiting(live, decisions, order):
             held = next((r for r in _dicts(doc.data.get("proposed")) if r.get("id") == ident), None)
             about = held.get("item") if held and isinstance(held.get("item"), str) else ident          # the item of the document the row concerns
             row = {"document": doc.name, "id": ident, "text": _s(text, 200), "decision": None, "about": _s(about, 60)}
+            sender = next((d for t, d in live.items() if t != doc.token and any(
+                i.get("id") in sources - {ident} and i.get("state") == "retired" for i in _dicts(d.data.get("items")))), None)
             if named:
                 counted = any(n[1] for n in named)
                 effects = {r.get("effect") for r in _dicts(doc.data.get("read")) if r.get("id") in ids}
                 row["decision"] = NOT_COUNTED if not counted or "counts-for-nothing" in effects else \
                     f"decided, and {doc.token} has not yet marked it applied or rejected"
-            else:
-                sender = next((d for t, d in live.items() if t != doc.token and any(
-                    i.get("id") in sources - {ident} and i.get("state") == "retired" for i in _dicts(d.data.get("items")))), None)
-                if sender is not None:
+                if sender is not None and row["decision"] == NOT_COUNTED:         # a decision that did not count does not keep a retired proposal waiting
                     row["sender"] = sender.name
                     if (doc.name, ident) not in seen:
                         seen.add((doc.name, ident))
                         withdrawn.append(row)
                     continue
+            elif sender is not None:
+                row["sender"] = sender.name
+                if (doc.name, ident) not in seen:
+                    seen.add((doc.name, ident))
+                    withdrawn.append(row)
+                continue
             waiting.append(row)
     return waiting, withdrawn
 
@@ -280,7 +285,7 @@ def build(case, loop, commands=None):
         notes.append(f"{len(damaged_runs)} file(s) in runs/ could not be read as run records: " + ", ".join(_s(n, 60) for n in damaged_runs[:5]))
     data = {"case": {"id": case.id, "name": _s(case.meta.get("name")), "opened_at": case.meta.get("opened_at")},
             "loop": None, "standing": None, "moved_on": None, "documents": [], "left_out": [], "waiting": [], "withdrawn": [], "gaps": [],
-            "attention": [], "work": {"plans": None, "others": []},
+            "attention": [], "direction": None, "work": {"plans": None, "others": []},
             "damaged": {"documents": [_s(n, 100) for n in damaged_docs], "runs": [_s(n, 100) for n in damaged_runs]},
             "runs": len(runs)}
     if loop is not None:
@@ -311,6 +316,7 @@ def build(case, loop, commands=None):
     decisions, outcomes = _decisions(case, reg), _outcomes(case, reg)
     data["waiting"], data["withdrawn"] = _waiting(live, decisions, order)
     data["delegated"] = authority_module.delegated(case, reg)
+    data["direction"] = orient_module.direction(case)
     data["gaps"] = _gaps(order)
     data["attention"] = _attention(docs, order)
     data["work"] = {"plans": _plan_work(case, reg, docs, live, outcomes), "others": _other_work(reg, docs, live, outcomes)}
@@ -390,7 +396,10 @@ def text_of(data):
             lines.append(f"  ... and {len(data['delegated']) - 10} more")
     if data["withdrawn"]:
         lines.append("  withdrawn by its sender, so not waiting:")
-        lines += [f"    {r['document']}  {r['id']}  {r['text']}  (retired in {r['sender']})" for r in data["withdrawn"]]
+        lines += [f"    {r['document']}  {r['id']}  {r['text']}  (withdrawn by its sender: retired in {r['sender']})"
+                  + ("; a decision was handed in and did not count" if r["decision"] else "") for r in data["withdrawn"]]
+    lines.append("")
+    lines += orient_module.direction_lines(data["direction"])
     lines.append("")
     lines.append("gaps a person can close:")
     for g in data["gaps"]:
