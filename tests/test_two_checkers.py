@@ -487,6 +487,21 @@ class Delegation(unittest.TestCase):
 class Patch1(unittest.TestCase):
     """Revision 6 patch 1 (docs/revision-6.md, section 10): both checkers hold the same line on P3, P5 and P6."""
 
+    def test_a_supersede_reads_the_items_of_the_document_it_supersedes_for_an_entry_with_about_kind(self):
+        """The decision's lesson names an item that only the superseded document holds: an entry with `about_kind` must still fit (both checkers)."""
+        work = tmp(self)
+        sc = dc.scene(work, dc.v_concerns_a_superseded_item)
+        out = work / "super"
+        out.mkdir()
+        code, text, err = dc.run_module([*sc["inputs"], "--supersede", "--made-at", dc.T2, "--out", out])
+        self.assertIn(code, (0, 3), err)
+        path = out / phasedoc.file_name("notes", dc.T2)
+        doc = phasedoc.parse(path)[0]
+        row = next(r for r in doc["read"] if r["kind"] == "decision")
+        self.assertEqual(row["effect"], "applied", row)
+        mine, theirs = agree(self, path, [*sc["inputs"]], label="supersede")
+        self.assertEqual((mine[0], theirs[0]), ([], []))
+
     def test_p3_the_also_about_this_item_rows_name_rows_of_this_document(self):
         work = tmp(self)
         lessons, first, second = dc.same_item_scene(work)

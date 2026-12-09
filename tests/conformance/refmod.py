@@ -445,7 +445,7 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
                          "closes": "write a proposal for each line that is to become a note", "for": "person"})
     proposed = [p for p in proposed.values() if p["item"] in items and items[p["item"]]["state"] != "retired"
                 or p["item"] is None and items.get(p["id"], {}).get("state") == "proposed"]
-    if "same-item-silent" not in brk:                # revision 6: rows that concern the same item name each other, and ONE gap asks a person
+    if "same-item-silent" not in brk:                # revision 6: rows that concern the same item (waiting, or applied in THIS document: an earlier applied row is only an item) name each other on the item, and ONE gap asks a person
         about_rows = {}                              # the existing item -> the rows (of lessons and proposals, here) that concern it
         for ident, concerned in lesson_notes.items():
             row_note = items.get(ident)

@@ -864,7 +864,9 @@ class Kit:
         """Revision 6: when two or more of the module's own rows that came from lessons or proposals concern the same item, each carries a `beside` row
         `Also about this item` naming the others (ID and text), and the document holds ONE gap for a person, `these concern the same item and may
         not all be wanted`, with `items`. The module does not choose between them. The kit hands in two lessons that name one item in `concerns`;
-        a module that makes no two rows about one item from them has nothing to name, and passes with a note."""
+        a module that makes no two rows about one item from them has nothing to name, and passes with a note. The rows beside each other are those
+        waiting or applied in THIS document (a row applied earlier and only carried is not named); they sit on the concerned item, naming every such
+        row, and are made afresh for each document, never carried."""
         off, why = self._delegation_off()
         if off:
             return True, why

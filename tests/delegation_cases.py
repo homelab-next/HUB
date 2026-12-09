@@ -101,6 +101,11 @@ def v_concerns_the_legend(p):
     p["about"] = {"library": "notes", "kind": "word", "change": "add-prerequisite"}
 
 
+def v_concerns_a_superseded_item(p):
+    """The lesson names NOTE-001, an item of the first document that a supersede of it does not hold again (kind `note`, as the entry asks)."""
+    p["concerns"] = ["notes:NOTE-001"]
+
+
 def v_concerns_the_legend_kind_mismatch(p):
     p["concerns"] = ["notes:" + LEGEND_ID]
     p["about"] = {"library": "notes", "kind": "word", "change": "add-prerequisite"}          # the entry still asks for `note`

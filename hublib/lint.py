@@ -2187,7 +2187,7 @@ def _known_items(data, token, leaves, reg):
     """{ID: kind} of the items of this document and of the documents of this module among the inputs."""
     known = {}
     for leaf in leaves:
-        if leaf.kind == "document" and isinstance(leaf.value, dict) and reg is not None and reg.find(leaf.value.get("library")) is reg.find(token):
+        if leaf.kind == "phase-document" and isinstance(leaf.value, dict) and reg is not None and reg.find(leaf.value.get("library")) is reg.find(token):
             known.update({i.get("id"): i.get("kind") for i in leaf.value.get("items") or [] if isinstance(i, dict)})
     known.update({i.get("id"): i.get("kind") for i in data.get("items") or [] if isinstance(i, dict)})
     return known
