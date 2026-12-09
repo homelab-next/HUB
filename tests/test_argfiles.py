@@ -16,7 +16,7 @@ WRAPPER = '''import json, subprocess, sys
 log, listed, ref, args = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 if args[:1] == ["describe"]:
     said = json.loads(subprocess.run([sys.executable, "-B", ref, "describe", "--json"], capture_output=True).stdout)
-    said.update(part17_revision=6, part17_patch=1)
+    said.update(part17_revision=6, part17_patch=2)
     if listed != "-":
         said["commands"] = [{"name": "phase", "arguments": [x for x in listed.split(",") if x]}]
     print(json.dumps(said))

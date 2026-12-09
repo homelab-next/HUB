@@ -18,7 +18,7 @@ WRAPPER = '''import json, subprocess, sys
 ref, args = sys.argv[1], sys.argv[2:]
 if args[:1] == ["describe"]:
     said = json.loads(subprocess.run([sys.executable, "-B", ref, "describe", "--json"], capture_output=True).stdout)
-    said.update(part17_revision=6, part17_patch=1)
+    said.update(part17_revision=6, part17_patch=2)
     print(json.dumps(said))
     sys.exit(0)
 sys.exit(subprocess.run([sys.executable, "-B", ref, *args]).returncode)
@@ -308,7 +308,7 @@ class Steps(unittest.TestCase):
     def test_what_a_module_prints_as_its_name_is_checked(self):
         case, _, _ = made(self)
         work = tmp(self)
-        wrapper = write(work, "lie.py", "import sys\nargs = sys.argv[1:]\nif args[:1] == ['describe']:\n    print('{\"library\": \"notes\", \"part17_revision\": 6, \"part17_patch\": 1}')\nelse:\n    print('../../etc/passwd')\n")
+        wrapper = write(work, "lie.py", "import sys\nargs = sys.argv[1:]\nif args[:1] == ['describe']:\n    print('{\"library\": \"notes\", \"part17_revision\": 6, \"part17_patch\": 2}')\nelse:\n    print('../../etc/passwd')\n")
         tab = write(work, "lie.toml", f'notes = ["{sys.executable}", "{wrapper}"]\n')
         code, doc, err = inproc_json(["loop", "step", case, "--commands", tab, "--made-at", TIMES[0]])
         self.assertEqual(code, 1)
