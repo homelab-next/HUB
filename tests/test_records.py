@@ -223,5 +223,53 @@ class Reader(unittest.TestCase):
                 records.locate(odd if isinstance(odd, dict) else {}, {"items": [5]}) if False else None
 
 
+
+class Patch1Kinds(unittest.TestCase):
+    """6.1 P1: `counts` is handed the kinds of every item the row concerns."""
+
+    def decide(self, kinds, entry_kind="step", restraint=None):
+        from . import delegation_cases as dc
+        from hublib import inputs, registry
+        import json
+        work = tmp(self)
+        listing = json.loads(json.dumps(dc.LIST))
+        listing["action"][0]["library"] = "plans"
+        if entry_kind:
+            listing["action"][0]["about_kind"] = entry_kind
+        else:
+            listing["action"][0].pop("about_kind")
+        if restraint:
+            listing["restraint"] = [restraint]
+        path = write(work, "actions.json", listing)
+        level = write(work, "level.json", dc.LEVEL)
+        found = inputs.read_all([path, level], registry.default())
+        rec = {"schema": "phase-decision/1", "id": "d", "about": {"library": "learn", "item": "PRP-1", "item_sha256": "0" * 64}, "decision": "accept",
+               "by": "model:x", "made_at": dc.DECIDED, "as_role": dc.ROLE,
+               "under": {"actions": "ACTIONS-0001", "actions_sha256": inputs.read_input(path).sha256, "entry": "ACT-01", "level": "routine"}}
+        listing["action"][0]["change"] = "add-prerequisite"
+        return records.counts(rec, {"library": "plans", "kinds": kinds, "change": "add-prerequisite"}, found)
+
+    def test_every_item_must_fit_an_entry_and_a_restraint_applies_if_any_does(self):
+        self.assertTrue(self.decide(["step", "step"])[0])
+        said = self.decide(["step", "limit"])
+        self.assertEqual((said[0], said[1].endswith("does not match: about_kind")), (False, True))
+        said = self.decide(["step"], restraint={"id": "RST-1", "what": "x", "library": "plans", "about_kind": "limit", "never": True, "checked_by": "nothing"})
+        self.assertTrue(said[0])
+        said = self.decide(["step", "limit"], entry_kind="step", restraint={"id": "RST-1", "what": "x", "library": "plans", "about_kind": "limit", "never": True,
+                                                                       "checked_by": "nothing"})
+        self.assertIn("RST-1", said[1])
+
+    def test_where_no_item_can_be_found_an_entry_with_a_kind_does_not_fit_and_says_so(self):
+        said = self.decide([])
+        self.assertEqual(said[0], False)
+        self.assertIn("could not be told", said[1])
+        self.assertTrue(self.decide([], entry_kind=None)[0])
+
+    def test_the_plain_decision_form_offers_the_origin_words(self):
+        form = records.form("decision", library="notes", id="NOTE-001", sha256="0" * 64)
+        self.assertIn("directed, recommended-approved, recommended-modified, recommended-rejected, delegated", form)
+        self.assertIn("# as_role", form)
+
+
 if __name__ == "__main__":
     unittest.main()

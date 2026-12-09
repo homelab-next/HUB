@@ -484,6 +484,59 @@ class Delegation(unittest.TestCase):
                     self.assertTrue(records.problems(record), name)
 
 
+class Patch1(unittest.TestCase):
+    """Revision 6 patch 1 (docs/revision-6.md, section 10): both checkers hold the same line on P3, P5 and P6."""
+
+    def test_p3_the_also_about_this_item_rows_name_rows_of_this_document(self):
+        work = tmp(self)
+        lessons, first, second = dc.same_item_scene(work)
+        data = phasedoc.parse(second)[0]
+        legend = next(i for i in data["items"] if i["id"] == dc.LEGEND_ID)
+        also = [b for b in legend["beside"] if b["label"] == "Also about this item"]
+        self.assertEqual(sorted(b["id"] for b in also), sorted(r["id"] for r in data["proposed"] if r["cause"]["kind"] == "lesson"))
+        self.assertTrue(all("input" not in b for b in also))
+        gaps = [g for g in data["gaps"] if g["text"] == "these concern the same item and may not all be wanted"]
+        self.assertEqual([sorted(g["items"]) for g in gaps], [sorted(b["id"] for b in also)])
+        self.assertEqual(agree(self, second, [lessons, first])[1], ([], []))
+
+        def edit(change):
+            def run(d):
+                for i in d["items"]:
+                    for b in i.get("beside", []):
+                        if b["label"] == "Also about this item":
+                            change(b)
+                            return
+            return run
+        for name, fn in (("an input", edit(lambda b: b.update(input="1" * 64))), ("an id that is no row", edit(lambda b: b.update(id="NOTE-999"))),
+                         ("no id", edit(lambda b: b.pop("id")))):
+            with self.subTest(name):
+                broken = write(tmp(self), second.name, phasedoc.render(phasedoc.seal(_changed(data, fn))))
+                mine, theirs = agree(self, broken, [lessons, first], label=name)
+                self.assertTrue(mine[0] and theirs[0], name)
+
+    def test_p5_p6_a_reworded_reason_and_a_decision_not_whole_that_is_read_are_refused_by_both(self):
+        for flag, vary in (("reason-reworded", dc.v_nolist), ("whole-ignored", dc.v_hash_not_a_hash)):
+            with self.subTest(flag):
+                work = tmp(self)
+                sc = dc.scene(work, vary)
+                out = work / "wrong"
+                out.mkdir()
+                import subprocess
+                done = subprocess.run([*dc.REFMOD, "--break", flag, "phase", *map(str, sc["inputs"]), "--case", "C-0001", "--made-at", dc.T2, "--out", str(out)],
+                                      capture_output=True, timeout=120)
+                self.assertIn(done.returncode, (0, 3), done.stderr.decode())
+                mine, theirs = agree(self, out / phasedoc.file_name("notes", dc.T2), [*sc["inputs"]], label=flag)
+                self.assertTrue(mine[0] and theirs[0], flag)
+
+    def test_p6_a_decision_not_whole_is_unused_with_fault_true_and_has_no_read_row(self):
+        work = tmp(self)
+        sc = dc.scene(work, dc.v_hash_not_a_hash)
+        path, doc = dc.second(sc)
+        self.assertEqual([r for r in doc["read"] if r["kind"] == "decision"], [])
+        self.assertTrue(any(u["name"] == "decision.json" and u["fault"] is True for u in doc["unused"]))
+        self.assertEqual(agree(self, path, sc["inputs"])[1], ([], []))
+
+
 def _run_broken(sc, out, name):
     """The reference module broken on purpose, handed the whole scene."""
     flag = {"below": "level-ignored", "never": "restraint-ignored", "notaperson": "list-ignored", "nolist": "list-ignored", "level": "level-ignored",

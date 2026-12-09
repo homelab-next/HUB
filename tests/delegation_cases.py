@@ -7,10 +7,11 @@ import subprocess
 import sys
 
 from hublib import inputs, phasedoc, records, registry
-from .conformance import story
+from .conformance import refmod, story
 from .support import write
 
 REFMOD = [sys.executable, "-B", str(story.REFMOD)]
+LEGEND_ID = refmod.LEGEND[0]
 T1, T2 = "2026-12-14T09:00:00Z", "2026-12-16T09:00:00Z"
 DECIDED = "2026-12-15T09:00:00Z"
 LESSON, ROLE = "PRP-0001", "loop-manager"
@@ -24,10 +25,10 @@ LEVEL = {"schema": "hub-level/1", "id": "LEVEL-0001", "level": "routine", "set_b
 RESTRAINT = {"id": "RST-01", "what": "No delegate decides anything", "library": "*", "never": True, "checked_by": "hub decide check"}
 
 
-def lesson_document(folder):
+def lesson_document(folder, concerns=None):
     """The LEARN-shaped document with one lesson for `notes`: it asks for a change and its `Change` row says `add-prerequisite`."""
     item = phasedoc.new_item(LESSON, "proposal", "Add a prerequisite to the weekly note.", state="proposed", for_="notes", asks="change",
-                             shown=[{"label": "Change", "text": "add-prerequisite"}], carried=True)
+                             shown=[{"label": "Change", "text": "add-prerequisite"}], concerns=concerns, carried=True)
     row = {"id": LESSON, "item": None, "change": "added", "text": item["text"], "carried": True,
            "cause": {"kind": "proposal", "input": "1" * 64, "id": "scene-proposal", "name": "proposal.toml"}}
     text = phasedoc.make({"library": "learn", "version": "0.1.0", "case": "C-0001", "made_at": T1, "headline": "One lesson for notes.", "built_from": [],
@@ -49,16 +50,17 @@ def scene(work, vary=None):
     record (the decision), inputs (what the second call is handed)."""
     folder = work / "scene"
     folder.mkdir()
-    lesson, item = lesson_document(folder)
-    code, out, err = run_module([lesson, "--made-at", T1, "--out", folder])
-    first = folder / phasedoc.file_name("notes", T1)
-    assert code in (0, 3) and first.is_file(), err
-    parts = {"list": copy.deepcopy(LIST), "levels": [copy.deepcopy(LEVEL)], "no_list": False, "hash": None,
-             "decision": {"schema": "phase-decision/1", "id": "dec-1", "about": {"library": "learn", "item": LESSON, "item_sha256": item["sha256"]},
+    parts = {"list": copy.deepcopy(LIST), "levels": [copy.deepcopy(LEVEL)], "no_list": False, "hash": None, "concerns": None, "about": dict(ABOUT),
+             "decision": {"schema": "phase-decision/1", "id": "dec-1", "about": {"library": "learn", "item": LESSON, "item_sha256": ""},
                           "decision": "accept", "by": "model:helper", "made_at": DECIDED, "origin": "delegated", "as_role": ROLE,
                           "under": {"actions": "ACTIONS-0001", "actions_sha256": "", "entry": "ACT-01", "level": "routine"}}}
     if vary:
         vary(parts)
+    lesson, item = lesson_document(folder, parts["concerns"])
+    parts["decision"]["about"]["item_sha256"] = item["sha256"]
+    code, out, err = run_module([lesson, "--made-at", T1, "--out", folder])
+    first = folder / phasedoc.file_name("notes", T1)
+    assert code in (0, 3) and first.is_file(), err
     files = []
     if not parts["no_list"]:
         files.append(write(folder, "actions.json", parts["list"]))
@@ -70,7 +72,7 @@ def scene(work, vary=None):
         under["actions_sha256"] = parts["hash"] or (inputs.read_input(files[0]).sha256 if files else "f" * 64)
     path = write(folder, "decision.json", decision)
     return {"lesson": lesson, "first": first, "files": files, "decision": path, "record": decision, "inputs": [lesson, first, *files, path],
-            "folder": folder}
+            "folder": folder, "about": parts["about"]}
 
 
 def second(sc, made_at=T2):
@@ -84,11 +86,24 @@ def second(sc, made_at=T2):
 
 
 def about_item(sc):
-    return dict(ABOUT)
+    return dict(sc["about"])
 
 
 def authority_of(sc):
     return inputs.read_all([*sc["files"]], registry.default())
+
+
+def v_concerns_the_legend(p):
+    """P1: the lesson names an EXISTING item (the legend, a `word`) in `concerns`: that item's kind is what an entry's about_kind meets, not the kind
+    of the new note the lesson becomes."""
+    p["concerns"] = ["notes:" + LEGEND_ID]
+    p["list"]["action"][0]["about_kind"] = "word"
+    p["about"] = {"library": "notes", "kind": "word", "change": "add-prerequisite"}
+
+
+def v_concerns_the_legend_kind_mismatch(p):
+    p["concerns"] = ["notes:" + LEGEND_ID]
+    p["about"] = {"library": "notes", "kind": "word", "change": "add-prerequisite"}          # the entry still asks for `note`
 
 
 def v_person(p):
@@ -108,6 +123,11 @@ def v_nounder(p):
 
 def v_hash(p):
     p["hash"] = "0" * 64
+
+
+def v_hash_not_a_hash(p):
+    """P6: the decision's `under.actions_sha256` is no hash: the decision is not well formed."""
+    p["decision"]["under"]["actions_sha256"] = "not-a-hash"
 
 
 def v_notaperson(p):
@@ -216,6 +236,8 @@ def v_no_level_record(p):
 TABLE = [
     ("a delegate's decision under an entry at the level in force", None, True, "allowed by ACT-01 at level routine"),
     ("a person", v_person, True, "a person decided"),
+    ("P1: the item the lesson names in concerns is the item (its kind fits)", v_concerns_the_legend, True, "allowed by ACT-01"),
+    ("P1: the item the lesson names in concerns is the item (its kind does not fit)", v_concerns_the_legend_kind_mismatch, False, "does not match: about_kind"),
     ("no list", v_nolist, False, "no list of authorized actions was handed in"),
     ("no under", v_nounder, False, "names no list"),
     ("the wrong hash", v_hash, False, "names no list"),
@@ -245,3 +267,36 @@ TABLE = [
     ("an unusable entry (a level word the list does not hold)", v_unusable_level_word, False, "not usable"),
     ("unknown keys are kept and read by nobody", v_unknown_key, True, ""),
 ]
+
+
+SAME_A, SAME_B = "PRP-0101", "PRP-0102"
+
+
+def two_lessons_about(folder, item_id):
+    """A LEARN-shaped document with two lessons for `notes`, both naming the existing item `item_id` in `concerns` (the rows they become are NEW notes)."""
+    items, rows = [], []
+    for ident, text in ((SAME_A, "Look again at the first source."), (SAME_B, "Look again at the second source.")):
+        one = phasedoc.new_item(ident, "proposal", text, state="proposed", for_="notes", asks="change", concerns=["notes:" + item_id], carried=True)
+        items.append(one)
+        rows.append({"id": ident, "item": None, "change": "added", "text": text, "carried": True,
+                     "cause": {"kind": "proposal", "input": "1" * 64, "id": "scene-" + ident, "name": "proposal.toml"}})
+    path = folder / phasedoc.file_name("learn", T1)
+    path.write_text(phasedoc.make({"library": "learn", "version": "0.1.0", "case": "C-0001", "made_at": T1, "headline": "Two lessons about one item.",
+                                   "built_from": [], "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": rows,
+                                   "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []}, strict=False), encoding="utf-8")
+    return path
+
+
+def same_item_scene(work):
+    """(the two-lessons document, the first notes document, the second): the second names the two rows beside the legend and holds ONE gap."""
+    folder = work / "same"
+    folder.mkdir()
+    lessons = two_lessons_about(folder, LEGEND_ID)
+    code, out, err = run_module([lessons, "--made-at", T1, "--out", folder])
+    assert code in (0, 3), err
+    first = folder / phasedoc.file_name("notes", T1)
+    (folder / "out").mkdir()
+    code, out, err = run_module([lessons, first, "--made-at", T2, "--out", folder / "out"])
+    assert code in (0, 3), err
+    second = folder / "out" / phasedoc.file_name("notes", T2)
+    return lessons, first, second

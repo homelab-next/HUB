@@ -83,7 +83,11 @@ def who(doc, row_id, loaded, live, registry=None):
         change = next((r.get("text") for r in item.get("shown", []) if isinstance(r, dict) and r.get("label") == "Change"), None)
         kind = None
         there = live.get(target)
-        for held in there.data.get("proposed", []) if there is not None else []:
+        ours = {i.get("id"): i.get("kind") for i in (there.data.get("items", []) if there is not None else []) if isinstance(i, dict)}
+        named = phasedoc.lesson_concerns(item, target, set(ours))                     # P1 (1): an existing item the lesson names in `concerns`
+        if named:
+            kind = ours[named[0]]
+        for held in [] if named else there.data.get("proposed", []) if there is not None else []:
             if isinstance(held, dict) and any(isinstance(c, dict) and c.get("kind") == "lesson" and c.get("id") == item["id"]
                                               for c in [held.get("cause"), *(held.get("also") if isinstance(held.get("also"), list) else [])]):
                 own = next((i for i in there.data.get("items", []) if i.get("id") == (held.get("item") or held.get("id"))), None)
@@ -100,6 +104,10 @@ def who(doc, row_id, loaded, live, registry=None):
             lesson = found[0][1]
             about = {"library": found[0][2], "item": lesson["id"], "item_sha256": lesson.get("sha256") or "0" * 64}
             change = next((r.get("text") for r in lesson.get("shown", []) if isinstance(r, dict) and r.get("label") == "Change"), None)
+            ours = {i.get("id"): i.get("kind") for i in doc.data.get("items", []) if isinstance(i, dict)}
+            named = phasedoc.lesson_concerns(lesson, doc.token, set(ours))                  # P1 (1)
+            if named:
+                kind = ours[named[0]]
     for listing, digest in lists:
         word, _ = records.level_in_force(listing, levels, FAR)
         out["level"] = word

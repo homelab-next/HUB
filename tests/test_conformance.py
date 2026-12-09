@@ -82,6 +82,10 @@ CAUGHT_BY = {
     "list-ignored": "a-list-no-person-issued-counts-for-nothing",
     "person-needs-list": "a-persons-decision-counts-whatever-the-list-says",
     "same-item-silent": "rows-about-the-same-item-are-named-beside-each-other",
+    "same-item-carried": "rows-about-the-same-item-are-named-beside-each-other",
+    "whole-ignored": "a-delegates-decision-below-the-level-counts-for-nothing",
+    "reason-reworded": "a-delegates-decision-below-the-level-counts-for-nothing",
+    "authority-unused": "a-delegates-decision-counts-under-an-entry-at-the-level-in-force",
     "catalogue-fault": "a-catalogue-is-an-input",
     "no-help": "phase-help-works",
 }

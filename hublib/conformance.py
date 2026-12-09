@@ -732,6 +732,16 @@ class Kit:
         problems = self.judged[second_path][0]
         return (not problems), "; ".join(problems[:3])
 
+    @staticmethod
+    def _authority_unused(second):
+        """P8: the names of a list of authorized actions or a level record that the document set aside under `unused` (a module reads both: never unused)."""
+        out = []
+        for row in second.get("unused", []):
+            for name in [row.get("name"), *(row.get("names") or [])]:
+                if isinstance(name, str) and (name.endswith("actions.toml") or name.endswith("level.toml")):
+                    out.append(name)
+        return out
+
     def rule_delegate_counts(self):
         """Revision 6: a model's decision under an entry of a list a person issued, made at a level at or above the entry's, COUNTS: it is applied as a
         person's accept would be (the row goes and the item changes, or the row waits with `nothing-to-change` where the module cannot apply it), the
@@ -746,6 +756,8 @@ class Kit:
         problems = self.judged[second_path][0]
         if problems:
             return False, "; ".join(problems[:3])
+        if self._authority_unused(second):
+            return False, "a list of authorized actions or a level record is listed under `unused`: a module reads both"
         if len(said) != 1 or said[0]["effect"] not in ("applied", "nothing-to-change"):
             return False, "a delegate's decision that counts is not `read` as a person's accept is (applied, or nothing-to-change where the module cannot apply it)"
         if said[0].get("under") != {"entry": self.ACT, "level": "routine"}:
@@ -770,7 +782,28 @@ class Kit:
         got, why = self._delegated_cycle("below", from_level="raised", level="routine")
         if got is None:
             return False, why
-        return self._counts_for_nothing(got, "is made below the level its entry allows")
+        ok, why = self._counts_for_nothing(got, "is made below the level its entry allows")
+        if not ok:
+            return ok, why
+        return self._malformed_decision()
+
+    def _malformed_decision(self):
+        """6.1 P6: a decision that is not well formed (here its `under` holds no list hash) is not asked of the rule: it is under `unused` with
+        `fault: true` and has NO `read` row."""
+        lesson, item, code, path, first = self._lesson_cycle1()
+        if first is None:
+            return False, "no document"
+        listed, marked, sha = self._authority("whole")
+        decision = self._delegate_decision(item, "whole", "not-a-hash")
+        code, second_path, second = self.document([*self.inputs, lesson, listed, marked, decision, path], self.T2, self.folder("delegate-whole-out"))
+        if second is None:
+            return False, f"a decision that is not well formed gave exit {code} and no document"
+        if [r for r in second["read"] if r["kind"] == "decision"]:
+            return False, "a decision that is not well formed is not read: it has no `read` row"
+        if not any(r["name"] == "whole.toml" and r["fault"] is True for r in second["unused"]):
+            return False, "a decision that is not well formed is under `unused` with fault: true and the problem"
+        problems = self.judged[second_path][0]
+        return (not problems), "; ".join(problems[:3])
 
     def rule_restraint(self):
         """Revision 6: a restraint with `never` overrides every action."""
@@ -848,22 +881,22 @@ class Kit:
         problems = self.judged[second_path][0]
         if problems:
             return False, "; ".join(problems[:3])
-        about = {}
-        for row in second["proposed"]:
-            if row.get("item") and any(c.get("kind") in ("lesson", "proposal") for c in causes(row)):
-                about.setdefault(row["item"], []).append(row)
-        same = [rows for rows in about.values() if len(rows) >= 2]
-        if not same:
-            return True, "the two lessons made no two rows about one item: nothing to name"
+        wanted = {self.SAME_ID_A, self.SAME_ID_B}
+        rows = [r for r in second["proposed"] if any(c.get("kind") == "lesson" and c.get("id") in wanted for c in causes(r))]
+        held = next((i for i in second["items"] if i["id"] == item["id"]), {})
+        named = [b for b in held.get("beside", []) if b.get("label") == "Also about this item"]
+        if len(rows) < 2:
+            return True, "the two lessons made fewer than two rows: nothing to name"
+        for row in rows:
+            if not any(b.get("id") == row["id"] and "input" not in b and row["text"][:40] in b.get("text", "") for b in named):
+                return False, (f"the row {row['id']} is about the item {item['id']}, which other rows are about, and no `Also about this item` row of the item "
+                               "names it (`{label, id, text}`, the ID of a row of this document, no `input`, its text)")
         gaps = [g for g in second["gaps"] if g.get("for") == "person" and g.get("text") == self.SAME_GAP]
-        for rows in same:
-            held = next((i for i in second["items"] if i["id"] == rows[0]["item"]), {})
-            named = [b for b in held.get("beside", []) if b.get("label") == "Also about this item"]
-            for row in rows:
-                if not any(row["id"] in b.get("text", "") and row["text"][:40] in b.get("text", "") for b in named):
-                    return False, f"the row {row['id']} is about an item other rows are about, and no `Also about this item` row of the item names it with its text"
-            if len(gaps) != 1 or not set(r["id"] for r in rows) <= set(gaps[0].get("items", [])):
-                return False, f"rows about the same item are ONE gap for a person with the text `{self.SAME_GAP}` and `items` naming them"
+        if len(gaps) != 1 or not {r["id"] for r in rows} <= set(gaps[0].get("items", [])):
+            return False, f"rows about the same item are ONE gap for a person with the text `{self.SAME_GAP}` and `items` naming the row IDs"
+        code, third_path, third = self.document([*self.inputs, self._lessons_about_one_item(item["id"]), second_path], T3, self.folder("same-item-again"))
+        if third is not None and self.judged[third_path][0]:          # P3: made afresh: a row carried from the second document names nothing of the third
+            return False, "the next document: " + "; ".join(self.judged[third_path][0][:3])
         return True, ""
 
 

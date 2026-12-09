@@ -124,7 +124,7 @@ SPECS = {
     "not_carried": {"item": (str, 1), "text": (str, 1), "why": (str, 1), "by": (str, 0)},
     "not_taken_in": {"from": (str, 1), "item": (str, 1), "text": (str, 1), "why": (str, 1)},
     "shown": {"label": (str, 1), "text": (str, 1)},
-    "beside": {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)},
+    "beside": {"label": (str, 1), "text": (str, 1), "input": (str, 0), "id": (str, 0)},          # `input` is required but on `Also about this item` (6.1, P3)
     "measure": {"id": (str, 1), "kind": ((str, _N), 1), "indicator": (str, 1), "target": ((int, bool, dict, _N), 1),
                 "target_in_words": ((str, _N), 1)},
     "target": {"op": (str, 1), "value": (int, 1)},
@@ -704,7 +704,10 @@ def _beside_line(it):
     return f"{it.get('id')}: " + "; ".join(f"{r.get('label')}: {_beside_shown(str(r.get('text')))}" for r in rows)
 
 
-def _check_beside(it, where, rep):
+SAME_ITEM_LABEL = "Also about this item"
+
+
+def _check_beside(it, where, rep, row_ids=()):
     r = "17.3"
     rows = it.get("beside")
     if rows is None:
@@ -718,6 +721,12 @@ def _check_beside(it, where, rep):
             rep.hard(r, f"{where}.beside[{j}] needs a label of 1 to {SHOWN_LABEL_CAP} characters")
         if not _line(row.get("text")):
             rep.hard(r, f"{where}.beside[{j}] needs its text in one line")
+        if row.get("label") == SAME_ITEM_LABEL:               # 6.1 P3: a row of THIS document: an id, a text, no input
+            if "input" in row:
+                rep.hard(r, f"{where}.beside[{j}] ({SAME_ITEM_LABEL}) names a row of this document and has no input")
+            if row.get("id") not in row_ids:
+                rep.hard(r, f"{where}.beside[{j}] ({SAME_ITEM_LABEL}) names {row.get('id')!r}, which is not a row of this document")
+            continue
         if not _hex(row.get("input")):
             rep.hard(r, f"{where}.beside[{j}] names its input by the 64-hex hash")
         if "id" in row and not _line(row["id"]):
@@ -886,7 +895,8 @@ def _check_items(data, reg, rep):
         if "legend" in it and it["legend"] is not True:
             rep.hard(r, f"{where} legend must be true when present")
         _check_shown_measure(it, where, rep)
-        _check_beside(it, where, rep)
+        _check_beside(it, where, rep, {x.get('id') for x in data.get('proposed') or [] if isinstance(x, dict)}
+                      | {x.get('item') for x in data.get('changes') or [] if isinstance(x, dict)})
         _check_concerns_under(it, where, rep)
         if "lane" in it:                                              # D6
             if not _line(it["lane"]) or len(it["lane"]) > LANE_CAP:
@@ -2102,69 +2112,124 @@ def _entry_usable(entry, words, reg):
             and _line(entry.get("checked_by")))
 
 
-def _delegation(rec, lib, kind, change, leaves, reg):
-    """(whether the decision counts, the action entry that allows it or None, the level in force or None): the nine steps, in order."""
+_PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]{0,39}")
+
+
+def _decision_faults(rec, reg):
+    """The faults of a decision record as a record (the checks of `check_record`), a list; empty when it is whole."""
+    rep = _Rep()
+    _check_decision(rec, rep, reg)
+    return sorted(rep.p)
+
+
+def _say(word):
+    """A level word or an id as a reason shows it: itself where it is plain; None where it is not (the reason is then not compared word for word)."""
+    return word if _isstr(word) and _PLAIN.fullmatch(word) else None
+
+
+def _delegation(rec, lib, kinds, change, leaves, reg):
+    """(whether the decision counts, the action entry that allows it or None, the level in force or None, the reason or None where it holds a word the
+    checker does not repeat): the nine steps, in order. `kinds`: the kinds of the items the row concerns (6.1, P1), a list."""
     if _principal(rec.get("by")) == "person":
-        return True, None, None
+        return True, None, None, "a person decided"
     lists, levels = _authority(leaves)
     if not lists:
-        return False, None, None
+        return False, None, None, "no list of authorized actions was handed in"
     under = rec.get("under") if isinstance(rec.get("under"), dict) else {}
     named = [lst for lst, digest in lists if _isstr(under.get("actions")) and lst.get("id") == under["actions"] and under.get("actions_sha256") == digest]
     if not named:
-        return False, None, None
+        return False, None, None, "the decision names no list among the inputs: it has no `under`, or the list's id or hash is not one handed in"
     listing = named[0]
     if _principal(listing.get("issued_by")) != "person":
-        return False, None, None
+        return False, None, None, "the list was not issued by a person: it counts for nothing"
     words = [w for w in listing.get("levels") if _isstr(w)] if isinstance(listing.get("levels"), list) else []
     for rst in listing.get("restraint") if isinstance(listing.get("restraint"), list) else []:
-        if not isinstance(rst, dict) or _entry_fits(rst, lib, kind, change, reg, True):
-            return False, None, None                    # never, or words only a person reads: either way, it applies
+        if not isinstance(rst, dict):
+            return False, None, None, "a restraint applies that only a person can read (it is not a table)"
+        if any(_entry_fits(rst, lib, k, change, reg, True) for k in (kinds or [None])):
+            rid = _say(rst.get("id")) if _token(rst.get("id")) else "?"
+            if rid is None:
+                return False, None, None, None
+            return False, None, None, (f"the restraint {rid} applies: never" if rst.get("never") is True
+                                       else f"a restraint applies that only a person can read ({rid})")
     entry = next((e for e in listing.get("action") if isinstance(e, dict) and e.get("id") == under.get("entry")), None) \
         if isinstance(listing.get("action"), list) else None
-    if entry is None or not _entry_usable(entry, words, reg):
-        return False, None, None
-    if entry["decision"] not in ("either", rec.get("decision")) or not _entry_fits(entry, lib, kind, change, reg, False):
-        return False, None, None
+    if entry is None:
+        return False, None, None, "the entry the decision names is not in the list"
+    if not _entry_usable(entry, words, reg):
+        return False, None, None, None
+    eid = _say(entry.get("id"))
+    if entry["decision"] not in ("either", rec.get("decision")):
+        return False, None, None, f"the entry {eid} does not match: decision" if eid else None
+    if "about_kind" in entry and not kinds:
+        return False, None, None, f"the entry {eid} does not match: about_kind (the item the row concerns could not be told)" if eid else None
+    for k in kinds or [None]:
+        if not _entry_fits(entry, lib, k, change, reg, False):
+            for key, have in (("library", None), ("about_kind", k), ("change", change)):
+                if key == "library":
+                    if not _entry_fits({"library": entry.get("library", "*")}, lib, None, None, reg, False):
+                        return False, None, None, f"the entry {eid} does not match: library" if eid else None
+                elif key in entry and entry[key] != have:
+                    return False, None, None, f"the entry {eid} does not match: {key}" if eid else None
+            return False, None, None, None
     if entry["role"] != "*" and entry["role"] != rec.get("as_role"):
-        return False, None, None
+        return False, None, None, f"the entry {eid} does not match: role" if eid else None
     level = _level_in_force(listing, levels, rec.get("made_at"))
-    if level is None or words.index(level) < words.index(entry["from_level"]) or under.get("level") != level:
-        return False, None, None
-    return True, entry, level
+    if level is None or words.index(level) < words.index(entry["from_level"]):
+        lw, fw = _say(level), _say(entry["from_level"])
+        return False, None, None, (f"the level in force, {lw}, is below {fw}, the lowest level the entry {eid} allows" if lw and fw and eid else None)
+    if under.get("level") != level:
+        return False, None, None, "the decision names a level that was not in force"
+    return True, entry, level, (f"allowed by {eid} at level {_say(level)}" if eid and _say(level) else None)
 
 
-def _concerned(data, rec, lessons, token):
-    """The ID of the item of this document the row a decision is about concerns (17.4, revision 6), or None."""
+def _known_items(data, token, leaves, reg):
+    """{ID: kind} of the items of this document and of the documents of this module among the inputs."""
+    known = {}
+    for leaf in leaves:
+        if leaf.kind == "document" and isinstance(leaf.value, dict) and reg is not None and reg.find(leaf.value.get("library")) is reg.find(token):
+            known.update({i.get("id"): i.get("kind") for i in leaf.value.get("items") or [] if isinstance(i, dict)})
+    known.update({i.get("id"): i.get("kind") for i in data.get("items") or [] if isinstance(i, dict)})
+    return known
+
+
+def _concerned(data, rec, lessons, token, known):
+    """The IDs of the EXISTING items the row a decision is about concerns (6.1, P1): a decision about an item of this module: that item. About a lesson:
+    (1) each entry `<token>:<ID>` of its `concerns` that names a known item; else (2) the item of the row the lesson became here."""
     ab = _about(rec)
-    have = {i.get("id") for i in data.get("items") or [] if isinstance(i, dict)}
     if ab.get("library") == token:
-        return ab.get("item") if ab.get("item") in have else None
+        return [ab["item"]] if ab.get("item") in known else []
     lesson = next((it for _, it, lib in lessons if ab.get("library") == lib and ab.get("item") == it.get("id")), None)
     if lesson is None:
-        return None
+        return []
+    found = []
+    for c in lesson.get("concerns") if isinstance(lesson.get("concerns"), list) else []:
+        if _isstr(c) and ":" in c:
+            head, ident = c.split(":", 1)
+            if head == token and ident in known and ident not in found:
+                found.append(ident)
+    if found:
+        return found
     for row in data.get("changes") or []:
         if isinstance(row, dict) and any(isinstance(c, dict) and c.get("kind") == "decision" and c.get("id") == rec.get("id")
                                          for c in [row.get("cause"), *(row.get("also") if isinstance(row.get("also"), list) else [])]):
-            return row.get("item")
+            return [row["item"]] if row.get("item") in known else []
     for row in data.get("proposed") or []:
         if isinstance(row, dict) and any(isinstance(c, dict) and c.get("kind") == "lesson" and c.get("id") == lesson.get("id")
                                          for c in [row.get("cause"), *(row.get("also") if isinstance(row.get("also"), list) else [])]):
-            return row.get("item") or row.get("id")
-    for c in lesson.get("concerns") if isinstance(lesson.get("concerns"), list) else []:
-        if _isstr(c) and c.split(":", 1)[0] == token and c.split(":", 1)[-1] in have:
-            return c.split(":", 1)[-1]
-    return None
+            ident = row.get("item") or row.get("id")
+            return [ident] if ident in known else []
+    return []
 
 
 def _counted(data, rec, lessons, token, leaves, reg, item_id=False):
-    """(counts, entry, level) for a decision read by this document. `item_id`: the item the row concerns where the caller knows it."""
-    iid = _concerned(data, rec, lessons, token) if item_id is False else item_id
-    item = next((i for i in data.get("items") or [] if isinstance(i, dict) and i.get("id") == iid), None)
+    """(counts, entry, level, reason) for a decision read by this document. `item_id` is accepted and ignored: the items are found as P1 says."""
+    known = _known_items(data, token, leaves, reg)
+    kinds = [known[i] for i in _concerned(data, rec, lessons, token, known) if _isstr(known.get(i))]
     lesson = next((it for _, it, lib in lessons if _about(rec).get("library") == lib and _about(rec).get("item") == it.get("id")), None)
     change = next((r.get("text") for r in (lesson or {}).get("shown") or [] if isinstance(r, dict) and r.get("label") == "Change"), None) \
         if isinstance((lesson or {}).get("shown"), list) else None
-    return _delegation(rec, token, item.get("kind") if item else None, change, leaves, reg)
+    return _delegation(rec, token, kinds, change, leaves, reg)
 
 
 def _lesson_hit(lessons, about):
@@ -2318,9 +2383,18 @@ def _with_inputs(data, inputs, reg, rep):
             schema = i.value.get("schema")
             if schema == OUTCOME and token != "eval" and i.hash not in beside_inputs and not view:
                 listed(i.rel, False, "an outcome goes to EVAL")
-            if schema == DECISION and (_about(i.value).get("library") == token or _lesson_hit(lessons, _about(i.value))) \
-                    and not _counted(data, i.value, lessons, token, leaves, reg)[0]:
-                listed(i.rel, False, "a decision that counts for nothing")
+            if schema == DECISION and (_about(i.value).get("library") == token or _lesson_hit(lessons, _about(i.value))):
+                if _decision_faults(i.value, reg):                       # 6.1 P6: not asked of the rule: unused with fault: true; no read row
+                    listed(i.rel, True, "a decision that is not well formed")
+                    if any(isinstance(x, dict) and x.get("kind") == "decision" and x.get("id") == i.value.get("id") for x in data.get("read") or []):
+                        rep.hard("17.4", f"the decision {i.value.get('id')!r} is not well formed and has a read row")
+                else:
+                    ok_, _e, _l, why_ = _counted(data, i.value, lessons, token, leaves, reg)
+                    if not ok_:
+                        listed(i.rel, False, "a decision that counts for nothing")
+                        if why_ is not None and not any(isinstance(u, dict) and not u.get("fault") and u.get("why") == "counts for nothing: " + why_
+                                                        for u in named.get(i.rel, [])):          # 6.1 P5: the reason, word for word
+                            rep.hard("17.4", f"{i.rel!r} counts for nothing and its unused row does not carry the reason: {why_}")
     twice = {}
     for i in leaves:
         if i.kind == "record" and i.value.get("schema") in (PROPOSAL, DECISION):
@@ -2334,13 +2408,15 @@ def _with_inputs(data, inputs, reg, rep):
                 listed(i.rel, False, "its id is also another record's: neither is used")
     reads = {(x.get("kind"), x.get("id")) for x in data.get("read") or [] if isinstance(x, dict)}
     for i in leaves:
+        if i.kind == "record" and i.value.get("schema") == DECISION and _decision_faults(i.value, reg):
+            continue
         if i.kind == "record" and i.value.get("schema") == DECISION and _token(i.value.get("id")) and \
                 (_about(i.value).get("library") == token or _lesson_hit(lessons, _about(i.value))) and len(twice.get(i.value["id"], [])) == 1 \
                 and ("decision", i.value["id"]) not in reads:
             rep.hard("17.4", f"the decision {i.value['id']!r} is not under read")
         elif i.kind == "record" and i.value.get("schema") == DECISION and _token(i.value.get("id")) and not view and \
                 (_about(i.value).get("library") == token or _lesson_hit(lessons, _about(i.value))) and len(twice.get(i.value["id"], [])) == 1:
-            ok, entry, level = _counted(data, i.value, lessons, token, leaves, reg)      # revision 6: counts, and carries `under` when it is under an entry
+            ok, entry, level, why = _counted(data, i.value, lessons, token, leaves, reg)      # revision 6: counts, and carries `under` when it is under an entry
             row = next(x for x in data.get("read") or [] if isinstance(x, dict) and x.get("kind") == "decision" and x.get("id") == i.value["id"])
             if ok == (row.get("effect") == "counts-for-nothing"):
                 rep.hard("17.4", f"the decision {i.value['id']!r} " + ("counts and is read as counting for nothing" if ok else "counts for nothing and is not read so"))
@@ -2430,7 +2506,7 @@ def _with_inputs(data, inputs, reg, rep):
     # beside (C1): what a row names was handed in, or is carried from revised_from
     for iid, it in new_items.items():
         for b in it.get("beside") if isinstance(it.get("beside"), list) else []:
-            if not isinstance(b, dict):
+            if not isinstance(b, dict) or b.get("label") == SAME_ITEM_LABEL:                 # 6.1 P3: checked with the document
                 continue
             if b.get("input") in held:
                 if "id" in b and b["id"] not in held[b["input"]]:
@@ -2526,7 +2602,7 @@ def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, deci
         else:
             if (_about(recs[0]).get("item") != iid or _about(recs[0]).get("library") != token) and not _lesson_hit(lessons, _about(recs[0])):
                 rep.hard(r, f"the decision cited for {iid!r} is about another item")
-            ok, entry, level = _counted(data_, recs[0], lessons, token, leaves_, reg, iid)
+            ok, entry, level, _why = _counted(data_, recs[0], lessons, token, leaves_, reg, iid)
             if applied and not ok:
                 rep.hard(r, f"{iid!r} follows a decision that does not count: it counts for nothing")
             elif applied and entry is not None:                 # revision 6: the list and the entry are named in `also`

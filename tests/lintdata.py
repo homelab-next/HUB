@@ -304,7 +304,7 @@ def world(folder):
                  {"kind": "decision", "input": h(d2), "id": "dec-model", "effect": "counts-for-nothing"},
                  {"kind": "lesson", "input": w["lessons_hash"], "id": "LRN-0001", "effect": "nothing-to-change"},
                  {"kind": "lesson", "input": w["lessons_hash"], "id": "LRN-0002", "effect": "nothing-to-change"}]
-    b["unused"] = [{"name": "decision-model.json", "why": "a decision by a model counts for nothing", "fault": False}]
+    b["unused"] = [{"name": "decision-model.json", "why": "counts for nothing: no list of authorized actions was handed in", "fault": False}]
     b["suggested_timing"] = copy.deepcopy(a["suggested_timing"])
     b, btext = finish(b)
     w["b"] = b
