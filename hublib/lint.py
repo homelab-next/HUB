@@ -1716,7 +1716,8 @@ class _Input:
         self.kind, self.hash = "unusable", None
         self.value = None       # the record, the catalogue, the answer or the data of a document
         self.lines = []         # the lines of a text
-        self.members = []       # the readable records of a folder: its whole tree, to depth 4 (E4)
+        self.members = []       # the family records of a folder: its whole tree, to depth 4 (E4)
+        self.files = []         # a folder: [relative name, file hash] of EVERY regular file under it (5.1)
         self.edited = False     # a document whose text was changed by hand
         self.fault = False      # a folder cut at a limit or holding a record that cannot be read
         self.missing = False
@@ -1724,7 +1725,7 @@ class _Input:
     def row(self):
         out = {"name": self.name, "kind": self.kind, "sha256": self.hash}
         if self.kind == "folder":
-            out["members"] = len(self.members)
+            out["members"] = len(self.files)
         if self.is_view():
             out["view_of"] = self.value["view_of"]
         return out
@@ -1871,9 +1872,14 @@ def _shape_bad(data):
     return bool(rep.p)
 
 
+def _left(name):
+    """Names a version-control or editor tool leaves: they start with `.`, or are a `__pycache__` folder. Skipped, never counted (17.4, 5.1)."""
+    return name.startswith(".") or name == "__pycache__"
+
+
 def _tree(path):
-    """E4: ([relative names with `/`, sorted], the number of record-like files deeper than the limit) of the regular files under a folder.
-    A link is neither read nor entered; a file directly in the folder is at level 1."""
+    """([relative names with `/`, sorted], the number of files deeper than the limit) of the regular files under a folder. A link is neither read
+    nor entered; a file directly in the folder is at level 1."""
     names, deep = [], 0
     todo = [(path, "", 1)]
     while todo:
@@ -1884,13 +1890,13 @@ def _tree(path):
             continue
         for entry in listing:
             full = os.path.join(here, entry)
-            if os.path.islink(full):
+            if _left(entry) or os.path.islink(full):
                 continue
             if os.path.isdir(full):
                 if level < MAX_DEPTH_TREE:
                     todo.append((full, prefix + entry + "/", level + 1))
                 else:
-                    deep += sum(1 for _, _, fs in os.walk(full) for f in fs if f.lower().endswith((".json", ".toml", ".md")))
+                    deep += sum(1 for _, ds, fs in os.walk(full) for f in fs if not _left(f) and not any(_left(d) for d in ds))
             elif os.path.isfile(full):
                 names.append(prefix + entry)
     return sorted(names), deep
@@ -1909,12 +1915,13 @@ def _load_input(path, reg):
         for member in names[:MAX_MEMBERS]:
             child = _load_file(os.path.join(path, member), reg)
             child.rel = member
+            if child.hash is None:                      # not read at all: too large, or unreadable
+                inp.fault = True
+                continue
+            listing.append([member, child.hash])
             if child.kind in ("phase-document", "record", "catalogue", "answer"):
                 inp.members.append(child)
-                listing.append([member, child.hash])
-            elif child.kind == "unusable" and member.lower().endswith((".json", ".toml", ".md")):
-                inp.fault = True
-        inp.kind, inp.hash = "folder", _sha(canonical(sorted(listing)))
+        inp.kind, inp.hash, inp.files = "folder", _sha(canonical(sorted(listing))), sorted(listing)
         return inp
     return _load_file(path, reg)
 
@@ -2169,7 +2176,7 @@ def _with_inputs(data, inputs, reg, rep):
                 continue
             if "member" in x and x.get("input") in held:            # D8: the input is the folder, the member a record of it that holds the id
                 folder = by_hash.get(x["input"])
-                if folder is None or folder.kind != "folder" or x["member"] not in {c.hash for c in folder.members}:
+                if folder is None or folder.kind != "folder" or x["member"] not in {h for _, h in folder.files}:
                     rep.hard(r, f"item {iid!r} rests on a member that is not a record of the folder its input names")
                 elif x.get("id") not in held.get(x["member"], set()):
                     rep.hard(r, f"item {iid!r} rests on {x.get('id')!r}, which the member it names does not hold")

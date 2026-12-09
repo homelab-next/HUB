@@ -221,10 +221,10 @@ class R5InputHashes(Both):
                 theirs = lint._load_input(str(path), None)
                 self.assertEqual((mine.sha256 if mine.kind != "unused" else None), want[name])
                 self.assertEqual(theirs.hash if theirs.kind != "unusable" else None, want[name])
-        listing = sorted([["c1.json", sha(canon(cat))], ["r1.json", sha(canon(rec))]])
+        listing = sorted([["c1.json", sha(canon(cat))], ["r1.json", sha(canon(rec))], ["stray.txt", sha(b"x")]])          # every regular file (5.1)
         mine, theirs = inputs.read_input(folder), lint._load_input(str(folder), None)
-        self.assertEqual((mine.sha256, mine.members, theirs.hash, len(theirs.members)), (sha(canon(listing)), 2, sha(canon(listing)), 2))
-        self.assertEqual(mine.row()["members"], 2)
+        self.assertEqual((mine.sha256, mine.members, theirs.hash, len(theirs.members)), (sha(canon(listing)), 3, sha(canon(listing)), 2))
+        self.assertEqual(mine.row()["members"], 3)
         self.assertEqual(mine.row()["kind"], "folder")
 
     def test_the_unusable_one_has_the_bytes_hash_and_a_cause_may_name_a_member(self):
@@ -1084,7 +1084,7 @@ class C4Registry(Both):
         self.assertEqual(found.row()["kind"], "folder")
         self.assertEqual(inputs.read_all([folder]).ids_by_hash()[found.sha256], {"T-01", "T-02", "T-03"})
         write(folder, "roles.toml", 'name = "no schema here"\n')
-        self.assertTrue(inputs.read_input(folder).fault)                       # a record with no schema is unusable, a fault
+        self.assertEqual((inputs.read_input(folder).fault, inputs.read_input(folder).members), (False, 4))      # a file with no schema is hashed by its bytes (5.1)
         self.assertEqual(lint.check_with_inputs(str(self.put(phasedoc.make(data(items=[], proposed=[], gaps=[], read=[])), "doc.md")), [str(folder)], REG.table())[0][:0], [])
 
     def test_the_kit_hands_the_registry_it_was_given_to_the_reading_of_the_causes(self):
@@ -1845,9 +1845,9 @@ class Revision(unittest.TestCase):
     def test_the_contract_says_revision_5_and_describe_prints_it(self):
         from hublib import describe
         self.assertIn("Part 17, revision 5", CONTRACT.split("\n", 3)[2])
-        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (5, 5, 0, 0))
+        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (5, 5, 1, 1))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 0))
+        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 1))
         decisions = (REPO / "docs" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("Amendments to part 17 after the first two adoptions, 2026-12-08", decisions)
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
@@ -2077,25 +2077,24 @@ class Revision5(Both):
     def test_e4_a_folder_is_its_whole_tree(self):
         folder = self.tree(tmp(self) / "f")
         found = inputs_mod.read_input(folder)
-        self.assertEqual((found.kind, found.members), ("folder", 4))
+        self.assertEqual((found.kind, found.members), ("folder", 5))
         names = sorted(c.rel for c in found.children)
         self.assertEqual(names, ["chain/more/deeper/four.json", "chain/more/three.json", "chain/two.json", "one.json"])
-        self.assertEqual(found.sha256, hashlib.sha256(canon(sorted([c.rel, c.sha256] for c in found.children))).hexdigest())
-        self.assertEqual(found.sha256, hashlib.sha256(canon(sorted([n, c.sha256] for n, c in zip(names, sorted(found.children, key=lambda c: c.rel))))).hexdigest())
+        self.assertEqual(found.sha256, hashlib.sha256(canon(sorted([*([c.rel, c.sha256] for c in found.children), ["notes.txt", sha(b"not a record\n")]]))).hexdigest())
         theirs = lint._load_input(str(folder), lint._registry(REG.table())[0])
         self.assertEqual((theirs.hash, len(theirs.members), theirs.fault), (found.sha256, 4, False))
-        self.assertEqual(found.row(), {"name": "f", "kind": "folder", "sha256": found.sha256, "members": 4})
+        self.assertEqual(found.row(), {"name": "f", "kind": "folder", "sha256": found.sha256, "members": 5})
         # a link is not followed, a record too deep is a cut, and the names are relative paths in `unused`
         (Path(folder) / "link").symlink_to(Path(folder) / "chain", target_is_directory=True)
-        self.assertEqual(inputs_mod.read_input(folder).members, 4)                      # the link is not followed
+        self.assertEqual(inputs_mod.read_input(folder).members, 5)                      # the link is not followed
         reg = lint._registry(REG.table())[0]
         cases = {"a record one level too deep": ("a/b/c/d/five.json", {"schema": "hunt-outcome/1", "n": 5}),
-                 "a record that cannot be read": ("chain/bad.json", "{not json")}
+                 "a file beyond the depth in another place": ("x/y/z/w/v/six.txt", "text")}
         for label, (name, body) in cases.items():
             with self.subTest(label):
                 where = tmp(self) / "g"
                 write(where, "one.json", {"schema": "hunt-outcome/1", "n": 1})
-                write(where, name if label != "a record one level too deep" else "a/b/c/d/e/five.json", body)
+                write(where, "a/b/c/d/e/five.json" if label == "a record one level too deep" else "x/y/z/w/v/six.txt", body)
                 found = inputs_mod.read_input(where)
                 self.assertEqual((found.members, found.fault), (1, True))
                 self.assertTrue(any(r["fault"] for r in inputs_mod.read_all([where]).unused()))
@@ -2105,8 +2104,33 @@ class Revision5(Both):
         write(where, "sub/NOTES_20261208T100000Z.md", edited)
         self.assertIn({"name": "sub/NOTES_20261208T100000Z.md", "why": "its text was edited by hand: the data was used, the text was not", "fault": True},
                       inputs_mod.read_all([where]).unused())
-        for words in ("a folder is its WHOLE TREE", "to depth 4", "links not followed", "path relative to the folder, with `/`", "sorted list of `[relative name, hash]`"):
+        for words in ("a folder is its WHOLE TREE", "to depth 4", "links not followed", "path relative to the folder, with `/`", "sorted list of `[relative name, file hash]`", "EVERY REGULAR FILE", "is NOT a fault"):
             self.assertIn(words, FLAT)
+
+    def test_e51_a_folder_is_every_regular_file_a_native_store_is_not_empty_and_a_stray_file_is_no_fault(self):
+        folder = tmp(self) / "store"
+        write(folder, "chain/tasks.toml", 'schema = "s2t-chain/1"\n[[task]]\nid = "T-01"\n')            # a schema the registry does not list
+        write(folder, "roles.toml", "[roles]\n")                                                           # no schema
+        write(folder, "records/rec.json", {"schema": "hunt-outcome/1", "n": 1})                             # a family record
+        write(folder, "notes.txt", "free text\n")
+        write(folder, ".git/config", "skipped\n")
+        write(folder, "chain/__pycache__/x.pyc", "skipped\n")
+        write(folder, ".hidden", "skipped\n")
+        found = inputs_mod.read_input(folder)
+        names = ["chain/tasks.toml", "notes.txt", "records/rec.json", "roles.toml"]
+        self.assertEqual((found.members, found.fault, [n for n, _ in found.files]), (4, False, names))
+        by = dict(found.files)
+        raw = lambda n: hashlib.sha256((folder / n).read_bytes()).hexdigest()
+        self.assertEqual((by["roles.toml"], by["chain/tasks.toml"], by["notes.txt"]), (raw("roles.toml"), raw("chain/tasks.toml"), raw("notes.txt")))
+        self.assertEqual(by["records/rec.json"], hashlib.sha256(canon({"schema": "hunt-outcome/1", "n": 1})).hexdigest())
+        self.assertEqual(found.sha256, hashlib.sha256(canon(sorted(found.files))).hexdigest())
+        self.assertEqual(inputs_mod.read_all([folder]).unused(), [])                      # no unused row for a file that is not a family record
+        theirs = lint._load_input(str(folder), lint._registry(REG.table())[0])
+        self.assertEqual((theirs.hash, theirs.row()["members"], theirs.fault), (found.sha256, 4, False))
+        self.assertIn(by["roles.toml"], inputs_mod.read_all([folder]).hashes())           # a file's hash may be named as a member
+        for words in ("EVERY REGULAR FILE", "otherwise the SHA-256 of its bytes", "`members` counts all the files", "a `__pycache__` folder"):
+            self.assertIn(words, FLAT)
+        self.assertIn("Revision 5.1", (REPO / "docs" / "decisions.md").read_text(encoding="utf-8"))
 
     def test_e4_a_document_handed_in_with_a_folder_of_a_tree_passes_both_checkers(self):
         folder = self.tree(tmp(self) / "f")
@@ -2117,7 +2141,7 @@ class Revision5(Both):
         self.assertEqual(phasedoc.check(path, [folder], registry=REG, names=NAMES), ([], []))
         self.assertEqual(lint.check_with_inputs(str(path), [str(folder)], REG.table()), ([], []))
         row = phasedoc.parse(path)[0]["built_from"][0]
-        self.assertEqual((row["members"], row["name"]), (4, "f"))
+        self.assertEqual((row["members"], row["name"]), (5, "f"))
 
     # ---- E5
     def doc5(self, **over):

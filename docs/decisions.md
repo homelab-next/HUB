@@ -310,3 +310,12 @@ the kit, and has a test in `tests/test_rulings.py`. The numbers E1 to E10 are th
 
 The independent checker follows from the contract text: `lint.py` reads the new keys, the new effects, the whole-tree folder, the lessons of a
 document, the carried item and the several-inputs row from 17.3, 17.4, 17.5 and 17.8 alone.
+
+## Revision 5.1 of part 17, 2026-12-08
+
+`part17_revision` stays 5; `hub describe --json` says `part17_patch: 1`. One correction to E4. "Every readable record under it" read a library's native store
+as empty (Strat2Task's strategy folder holds `chain/*.toml` with a schema the registry does not list, and `roles.toml` and `confirm.toml` with none). A folder
+input is now EVERY REGULAR FILE under it (depth 4, at most 1000, links not followed, named by the relative path with `/`). A file's hash is its canonical-JSON hash
+where it is a family record or document, else the SHA-256 of its bytes; the folder's is that of the sorted `[relative name, file hash]`; `members` counts all
+the files. A file that is not a family record is no fault and no `unused` row; only a file that could not be read at all, and a cut at a limit, are faults.
+`rests_on.member` may name any file's hash. Names that start with `.` and `__pycache__` folders are skipped and not counted. Both checkers follow.

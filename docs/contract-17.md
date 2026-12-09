@@ -281,7 +281,7 @@ cycles and is never reused.
 |---|---|---|
 | a phase document | a Markdown file whose last labelled fenced block is `json phase-document/1` and whose data is whole | its items, gaps, assumptions, questions and answers |
 | a family record | a file with the suffix `.json` or `.toml` with a `schema` the registry lists | as that record: an outcome, an issue, a proposal, a decision, a library's own record |
-| a folder of records | a folder a library's record commands wrote | every readable record under it: its whole tree (revision 5, E4) |
+| a folder | a folder of any kind, a library's record folder or its own native store | every regular file under it: its whole tree (revision 5, E4; 5.1) |
 | a catalogue snapshot | `library-catalogue/1` | what exists in another library: to ground items and check references |
 | an answer from a sibling | `library-answer/1`: what a sibling printed for a question in `asked` | recorded in `answers` |
 | the owner's own text | any other text or Markdown file | as numbered source lines: see below |
@@ -294,12 +294,14 @@ cycles and is never reused.
   a JSON reading: a float is read as its text and a date or time as its ISO text);
 - the owner's text, and an unusable input that could be read: the SHA-256 of its bytes. An input that cannot be read or is too large has
   no hash, no `built_from` row, and an `unused` row;
-- a folder (revision 5, E4: a folder is its WHOLE TREE): every readable record under it, to depth 4 (a file directly in the folder is at depth 1),
-  at most 1000 members, links not followed (a link is neither read nor entered); each member is named by its path relative to the folder, with `/`
-  between the parts (`chain/tasks.toml`); the hash is the SHA-256 of the canonical JSON of the sorted list of `[relative name, hash]`; `members`
-  counts them. A record deeper than depth 4, or beyond the 1000th, is a cut at a limit (`unused` with `fault: true`). A native record folder of a library is readable as a `folder` input when its records carry a
-  `schema` the registry lists (C4: a library's own record schema, such as `s2t-record/1`, is listed there before the library ships). A stray file is ignored; a `.json`, `.toml` or `.md` file in it that cannot be read is a
-  fault. A cause or a `rests_on` row may name a member's hash instead of the folder's. The `name` of an `unused` row for a member is its relative path; the `name` an item carries elsewhere (`revised_from`, `supersedes`, `incorporates`, a cause) for a document that is a member is the file's own name.
+- a folder (revision 5, E4, corrected by 5.1: a folder is its WHOLE TREE): EVERY REGULAR FILE under it, to depth 4 (a file directly in the folder is at
+  depth 1), at most 1000 files, links not followed (a link is neither read nor entered); files a version-control or editor tool leaves (a name that starts
+  with `.`, and a `__pycache__` folder) are skipped and not counted. Each file is named by its path relative to the folder, with `/` between the parts
+  (`chain/tasks.toml`). A file's hash is its canonical-JSON hash where it parses as a family record or a phase document by the rules above (a JSON or TOML
+  file whose `schema` the registry lists; a document: its data hash), otherwise the SHA-256 of its bytes. The folder's hash is the SHA-256 of the canonical
+  JSON of the sorted list of `[relative name, file hash]`; `members` counts all the files. A file that is not a family record is NOT a fault and gives no
+  `unused` row by itself: the module that was handed the folder says what it used. Only a file the reader could not read at all (too large, unreadable) and
+  a cut at a limit (a file beyond the 1000th, or deeper than depth 4) are faults. A library's own native store (Strat2Task's strategy folder) is read so. A cause or a `rests_on` row may name the hash of any file of the folder instead of the folder's (`rests_on.member`, D8). The `name` of an `unused` row for a member is its relative path; the `name` an item carries elsewhere (`revised_from`, `supersedes`, `incorporates`, a cause) for a document that is a member is the file's own name.
 
 **the IDs an input holds** (what a `rests_on` row or a cause may name): a phase document, its items' IDs; the owner's text, its lines' `ln-`
 IDs; a catalogue, its items' IDs; a record, its `id` where it has one (a `phase-issue/1` also has the lesson ID of 17.12.9); a record of a schema whose **citable lists** the
@@ -855,3 +857,5 @@ tree: 17.4, 17.12.42. E5 rows that say the same thing are one row (`unused` `cou
 "done" means for planning: 17.9. E7 a carried item is not "not carried": 17.5. E8 catalogues are inputs everywhere, and `phase --help`: 17.2, kit
 rules `a-catalogue-is-an-input` and `phase-help-works`. E9 the forms fill themselves in, `hub missing`: 17.9. E10 the rest of the story's report: 17.12.43,
 17.12.44.
+
+Revision 5.1 (`docs/decisions.md`, "Revision 5.1"; `part17_patch: 1`): E4 corrected: a folder is every regular file under it, not only its family records: 17.4. Dot files and `__pycache__` are skipped.

@@ -565,8 +565,8 @@ A document that uses none of it keeps every hash; `part17_revision` is 5 and `pa
    measure makes a measure row whatever the kind of the item that carries it.
 5. **The hash in a record about an item is the item's** (E3): `item_sha256` of a ledger row, and the `sha256` of an outcome's or an issue's `item`, are THAT item's `sha256` in THAT document, never
    the hash of a row some other document made about it. A ledger row may also carry `row` and `row_sha256` for the guide row.
-6. **A folder is its whole tree** (E4): `inputs.read_folder` reads every readable record under it, to depth 4, at most 1000, links not followed; a member is named by its relative path with `/`;
-   the hash is that of the sorted `[relative name, hash]`. If you hash a folder yourself, hash it so; an `unused` row names a member by its relative path.
+6. **A folder is its whole tree** (E4): `inputs.read_folder` reads EVERY regular file under it (5.1), to depth 4, at most 1000, links not followed, dot files and `__pycache__` skipped; a file is named by its relative path with `/`;
+   its hash is the canonical-JSON hash of a family record or document, else the SHA-256 of its bytes; the folder's is that of the sorted `[relative name, file hash]`; a file that is not a family record is no fault. If you hash a folder yourself, hash it so; an `unused` row names a member by its relative path.
 7. **Rows that say the same thing are one row** (E5): `unused` `{name, why, fault, count, names}` for several inputs set aside for the same reason (`names`: the first five; `count`: the total);
    a gap `{..., items: ["M-01", "M-02"]}` for nine measures with no value, printed `<text>: M-01, M-02, ...`; its row in `for_a_person` carries the same `items`. `phasedoc.render` does the printing.
 8. **"Done"** (E6): an outcome `done` or `done-differently` means the work is done (show the difference), `not-applicable` that no work is owed, `partly` and `not-done` that work remains. Do not plan

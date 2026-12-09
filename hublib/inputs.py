@@ -31,6 +31,7 @@ class Input:
     def __init__(self, name, kind, sha=None, value=None, text=None, members=None, why=None, fault=False, children=(),
                  edited_text=False):
         self.name, self.kind, self.sha256, self.value, self.text = name, kind, sha, value, text
+        self.files = []                    # a folder: [relative name, file hash] of every file (E4, 5.1)
         self.rel = name                    # E4: a member of a folder is named by its path relative to the folder, `/` between the parts
         self.members, self.why, self.fault, self.children, self.edited_text = members, why, fault, list(children), edited_text
 
@@ -170,9 +171,14 @@ def read_file(path, registry=None):
 MAX_DEPTH = 4                                 # E4: a folder is read to this many levels (a file directly in it is level 1)
 
 
+def _skipped(name):
+    """A name a version-control or editor tool leaves: it starts with `.`, or it is a `__pycache__` folder. Skipped, not counted (17.4, E4)."""
+    return name.startswith(".") or name == "__pycache__"
+
+
 def _walk(path):
-    """([relative names with `/`, sorted], the number of files deeper than MAX_DEPTH that look like records) of the regular files under a folder.
-    Links are not followed: a link is neither read nor entered."""
+    """([relative names with `/`, sorted], the number of files deeper than MAX_DEPTH) of the regular files under a folder. Links are neither read
+    nor entered; names that a tool leaves are skipped."""
     found, deep = [], 0
     stack = [(path, "", 1)]
     while stack:
@@ -183,47 +189,47 @@ def _walk(path):
             continue
         for name in names:
             full = here / name
-            if full.is_symlink():
+            if _skipped(name) or full.is_symlink():
                 continue
             if full.is_dir():
                 if level < MAX_DEPTH:
                     stack.append((full, prefix + name + "/", level + 1))
                 else:
-                    deep += sum(1 for _, _, files in os.walk(full) for f in files if f.lower().endswith((".json", ".toml", ".md")))
+                    deep += sum(1 for _, dirs, files in os.walk(full) for f in files if not _skipped(f) and not any(_skipped(d) for d in dirs))
             elif full.is_file():
                 found.append(prefix + name)
     return sorted(found), deep
 
 
 def read_folder(path, registry=None):
-    """A folder is its whole tree (17.4, E4): every readable record under it to depth 4, at most 1000 files, links not followed, each member
-    named by its path relative to the folder with `/`. Its hash is that of the sorted list of [relative name, hash]."""
+    """A folder is EVERY REGULAR FILE under it (17.4, E4, 5.1): to depth 4, at most 1000, links not followed, each named by its path relative to
+    the folder with `/`. A file's hash is its canonical-JSON hash where it is a family record or document, else the SHA-256 of its bytes; the
+    folder's is that of the sorted list of [relative name, file hash]; `members` counts all the files. A file that is not a family record is no
+    fault; one that could not be read at all (too large, unreadable) is."""
     path = Path(path)
     if not os.access(path, os.R_OK | os.X_OK):
         return _unused(path.name, "cannot be read")
     names, deep = _walk(path)
     cut = len(names) > MAX_MEMBERS or deep > 0
-    children, other, bad = [], 0, 0
+    children, files, bad = [], [], 0
     for member in names[:MAX_MEMBERS]:
         child = read_file(path / member, registry)
         child.rel = member
+        if child.kind == "unused" and (child.sha256 is None or child.why == "cannot be read" or child.why.startswith("too large")):
+            bad += 1
+            continue
+        files.append([member, child.sha256])
         if child.kind in RECORD_KINDS:
             children.append(child)
-        elif child.kind == "unused" and member.lower().endswith((".json", ".toml", ".md")):
-            bad += 1
-        else:
-            other += 1
-    found = Input(path.name, "folder", sha256(sorted([c.rel, c.sha256] for c in children)), members=len(children),
-                  children=children)
+    found = Input(path.name, "folder", sha256(sorted(files)), members=len(files), children=children)
+    found.files = sorted(files)
     found.why = []
     if cut:
-        found.why.append(f"cut: only the first {MAX_MEMBERS} members, to {MAX_DEPTH} levels deep, were read")
+        found.why.append(f"cut: only the first {MAX_MEMBERS} files, to {MAX_DEPTH} levels deep, were read")
         found.fault = True
     if bad:
-        found.why.append(f"{bad} members look like records but cannot be read")
+        found.why.append(f"{bad} files could not be read at all")
         found.fault = True
-    if other:
-        found.why.append(f"{other} members are not records and were not read")
     return found
 
 
@@ -268,7 +274,7 @@ class Loaded:
         return [i for i in self.items if i.kind != "unused"]
 
     def hashes(self):
-        return {i.sha256 for i in self._all() if i.sha256}
+        return {i.sha256 for i in self._all() if i.sha256} | {h for i in self.items for _, h in i.files if h}
 
     def documents(self):
         """{data hash: data} of every phase document handed in, those in a folder too."""
@@ -314,7 +320,7 @@ class Loaded:
             if i.kind == "unused":
                 rows.append({"name": i.rel, "why": i.why, "fault": True})
             elif i.kind == "folder":
-                rows += [{"name": i.name, "why": why, "fault": why.startswith("cut") or "look like records" in why}
+                rows += [{"name": i.name, "why": why, "fault": True}
                          for why in i.why]
             if i.edited_text:
                 rows.append({"name": i.rel, "why": "its text was edited by hand: the data was used, the text was not",

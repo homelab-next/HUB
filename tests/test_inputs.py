@@ -36,7 +36,7 @@ class Classify(unittest.TestCase):
         write(self.d, "f/notes.txt", "a stray file")
         self.assertEqual(inputs.classify(self.d / "f"), "folder")
         row = inputs.built_from([self.d / "f"])[0]
-        self.assertEqual((row["name"], row["kind"], row["members"]), ("f", "folder", 2))
+        self.assertEqual((row["name"], row["kind"], row["members"]), ("f", "folder", 3))
 
     def test_the_owners_text_is_numbered_source_lines(self):
         path = write(self.d, "owner.txt", "First line.\n\n  Second line.  \n")
@@ -106,8 +106,10 @@ class BuiltFrom(unittest.TestCase):
         d = tmp(self)
         write(d, "f/one.json", {"schema": "phase-issue/1"})
         before = inputs.built_from([d / "f"])
-        write(d, "f/readme.txt", "hello")
+        write(d, "f/.hidden", "hello")                      # what a tool leaves is skipped and not counted (5.1); any other file is a member
         self.assertEqual(inputs.built_from([d / "f"]), before)
+        write(d, "f/readme.txt", "hello")
+        self.assertEqual(inputs.built_from([d / "f"])[0]["members"], before[0]["members"] + 1)
         write(d, "f/two.json", {"schema": "phase-issue/1", "x": 1})
         self.assertNotEqual(inputs.built_from([d / "f"]), before)
 

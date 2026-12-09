@@ -234,12 +234,10 @@ A4 = ("revision 4.1 (A4, `docs/contract-17.md` 17.3): the line `<ID>: ...` of an
       "group heading; ")
 KNOWN = {            # (token, with_inputs) -> the exact reason a misfit makes the assertion fail
     ("s2t", True): "Strat2Task's `strategy` row of built_from is a folder of 12 members with the hash Strat2Task computes over the records it derives "
-                   "from the strategy folder (S-01.json ...). Revision 5 (E4) reads a folder as its whole tree: HUB now reads chain/, records/ and "
-                   "roles.toml, but none of their files is a record the registry lists (`chain/*.toml` carry the schema `s2t-chain/1`, which Strat2Task's "
-                   "describe does not list, and `roles.toml` and `records/confirm.toml` carry none), so HUB reads 0 members and a fault, and its check "
-                   "with inputs still says `the input strategy has no row in built_from` and `built_from names strategy, which is no input handed in` "
-                   "(REPORT.md, misfit 4). The fix is Strat2Task's: hash the folder as the contract says, over the files it holds, and list the "
-                   "schemas of those files.",
+                   "from the strategy folder (S-01.json ...). Revision 5.1 (E4) reads a folder as EVERY regular file under it (here 6: chain/*.toml, "
+                   "records/confirm.toml, roles.toml; a file that is not a family record is hashed by its bytes and is no fault), so HUB's check with "
+                   "inputs says `the input strategy has no row in built_from` and `built_from names strategy, which is no input handed in` "
+                   "(REPORT.md, misfit 4). It depends only on Strat2Task adopting the same rule: name and hash the files under the folder.",
     ("goals", True): "GOALS (cycles 2 and 3) is handed LEARN's document, which holds nothing for `goals`; revision 5 (E1 (e), 17.4) asks ONE `read` row "
                      "(`kind: lesson`, the document's data hash, the document's name as `id`, effect `none-for-this-module`) and GOALS writes none "
                      "(REPORT.md, misfit 9). The fix is GOALS's.",

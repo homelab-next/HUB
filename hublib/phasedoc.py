@@ -16,7 +16,7 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
-PATCH = 0                         # revision 5 (docs/decisions.md): the patch counts from 0 again
+PATCH = 1                         # revision 5.1 (docs/decisions.md): a folder is every regular file under it
 REVISION = 5                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
@@ -1980,7 +1980,7 @@ def _input_problems(data, loaded, registry):
             member = rest.get("member")
             if member is not None and key in held:           # D8: `input` is the folder, `member` a record of it that holds the ID
                 folder = by_hash.get(key)
-                if folder is None or folder.kind != "folder" or member not in {c.sha256 for c in folder.children}:
+                if folder is None or folder.kind != "folder" or member not in {h for _, h in folder.files}:
                     add(f"item {_short(item.get('id'))} rests on a member that is not a record of the folder its input names")
                 elif ident not in held.get(member, set()):
                     add(f"item {_short(item.get('id'))} rests on {_short(ident)}, which the member it names does not hold")
