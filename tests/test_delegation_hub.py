@@ -215,7 +215,7 @@ class Loop(unittest.TestCase):
                 self.assertEqual(inproc(["case", "add", case, "decisions", sc["decision"]])[0], 0)
                 self.assertEqual(os.listdir(case / "records" / "notices"), [])
                 self.assertEqual(inproc_json(["loop", "step", case, "--commands", table, "--made-at", dc.T2])[0], 1)          # the row still waits: the owner's
-                code, doc, err = inproc_json(["loop", "step", case, "--commands", table, "--made-at", dc.T2, "--owed-anyway", "go on", "--by", "person:owner"])
+                code, doc, err = inproc_json(["loop", "step", case, "--commands", table, "--made-at", dc.T2, "--step", "second", "--owed-anyway", "go on", "--by", "person:owner"])
                 self.assertEqual(code, 0, err)
                 second = sorted(os.listdir(case / "documents"))[-1]
                 row = next(r for r in phasedoc.parse(case / "documents" / second)[0]["read"] if r["kind"] == "decision")

@@ -391,7 +391,7 @@ def walk(root):
         # about the prerequisite is made under ACT-02, which needs the raised level: it counts for nothing (the owner's decision on it counts)
         w.record_check(w.decision(learn1, w.model_lesson, "dec-c2-delegate", "accept", MODEL, "2026-12-21T10:30:00Z", dec, under=under("ACT-01")))
         w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-below", "accept", MODEL, "2026-12-21T10:45:00Z", dec, under=under("ACT-02")))
-        (dec / "dec-c2-model.toml").unlink()                       # the old, unlisted model decision is replaced by the delegated one
+        os.remove(dec / "dec-c2-model.toml")                       # the old, unlisted model decision is replaced by the delegated one
         more = [auth]
     s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1, dec, *w.cats3, *more], T["s2t2"], cycle=2)
     goals2 = w.phase("goals-2", "goals", [goals1, s2t2, lines, auths, learn1], T["goals2"], cycle=2, extra=["--period", PERIOD])
