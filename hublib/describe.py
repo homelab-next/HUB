@@ -1,12 +1,14 @@
 """`hub describe --json`: library-describe/1 (contract part 14), and what a phase module's own describe must say (17.7)."""
 
-from . import __version__, phasedoc, records
+from . import __version__, case as case_module, phasedoc, records
 from .contract import DESCRIBE, TOKEN
 
 EXAMPLE = "hublib/data/examples/case"
 DOC = EXAMPLE + "/NOTES_20261215T090000Z.md"
 OWNER = EXAMPLE + "/owner.txt"
 RECORD = EXAMPLE + "/hub/outcome-1.toml"
+DEMO_CASE = "examples/cases/demo"
+CASE_LOOP = "examples/loops/main-loop.toml"
 
 # what `describe --json` of a phase module says under `phase` (17.7): key -> what it is
 PHASE_KEYS = {
@@ -111,18 +113,39 @@ COMMANDS = (
              ["record", "check", "no-such-file.toml", "--json"]),
     _command("registry", ANSWER, ["token", "json"], ["registry", "--json"], ["registry", "nosuch", "--json"]),
     _command("describe", DESCRIBE, ["json"], ["describe", "--json"]),
+    # slice 2: the case and the loop. Each one that writes also answers `--dry-run`, which says what it would do and changes nothing; the
+    # example of each is that dry run on the invented case in examples/
+    _command("case new", ANSWER, ["store", "id", "loop", "name", "opened-at", "dry-run", "json"],
+             ["case", "new", "--store", "examples", "--id", "demo-2", "--loop", CASE_LOOP, "--opened-at", "2026-12-09T09:00:00Z", "--dry-run", "--json"],
+             ["case", "new", "--store", "examples", "--id", "demo-2", "--loop", "no-such-loop.toml", "--opened-at", "2026-12-09T09:00:00Z", "--json"]),
+    _command("case add", ANSWER, ["case", "kind", "files", "dry-run", "json"],
+             ["case", "add", DEMO_CASE, "inputs", "examples/loops", "--dry-run", "--json"], ["case", "add", "no-such-case", "inputs", "x", "--json"]),
+    _command("case index", ANSWER, ["case", "dry-run", "json"], ["case", "index", DEMO_CASE, "--dry-run", "--json"],
+             ["case", "index", "no-such-case", "--json"]),
+    _command("case status", ANSWER, ["case", "json"], ["case", "status", DEMO_CASE, "--json"], ["case", "status", "no-such-case", "--json"]),
+    _command("case replay", ANSWER, ["case", "out", "commands", "context", "dry-run", "json"],
+             ["case", "replay", DEMO_CASE, "--out", "replay-out", "--dry-run", "--json"], ["case", "replay", "no-such-case", "--out", "x", "--json"]),
+    _command("loop next", ANSWER, ["case", "commands", "context", "json"], ["loop", "next", DEMO_CASE, "--json"],
+             ["loop", "next", "no-such-case", "--json"]),
+    _command("loop step", ANSWER, ["case", "made-at", "step", "ask", "commands", "context", "dry-run", "json"],
+             ["loop", "step", DEMO_CASE, "--dry-run", "--json"], ["loop", "step", "no-such-case", "--json"]),
+    _command("loop run", ANSWER, ["case", "made-at", "made-at-from", "until", "ask", "commands", "context", "dry-run", "json"],
+             ["loop", "run", DEMO_CASE, "--dry-run", "--json"], ["loop", "run", "no-such-case", "--json"]),
 )
 
 
 def build():
     return {
         "schema": DESCRIBE, "contract": 1, "library": TOKEN, "version": __version__,
-        "title": "Human-agent Unified Broker, slice 1: the phase-document contract, the registry and the conformance kit",
+        "title": "Human-agent Unified Broker, slice 2: the phase-document contract, the registry, the conformance kit, the case, the loop and the runner",
         "schemas": {
             "library-answer/1": {"private": False, "maps": []},
             DESCRIBE: {"private": False, "maps": []},
             phasedoc.SCHEMA: {"private": True, "form": "markdown", "maps": [], "hash": {"field": "sha256", "without": ["sha256"]}},
             **{schema: {"private": True, "form": "toml", "maps": [], "hash": None} for schema in sorted(records.KEYS)},
+            case_module.CASE: {"private": True, "form": "toml", "maps": [], "hash": None},
+            case_module.RUN: {"private": True, "form": "json", "maps": [], "hash": None},
+            case_module.INDEX: {"private": True, "form": "json", "maps": [], "hash": None},
         },
         "commands": [dict(c) for c in COMMANDS],
         "tools": [],

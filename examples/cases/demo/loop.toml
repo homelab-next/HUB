@@ -1,0 +1,116 @@
+# An invented loop of the five modules, twice round and then a third run of GOALS and PLANS that starts a plan afresh.
+# A loadout-record/1 of kind loop. A step carries LOADOUT's own keys (here `name`, `inputs`, `outputs`, `waits_for`) and the keys the
+# hub reads: id, phase, hand_in, arguments, doer, needs_back, next. No step names a command: the hub's own table does that.
+schema = "loadout-record/1"
+kind = "loop"
+id = "loop.main-loop"
+title = "The five modules, twice round, and a fresh plan"
+trigger = "A person opens a case and hands in a strategy folder."
+automation_mode = "manual"
+
+[[steps]]
+id = "s2t-1"
+name = "make the strategy document (s2t-1)"
+phase = "s2t"
+hand_in = ["own-latest", "inputs:strategy", "catalogues:hunt", "catalogues:harden", "catalogues:clear", "latest:learn", "ledger:latest", "records:decisions"]
+doer = { role = "strategy-lead", shape = "person" }
+needs_back = []
+
+[[steps]]
+id = "goals-1"
+name = "make the goals document (goals-1)"
+phase = "goals"
+hand_in = ["own-latest", "latest:s2t", "inputs:lines", "inputs:authorities", "latest:learn"]
+arguments = ["--period", "the first quarter of 2027"]
+doer = { role = "goals-writer", shape = "single-agent" }
+needs_back = []
+
+[[steps]]
+id = "plans-1"
+name = "make the plan document (plans-1)"
+phase = "plans"
+hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "latest:learn", "records:decisions"]
+doer = { role = "operations-role", shape = "person" }
+needs_back = ["outcomes"]
+waits_for = "Every step of the plan has an outcome, or a reason there is none."
+
+[[steps]]
+id = "eval-1"
+name = "make the scoring guide document (eval-1)"
+phase = "eval"
+hand_in = ["own-latest", "latest:plans", "latest:s2t", "records:outcomes", "records:issues", "ledger:latest"]
+arguments = ["--rows-from", "plans"]
+doer = { role = "scoring-agent", shape = "single-agent" }
+needs_back = ["ledger"]
+waits_for = "The scoring guide is filled in, row by row."
+
+[[steps]]
+id = "learn-1"
+name = "make the lessons document (learn-1)"
+phase = "learn"
+hand_in = ["own-latest", "ledger:latest", "latest:eval", "records:issues", "latest:plans"]
+doer = { role = "owner", shape = "person" }
+needs_back = ["decisions"]
+waits_for = "The owner has decided each proposal."
+
+[[steps]]
+id = "s2t-2"
+name = "make the strategy document (s2t-2)"
+phase = "s2t"
+hand_in = ["own-latest", "inputs:strategy", "catalogues:hunt", "catalogues:harden", "catalogues:clear", "latest:learn", "ledger:latest", "records:decisions"]
+doer = { role = "strategy-lead", shape = "person" }
+needs_back = []
+
+[[steps]]
+id = "goals-2"
+name = "make the goals document (goals-2)"
+phase = "goals"
+hand_in = ["own-latest", "latest:s2t", "inputs:lines", "inputs:authorities", "latest:learn"]
+arguments = ["--period", "the first quarter of 2027"]
+doer = { role = "goals-writer", shape = "single-agent" }
+needs_back = []
+
+[[steps]]
+id = "plans-2"
+name = "make the plan document (plans-2)"
+phase = "plans"
+hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "latest:learn", "records:decisions"]
+doer = { role = "operations-role", shape = "person" }
+needs_back = ["outcomes"]
+waits_for = "Every step of the plan has an outcome, or a reason there is none."
+
+[[steps]]
+id = "eval-2"
+name = "make the scoring guide document (eval-2)"
+phase = "eval"
+hand_in = ["own-latest", "latest:plans", "latest:s2t", "records:outcomes", "records:issues", "ledger:latest"]
+arguments = ["--rows-from", "plans"]
+doer = { role = "scoring-agent", shape = "single-agent" }
+needs_back = ["ledger"]
+waits_for = "The scoring guide is filled in, row by row."
+
+[[steps]]
+id = "learn-2"
+name = "make the lessons document (learn-2)"
+phase = "learn"
+hand_in = ["own-latest", "ledger:latest", "latest:eval", "records:issues", "latest:plans"]
+doer = { role = "owner", shape = "person" }
+needs_back = []
+
+[[steps]]
+id = "goals-3"
+name = "make the goals document (goals-3)"
+phase = "goals"
+hand_in = ["own-latest", "latest:s2t", "inputs:lines-changed", "inputs:authorities", "earlier:learn"]
+arguments = ["--period", "the first quarter of 2027"]
+doer = { role = "goals-writer", shape = "single-agent" }
+needs_back = []
+
+[[steps]]
+id = "plans-3"
+name = "make the plan document (plans-3)"
+phase = "plans"
+hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "earlier:learn", "records:decisions"]
+arguments = ["--supersede"]
+doer = { role = "operations-role", shape = "person" }
+needs_back = []

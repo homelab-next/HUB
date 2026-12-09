@@ -11,12 +11,12 @@ import sys
 import traceback
 from pathlib import Path
 
-from . import contract, describe, inputs, phasedoc, records, registry as registry_module
+from . import contract, describe, inputs, owed, phasedoc, records, registry as registry_module
 from .canon import dumps
 from .contract import TOKEN
 from .text import safe_id, shown
 
-COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing")
+COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop")
 
 
 class Unreadable(Exception):
@@ -64,6 +64,8 @@ def parser():
     reg = sub.add_parser("registry", parents=[common], help="the modules of the family")
     reg.add_argument("token", nargs="?")
     sub.add_parser("describe", parents=[common], help="what the library emits")
+    from . import casecli
+    casecli.add_parsers(sub, common, Parser)
     return top
 
 
@@ -84,7 +86,7 @@ def _fail(command, code, message, as_json, problems=(), nearest=()):
     return contract.exit_of(document)
 
 
-def _done(command, data, text, as_json, notes=()):
+def _done(command, data, text, as_json, notes=(), incomplete=None):
     document = contract.answer(command, data, notes=notes)
     if as_json:
         _emit(dumps(document))
@@ -92,7 +94,7 @@ def _done(command, data, text, as_json, notes=()):
         _emit(text)
         for note in notes:
             print(f"{TOKEN}: note: {note}", file=sys.stderr)
-    return contract.exit_of(document, incomplete=bool(notes))
+    return contract.exit_of(document, incomplete=bool(notes) if incomplete is None else incomplete)
 
 
 def _document(command, path, as_json):
@@ -168,15 +170,8 @@ def _run(args, as_json):
         gone = inputs.missing(args.records)
         if gone:
             return _fail(full, "bad-input", f"there is no input {safe_id(Path(gone[0]).name)}", as_json)
-        reg = registry_module.default()
-        lib = (reg.find(data.get("library")) or {}).get("token", data.get("library"))
-        named = set()
-        for _, rec in inputs.read_all(args.records, reg).records(records.OUTCOME):
-            ref = rec.get("item") if isinstance(rec.get("item"), dict) else {}
-            named.add(((reg.find(ref.get("library")) or {}).get("token", ref.get("library")), ref.get("id")))
-        rows = [{"id": i["id"], "text": i.get("text", "")} for i in data.get("items", [])
-                if i.get("state") == "current" and i.get("legend") is not True and reg.acts(lib, i.get("kind")) is True
-                and (lib, i["id"]) not in named]
+        rows = owed.missing(data, args.records)
+        lib = (registry_module.default().find(data.get("library")) or {}).get("token", data.get("library"))
         text = "".join(f"{row['id']}  {row['text']}\n" for row in rows)
         notes = [f"{len(rows)} item(s) have no outcome"] if rows else []
         return _done(full, {"library": lib, "count": len(rows), "missing": rows}, text, as_json, notes=notes)
@@ -237,6 +232,9 @@ def _run(args, as_json):
         if why:
             said["counts_not_because"] = why
         return _done(full, said, "ok" + ("" if counts else f" (counts for nothing: {why})") + "\n", as_json)
+    if command in ("case", "loop"):
+        from . import casecli
+        return casecli.run(args, as_json, _fail, _done)
     raise Unreadable(command)
 
 

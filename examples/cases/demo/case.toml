@@ -1,0 +1,10 @@
+schema = "hub-case/1"
+id = "demo"
+name = "An invented case with nothing in it"
+opened_at = "2026-12-09T09:00:00Z"
+part17_revision = 5
+part17_patch = 2
+
+[loop]
+id = "loop.main-loop"
+hash = "7151b5740066fea43950d6d735184d55990d6ba906f7399b8c40e3a72242a01b"

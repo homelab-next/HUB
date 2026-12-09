@@ -2,7 +2,7 @@
 
 HUB: Human-agent Unified Broker. Apache-2.0. Python standard library only; the package is `hublib`, the command is `hub`.
 
-**Status: slice 1 of 4 (the spine). It takes no action. It runs no loop and executes nothing.**
+**Status: slice 2 of 4 (the case and the loop runner). It takes no action. It runs a loop only by calling each phase module's own `phase` command, and it executes nothing.**
 
 The phase modules of the family (HUNT, CLEAR, HARDEN, ASSESS, Strat2Task, GOALS, PLANS, EVAL, LEARN and the rest) are functions: documents in,
 one Markdown document out, for an operator or an agent to act on. HUB is the interface between them and the rest of the ecosystem. Slice 1
@@ -10,7 +10,7 @@ is the one shared piece every phase module uses, and the way to test that a modu
 specification this slice is built from is part 17 of the family contract, `docs/contract-17.md` (parts 1 to 16 are `docs/contract.md`).
 Where the contract was silent or could not be built as written, the designer's rulings are in `docs/decisions.md` and the points settled are in the one table of `docs/notes.md`.
 
-What slice 1 holds:
+What slice 1 holds (and slice 2 adds the rows below it):
 
 | Part | What it is |
 |---|---|
@@ -20,10 +20,11 @@ What slice 1 holds:
 | `hublib/registry.py` | every module of the family: token, aliases, package, command, item kinds, ID shapes, schemas |
 | `hublib/lint.py` | the independent checker, written from the contract text alone: the oracle of the kit (`python3 -m hublib.lint FILE [INPUT ...] [--registry FILE]`) |
 | `hublib/conformance.py` | the kit a library runs against its own `phase` command; every document it makes is judged by the checker |
+| `hublib/case.py`, `loop.py`, `handin.py`, `owed.py`, `runner.py`, `status.py`, `casecli.py` | the case folder, the loop record, what a step is handed, what is owed, the runner that calls each module's `phase` command, the status page (`docs/slice-2.md`, `docs/running-a-loop.md`) |
 | `hub` | check a document, show it, print the blank forms (filled in for the item), list the items no outcome names, check a filled record, print the registry |
 
-What it does not hold: the loop runner and the case (slice 2), decisions (slice 3), the executor (slice 4). No `hub` command writes a file; a
-form is printed for a person to fill.
+What it does not hold: decisions (slice 3), the executor (slice 4). The verbs of slice 1 write no file; a form is printed for a person to
+fill. Only `hub case` and `hub loop` write, and only into a case folder.
 
 ## Use
 
@@ -44,9 +45,20 @@ hub proposal new hublib/data/examples/case/owner.txt 2 --library notes
 hub record check hublib/data/examples/case/hub/outcome-1.toml
 hub record check hublib/data/examples/case/hub/decision-1.toml
 hub describe --json
+hub case status examples/cases/demo
+hub loop next examples/cases/demo
+hub loop step examples/cases/demo --dry-run
+hub loop run examples/cases/demo --dry-run
+hub case new --store examples --id demo-2 --loop examples/loops/main-loop.toml --opened-at 2026-12-09T09:00:00Z --dry-run
+hub case add examples/cases/demo inputs examples/loops --dry-run
+hub case index examples/cases/demo --dry-run
+hub case replay examples/cases/demo --out replay-out --dry-run
 hub check no-such-file.md  # exit 2
 python3 -m hublib.lint hublib/data/examples/case/NOTES_20261215T090000Z.md --registry hublib/data/registry.toml
 ```
+
+A loop is run over a case: see `docs/running-a-loop.md` for a walk-through with the shipped loop (`examples/loops/main-loop.toml`). The schemas of
+a case, a run and the index (`hub-case/1`, `hub-run/1`, `hub-index/1`) are at the end of `docs/contract.md`.
 
 Exit codes are the family's: 0 done; 3 done with a note (a hand-edited text, for example); 1 refused or a failed check; 2 input it does not know.
 With `--json` a command prints one `library-answer/1` and nothing else, and no failure is a traceback.
