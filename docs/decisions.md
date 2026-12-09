@@ -254,3 +254,59 @@ written into `docs/contract-17.md` (17.3) and has a test.
   printed each proposal twice). A proposed item that is itself a parent, or whose parent is such a child, stays a row. The checkers read the
   text without a row, a text cell, a `Concerns` cell or `shown` cells for such a child.
 
+
+## Revision 5 of part 17, 2026-12-08
+
+One invented story was walked through the five real libraries (`tests/loop/REPORT.md`) and the loop did not close. This revision settles the
+contract side of every misfit it lists. `part17_revision` is 5 and `part17_patch` is 0 again. Each ruling is written into `docs/contract-17.md`
+exactly, followed by `hublib/phasedoc.py`, the independent checker `hublib/lint.py` (written from the contract text, no import of the library) and
+the kit, and has a test in `tests/test_rulings.py`. The numbers E1 to E10 are the designer's; they are never the E1 to E5 of 4.1 (written
+"revision 5, E1" in the contract).
+
+- **E1 A lesson reaches the module it is for (misfit 1, the heart of the loop).** (a) An item of a handed-in document that carries `for` = this
+  module's token (or an alias) is read by this module whatever its state (`proposed` or `current`; a `retired` one is read as withdrawn). (b) The
+  receiving module turns each into its own `proposed` row caused by `{kind: "lesson", input: <that document's hash>, id: <the item's id>}`; it applies
+  nothing by itself. (c) A `phase-decision/1` whose `about` names the upstream lesson item (the lesson's library, the item's ID and its hash) is a
+  decision on the module's own row caused by it: accept applies what the row proposes as far as the module knows how (else the row stays and says
+  `accepted, and this module does not know how to apply it: a person edits the input`), reject removes the row, and it is not proposed again while the
+  lesson's hash is unchanged. (d) Only a `person:` decision counts; a model's or a persona's is `read` as `counts-for-nothing` and the row stays. (e)
+  Every module lists in `read` what it did with each lesson addressed to it (`proposed`, `applied`, `rejected`, `nothing-to-change`, `stale`,
+  `counts-for-nothing`); a LEARN document that holds nothing for it gets ONE row, `none-for-this-module` (misfit 9). Kit rules
+  `a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it` and `a-models-decision-about-a-lesson-counts-for-nothing`. Cautious readings
+  (17.12.40): the `id` of the `none-for-this-module` row is the document's name; a change that a decision applied has the decision as its cause and the
+  lesson in `also`, and needs a person's decision (accept or reject) about the lesson item; a withdrawn lesson proposes nothing.
+- **E2 An outcome can be written against some kinds only (misfit 3).** The registry gives each item kind `acts` (`[module.acts]`): true for a plan
+  `step`, a `collection`, a Strat2Task `task`, a hand-written work item (a PLANS `item`, a DETECT `request`, a PUBLISH `product`, an ASQ `assignment`,
+  a HUNT `plan`, a CLEAR `response` and `action`, a HARDEN `measure`, the ASSESS checks, a DISSECT `plan`, a PATH `pivot` and `playbook`); false for
+  everything else (limits, goals, lines, authorities, objectives, effects, strategies, leads, looks, proposals, legend kinds, EVAL's kinds, the
+  records and definitions of LOADOUT, GOALS and the like). `describe` `phase.kinds` is a list of `{kind, acts}`; `hub registry` prints it. The kinds
+  of the modules that are not phase modules yet (HUNT, CLEAR, HARDEN, ASSESS, ASQ, LOADOUT, DETECT, PUBLISH, DISSECT, PATH) are the cautious guess and
+  are the owner's to correct; no code reads them but `hub missing` and the outcome form.
+- **E3 The hash in a record about an item is the item's (misfit 2).** 17.9 and the registry's `citable` notes for `eval-ledger/1` say it: THAT item in
+  THAT document, never the hash of a row another document made about it; a ledger row may also carry `row` and `row_sha256` for the guide row.
+- **E4 A folder is its whole tree (misfit 4).** Recursive, depth 4, at most 1000 members, links not followed; members named by the relative path with
+  `/`; the hash is that of the sorted list of `[relative name, hash]`. `inputs.py` and the checker follow. An `unused` row names a member by its relative
+  path; every other name (`revised_from`, a cause) is the file's own.
+- **E5 Rows that say the same thing are one row (misfit 8, and the 15 rows of LEARN's "Needs a person").** (a) An `unused` row may stand for several
+  inputs: `{name, why, fault, count, names}` with the first five names. (b) A gap may carry `items`, the IDs it is about; its row in `for_a_person` carries the
+  same; the text prints them after it (`...: M-01, M-02, M-03`).
+- **E6 What "done" means for planning (misfit 7).** `done` and `done-differently`: the work is done (the second with a difference a reader must see);
+  `not-applicable`: no work is owed; `partly` and `not-done`: work remains. A module that plans what remains does not plan the first three again,
+  each under its own lane (`Already done by record`, `Not applicable by record`), with the record beside it. The reference module does so.
+- **E7 A carried item is not "not carried" (misfit 6).** An item of the superseded document that appears again under the same ID is carried, whether or
+  not its hash changed, and is not in `not_carried`; both checkers enforce it.
+- **E8 Catalogues are inputs everywhere (misfit 10).** Every module accepts a catalogue snapshot as a positional input; `--catalogue FILE` is an
+  optional older spelling; `<command> phase --help` prints usage and exits 0. Kit rules `a-catalogue-is-an-input` and `phase-help-works`.
+- **E9 The forms fill themselves in.** `outcome new DOCUMENT ITEM` and `issue new` write `item`, `document` and a ready `id` (`out-` or `iss-` and the
+  first 8 hex digits of the SHA-256 of the canonical JSON of `[library, item id, item hash]`); an item of a kind with `acts: false` gets a first
+  comment line. New read-only `hub missing DOCUMENT [RECORD ...]`: the `current` items of a kind with `acts: true` that no handed-in outcome names, one
+  per line, exit 0 when none, 3 when some.
+- **E10 The rest of the report, the cautious way (17.12.43, 17.12.44).** Misfit 5 (PLANS, EVAL and LEARN do not follow 4.1) is the libraries'. What
+  was a hub matter and settled: a document of this module for another case is a note in both checkers unless a gap for `hub` says so ("a wrong
+  earlier document is not flagged"); `hub missing` never lists a legend item or a kind the registry gives no flag ("nothing tells the person which
+  steps still have no outcome"); the ready `id` and the filled `document` of the forms ("the outcome form carries a hint and a `# id` line to
+  uncomment"). Left to the libraries or to slice 2 (the loop runner): `--period` only in GOALS (a module's own argument, C15), the confirmation of a
+  strategy at a terminal (Strat2Task), giving `--case`, `--made-at` and `--out` each time, a first page for the case.
+
+The independent checker follows from the contract text: `lint.py` reads the new keys, the new effects, the whole-tree folder, the lessons of a
+document, the carried item and the several-inputs row from 17.3, 17.4, 17.5 and 17.8 alone.
