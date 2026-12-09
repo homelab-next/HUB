@@ -462,7 +462,7 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
             if len(group) < 2:
                 continue
             group = sorted(group, key=lambda o: o["id"])
-            items[ident] = {**items[ident], "beside": [*[b for b in items[ident].get("beside", []) if b.get("label") != phasedoc.SAME_ITEM_LABEL],
+            items[ident] = {**items[ident], "beside": [*[b for b in items[ident].get("beside", []) if b.get("label") != phasedoc.SAME_ITEM_LABEL or "same-item-carried" in brk],
                                                        *[{"label": phasedoc.SAME_ITEM_LABEL, "id": o["id"], "text": one_line(o["text"])[0]} for o in group]]}
             if any(o["waiting"] for o in group):     # P4: raised only while at least one of them still waits
                 gaps.append({"id": f"GAP-same-{ident}", "text": "these concern the same item and may not all be wanted",

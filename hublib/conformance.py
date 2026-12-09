@@ -894,9 +894,14 @@ class Kit:
         gaps = [g for g in second["gaps"] if g.get("for") == "person" and g.get("text") == self.SAME_GAP]
         if len(gaps) != 1 or not {r["id"] for r in rows} <= set(gaps[0].get("items", [])):
             return False, f"rows about the same item are ONE gap for a person with the text `{self.SAME_GAP}` and `items` naming the row IDs"
-        code, third_path, third = self.document([*self.inputs, self._lessons_about_one_item(item["id"]), second_path], T3, self.folder("same-item-again"))
-        if third is not None and self.judged[third_path][0]:          # P3: made afresh: a row carried from the second document names nothing of the third
-            return False, "the next document: " + "; ".join(self.judged[third_path][0][:3])
+        code, third_path, third = self.document([*self.inputs, lessons, second_path], T3, self.folder("same-item-again"))
+        if third is not None:          # P3: made afresh: a row carried from the second document is not kept beside the new one
+            if self.judged[third_path][0]:
+                return False, "the next document: " + "; ".join(self.judged[third_path][0][:3])
+            for one in third["items"]:
+                ids = [b.get("id") for b in one.get("beside", []) if b.get("label") == "Also about this item"]
+                if len(ids) != len(set(ids)):
+                    return False, f"the next document: the item {one['id']} has `Also about this item` rows carried from the earlier document beside new ones (made afresh, never carried)"
         return True, ""
 
 
