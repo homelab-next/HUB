@@ -13,7 +13,7 @@ NOTHING = "nothing"
 # what enforces each key of a loop step today
 STEP = {"id": "hub loop reader", "phase": "hub loop reader", "hand_in": "hub loop reader", "arguments": "hub loop reader",
         "argument_files": "hub loop reader", "needs_back": "hub loop next", "ask": "hub loop reader", "next": "hub loop next",
-        "doer.role": "hub doer back", "doer.shape": NOTHING,
+        "doer.role": "hub doer back", "doer.shape": NOTHING, "doer.group": NOTHING,
         **{k: NOTHING for k in loop_module.LOADOUT_STEP}}
 
 

@@ -83,9 +83,28 @@ def back(data):
 
 
 def members(data):
+    """The old stand-in reading: the `members` list a kit of the loadout names, said where no group record is used."""
+    group = data.get("group")
+    why = "this step names no group (`doer.group`)" if group is None else f"the group `{group['id']}` is not among the loadout inputs"
     if not data["members"]:
-        return ["the loadout names no members for this group."]
-    return _bullets([f"`{m}`" for m in data["members"]])
+        return [f"{why}: the loadout names no members for this group."]
+    return [f"{why}, so the members the loadout's kit lists are shown:", *_bullets([f"`{m}`" for m in data["members"]])]
+
+
+def group(data, whole):
+    """The part "The group": what the group record says, then `whole` (the shape's own sentence about who hands back)."""
+    held = data.get("group")
+    if held is None or not held["found"]:
+        return [*members(data), whole]
+    lines = [f"{held['title'] or held['id']} (`{held['id']}`)", f"Type: {held['type'] or 'not stated'}", f"Purpose: {held['purpose'] or 'not stated'}",
+             f"Lead: `{held['lead']}`" if held["lead"] else "Lead: none named"]
+    for m in held["members"]:
+        kit = {"held": "held", "not yet in this loadout": "not yet in this loadout", "not handed in": "no kit for this member was handed in"}[m["kit"]]
+        lines.append(f"- `{m['ref']}`, count {m['count']}: {m['why'] or 'no reason given'} | Kit: {m['summary'] or kit}")
+    if not held["members"]:
+        lines.append("The group record names no members.")
+    lines.append("The group grants nothing: it names who works together, and what each member may decide is the list of authorized actions, above.")
+    return [*lines, whole]
 
 
 def sections(data, extra=()):

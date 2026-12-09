@@ -140,8 +140,9 @@ def _step(raw, number, problems):
                 files[option] = (rule, parsed)
     doer = raw.get("doer")
     if doer is not None:
-        if not (isinstance(doer, dict) and set(doer) == {"role", "shape"} and _text(doer["role"], 100) and doer["shape"] in SHAPES):
-            problems.append(f"{where}: doer is {{role, shape}} with a shape of: {', '.join(SHAPES)}")
+        if not (isinstance(doer, dict) and {"role", "shape"} <= set(doer) <= {"role", "shape", "group"} and _text(doer["role"], 100) and doer["shape"] in SHAPES
+                and ("group" not in doer or _text(doer["group"], 100))):
+            problems.append(f"{where}: doer is {{role, shape}} with a shape of: {', '.join(SHAPES)}, and may add group, the id of a group record")
             doer = None
     needs = raw.get("needs_back", [])
     if not (isinstance(needs, list) and all(n in NEEDS for n in needs) and len(set(needs)) == len(needs)):

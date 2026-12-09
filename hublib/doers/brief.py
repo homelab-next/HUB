@@ -15,7 +15,8 @@ from ..text import is_time, safe_id, shown
 from . import curated_swarm, graph, person, single_agent
 
 BRIEF = "hub-brief/1"
-KEYS = ("schema", "id", "case", "step", "role", "shape", "made_at", "ask", "document", "owed", "may_decide", "restraints", "rules", "loadout", "members", "files")
+KEYS = ("schema", "id", "case", "step", "role", "shape", "made_at", "ask", "document", "owed", "may_decide", "restraints", "rules", "loadout", "members", "group", "files")
+OLD_KEYS = tuple(k for k in KEYS if k != "group")
 OWED_KEYS = ("kind", "item", "item_sha256", "text", "about", "who", "form")
 ABOUT_CAP = 10
 FOLDER = "briefs"
@@ -77,7 +78,7 @@ def briefs(case, step_id):
 def readable(data):
     """Whether a brief.json read from the case has the form this module wrote (it is hostile data too)."""
     try:
-        return (data.get("schema") == BRIEF and set(data) == set(KEYS) and isinstance(data["step"], str) and isinstance(data["id"], str)
+        return (data.get("schema") == BRIEF and set(data) in (set(KEYS), set(OLD_KEYS)) and isinstance(data["step"], str) and isinstance(data["id"], str)
                 and isinstance(data["owed"], list) and all(isinstance(o, dict) and set(o) == set(OWED_KEYS) for o in data["owed"])
                 and all(all(isinstance(o[k], str) for k in OWED_KEYS if k != "about") and isinstance(o["about"], list) for o in data["owed"])
                 and isinstance(data["document"], dict) and isinstance(data["role"], str) and isinstance(data["shape"], str))
@@ -100,6 +101,55 @@ def find_loadout(case, role):
             return {"name": name, "sha256": case_module.file_hash(path), "path": path,
                     "members": [_s(m, 100) for m in members if isinstance(m, str) and _s(m, 100)][:MEMBERS_CAP]}
     return None
+
+
+KIT_KINDS = (("actions", "action", "actions"), ("loops", "loop", "loops"), ("skills", "skill", "skills"), ("tools", "tool", "tools"),
+             ("knowledge", "knowledge item", "knowledge items"), ("memories", "memory", "memories"), ("sops", "sop", "sops"))
+NOT_HELD, NOT_GIVEN, HELD = "not yet in this loadout", "not handed in", "held"
+
+
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 1000 else 1
+
+
+def _summary(member):
+    """One printable line of what a member's kit holds, from a `loadout-group-kit/1` member; "" where it carries none."""
+    kit, persona = member.get("kit"), member.get("persona")
+    if isinstance(kit, dict):
+        parts = [f"{len(kit[key])} {one if len(kit[key]) == 1 else many}" for key, one, many in KIT_KINDS if isinstance(kit.get(key), list) and kit[key]]
+        return _s(", ".join(parts) if parts else "empty", 200)
+    if isinstance(persona, dict):
+        return _s(f"persona {_s(persona.get('title'), 60)}: {_s(persona.get('text'), 120)}", 200)
+    return ""
+
+
+def find_group(case, ident):
+    """{name, sha256, path, data} of the group the case holds for `ident`, or None: a `loadout-group-kit/1` whose `group` is it (or `group.` and it), else a
+    `loadout-record/1` of kind `group` whose `id` is. `data` is {id, title, type, purpose, lead, members[{ref, count, why, kit, summary}]}."""
+    wanted = (ident, f"group.{ident}")
+    found = []
+    for name, path in case.plain_files(LOADOUT):
+        record, _ = records.read(path)
+        if record is None:
+            continue
+        kit = record.get("schema") == "loadout-group-kit/1" and record.get("group") in wanted
+        if not kit and not (record.get("schema") == "loadout-record/1" and record.get("kind") == "group" and record.get("id") in wanted):
+            continue
+        rows = [m for m in record.get("members", []) if isinstance(m, dict) and isinstance(m.get("ref"), str) and _s(m["ref"], 100)] \
+            if isinstance(record.get("members"), list) else []
+        members = []
+        for m in rows[:MEMBERS_CAP]:
+            if not kit:
+                state, summary = NOT_GIVEN, ""
+            elif m.get("held") is True:
+                state, summary = HELD, _summary(m)
+            else:
+                state, summary = (NOT_HELD if m.get("note") == NOT_HELD else NOT_GIVEN), ""
+            members.append({"ref": _s(m["ref"], 100), "count": _count(m.get("count")), "why": _s(m.get("why"), 200), "kit": state, "summary": summary})
+        data = {"id": _s(ident, 100), "found": True, "title": _s(record.get("title"), 100), "type": _s(record.get("type"), 60), "purpose": _s(record.get("purpose"), 300),
+                "lead": _s(record.get("lead"), 100), "members": members}
+        found.append((not kit, name, {"name": name, "sha256": case_module.file_hash(path), "path": path, "data": data}))
+    return min(found, key=lambda f: f[:2])[2] if found else None
 
 
 def _form_name(prefix, item_id):
@@ -224,12 +274,19 @@ def build(case, loop, step, doc, made_at):
         if e["kind"] == "decision":
             e["who"] = _who(case, doc, e["item"])
     files[f"copies/{doc.name}"] = doc.path.read_bytes()
+    named = step.doer.get("group")
+    group = None
+    if isinstance(named, str) and step.doer["shape"] in ("curated-swarm", "graph"):
+        got = find_group(case, named)
+        group = got["data"] if got else {"id": _s(named, 100), "found": False, "title": "", "type": "", "purpose": "", "lead": "", "members": []}
+        if got:
+            files[f"copies/{got['name']}"] = got["path"].read_bytes()
     if held is not None:
         files[f"copies/{held['name']}"] = held["path"].read_bytes()
     data = {"schema": BRIEF, "id": "brf-" + sha256([case.id, step.id, made_at, doc.sha256])[:12], "case": case.id, "step": step.id, "role": role, "shape": shape,
             "made_at": made_at, "ask": _ask(case, step), "document": {"name": doc.name, "sha256": doc.sha256}, "owed": entries, "may_decide": may,
             "restraints": restraints, "rules": _rules(loop, step), "loadout": {"name": held["name"], "sha256": held["sha256"]} if held else None,
-            "members": held["members"] if held and shape in ("curated-swarm", "graph") else [], "files": []}
+            "members": held["members"] if held and shape in ("curated-swarm", "graph") else [], "group": group, "files": []}
     files.update(ADAPTERS[shape].files(data))
     blobs = {name: (text if isinstance(text, bytes) else text.encode("utf-8")) for name, text in files.items()}
     data["files"] = [{"name": n, "sha256": sha256_bytes(blobs[n])} for n in sorted(blobs)]

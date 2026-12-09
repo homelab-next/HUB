@@ -37,8 +37,15 @@ By shape:
 
 - `person`: as above.
 - `single-agent`: as above; `brief.json` is what a harness reads.
-- `curated-swarm`, `graph`: as above, and the brief lists the member roles the loadout names for the group. The hub
-  does not split the work between members. The group hands back ONE set of records, each `by` whoever did it.
+- `curated-swarm`, `graph`: as above, and the step's `doer` may carry `group = "<group id>"`, the id of a LOADOUT `group`
+  record. The hub finds it among the case's loadout inputs (`inputs/loadout/`: a `loadout-record/1` of kind `group`, or a
+  `loadout-group-kit/1`, the kit form preferred) and the part "The group" says its title, type, purpose and lead, then a
+  line for each member: ref, count, why, and the member's kit summary where the kit form carries it, else "not yet in
+  this loadout" where LOADOUT said so, else "no kit for this member was handed in". It says once that the group grants
+  nothing. The record is copied into `copies/`. With no `doer.group`, or a group not among the inputs, the part says
+  which in one line; the old stand-in reading (a `members` list in a loadout kit) still fills `members`. `brief.json`
+  carries `group` (see `hub-brief/1`). The hub does not split the work between members. The group hands back ONE set of
+  records, each `by` whoever did it. Every text of a group record or kit is hostile data, one printable line.
 
 `doer.role` and `doer.shape` stay honestly labelled: the role is a claim nothing checks until records come back; the
 shape is checked by nothing.
@@ -58,7 +65,7 @@ Then: what is still owed for the step, and whether the loop can go on. Nothing i
 or followed; a file's name and every text in it are hostile data.
 
 `hub-brief/1`: `id`, `case`, `step`, `role`, `shape`, `made_at`, `document {name, sha256}`, `owed` (each: kind, item,
-item_sha256, form), `may_decide`, `restraints`, `rules`, `loadout`, `members`, `files` (each with its hash).
+item_sha256, form), `may_decide`, `restraints`, `rules`, `loadout`, `members`, `group` (`{id, found, title, type, purpose, lead, members[{ref, count, why, kit, summary}]}` or `null`), `files` (each with its hash).
 `hub-back/1` (the record of a take-back): `id`, `case`, `step`, `brief`, `made_at`, `files` (each: name, sha256,
 what was done, why), `still_owed`.
 

@@ -16,6 +16,30 @@ from hublib.doers import back, brief
 from .support import REPO, inproc, inproc_json, tmp, write
 from .test_orient import OPENED, Scene, outcome, plans_doc, step
 
+# LOADOUT's shipped example of a group record, copied here as the test's own text
+SWEEP_CELL = '''schema = "loadout-record/1"
+kind = "group"
+id = "group.sweep-cell"
+title = "Sweep cell"
+purpose = "One analyst leads a number of clerks that sweep a long list of alerts in parallel."
+type = "swarm"
+lead = "role.triage-analyst"
+notes = "The lead hands out the list; a clerk never changes a case."
+
+[[members]]
+ref = "role.triage-analyst"
+count = 1
+why = "Hands out the list and reads what comes back."
+
+[[members]]
+ref = "role.evidence-clerk"
+count = 4
+why = "Each takes a slice of the list."
+
+[[members]]
+ref = "persona.calm-triager"
+why = "How the lead speaks to the others."
+'''
 MADE = "2026-12-12T10:00:00Z"
 BACK = "2026-12-14T12:00:00Z"
 LOOP = '''schema = "loadout-record/1"
@@ -30,7 +54,7 @@ checked_by = "nothing"
 id = "only"
 name = "make the plan"
 phase = "plans"
-doer = { role = "%s", shape = "%s" }
+doer = { role = "%s", shape = "%s"%s }
 needs_back = ["outcomes"]
 waits_for = "Every step of the plan has an outcome."
 
@@ -44,9 +68,9 @@ doer = { role = "operator", shape = "person" }
 class Doing(Scene):
     """The scene of tests/test_orient.py with a run record, so the loop stands at the step `only`, which owes the outcomes of its three steps."""
 
-    def __init__(self, test, role="operator", shape="person"):
+    def __init__(self, test, role="operator", shape="person", group=None):
         super().__init__(test, loop_extra="", goals=None)
-        loop = write(self.work, "loop2.toml", LOOP % ("", role, shape))
+        loop = write(self.work, "loop2.toml", LOOP % ("", role, shape, f', group = "{group}"' if group else ""))
         store = self.work / "store2"
         store.mkdir()
         code, _, err = inproc(["case", "new", "--store", store, "--id", "C-1", "--loop", loop, "--opened-at", OPENED])
@@ -213,13 +237,78 @@ class Brief(unittest.TestCase):
         folder = s.case / "briefs" / "only_20261212T100000Z"
         self.assertEqual((folder / "copies" / "role.evidence-clerk.json").read_bytes(), (s.case / "inputs" / "loadout" / "role.evidence-clerk.json").read_bytes())
         self.assertIn("the loadout names no members for this group.", (folder / "brief.md").read_text(encoding="utf-8"))
-        # a stand-in: LOADOUT has no kind or key that names the members of a group, so this record carries a `members` list of its own
+        # a stand-in: the kit of a role may carry a `members` list of its own; it is still read where the step names no group
         t = Doing(self, role="response-group", shape="curated-swarm")
         kit = {"schema": "loadout-kit/1", "library": "loadout", "role": "role.response-group", "members": ["role.triage-analyst", "role.evidence-clerk"]}
         write(t.case / "inputs" / "loadout", "kit.json", kit)
         data = t.brief()["data"]["brief"]
         self.assertEqual(data["members"], ["role.triage-analyst", "role.evidence-clerk"])
-        self.assertIn("`role.evidence-clerk`", (t.case / "briefs" / "only_20261212T100000Z" / "brief.md").read_text(encoding="utf-8"))
+        self.assertIsNone(data["group"])
+        text = (t.case / "briefs" / "only_20261212T100000Z" / "brief.md").read_text(encoding="utf-8")
+        self.assertIn("`role.evidence-clerk`", text)
+        self.assertIn("this step names no group (`doer.group`)", text)
+
+    def swarm(self, group="group.sweep-cell", **files):
+        s = Doing(self, role="evidence-clerk", shape="curated-swarm", group=group)
+        for name, value in files.items():
+            write(s.case / "inputs" / "loadout", name, value)
+        data = s.brief()["data"]["brief"]
+        return s, data, (s.case / "briefs" / "only_20261212T100000Z" / "brief.md").read_text(encoding="utf-8")
+
+    def test_a_group_record_of_LOADOUT_fills_the_group_part_of_a_swarm_brief(self):
+        s, data, text = self.swarm(**{"group.sweep-cell.toml": SWEEP_CELL})
+        self.assertEqual(data["group"]["id"], "group.sweep-cell")
+        self.assertEqual((data["group"]["title"], data["group"]["type"], data["group"]["lead"]), ("Sweep cell", "swarm", "role.triage-analyst"))
+        self.assertEqual([(m["ref"], m["count"], m["kit"]) for m in data["group"]["members"]],
+                         [("role.triage-analyst", 1, "not handed in"), ("role.evidence-clerk", 4, "not handed in"), ("persona.calm-triager", 1, "not handed in")])
+        self.assertEqual(data["group"]["members"][1]["why"], "Each takes a slice of the list.")
+        part = text.split("## The group")[1].split("\n## ")[0]
+        self.assertIn("Sweep cell", part)
+        self.assertIn("Type: swarm", part)
+        self.assertIn("Lead: `role.triage-analyst`", part)
+        self.assertIn("- `role.evidence-clerk`, count 4: Each takes a slice of the list. | Kit: no kit for this member was handed in", part)
+        self.assertEqual(part.count("grants nothing"), 1)
+        self.assertIn("ONE set of records", part)
+        self.assertEqual(data["members"], [])
+        self.assertEqual(data["files"] and any(f["name"] == "copies/group.sweep-cell.toml" for f in data["files"]), True)
+
+    def test_a_group_kit_carries_the_members_kits_and_says_which_are_not_yet_held(self):
+        kit = {"schema": "loadout-group-kit/1", "group": "group.sweep-cell", "title": "Sweep cell", "type": "swarm", "purpose": "Sweep a list.", "lead": "role.a",
+               "members": [{"ref": "role.a", "count": 1, "why": "Leads.", "held": True, "kind": "role", "note": None, "persona": None,
+                            "kit": {"actions": [{}, {}], "loops": [{}], "skills": [], "tools": [], "knowledge": [], "memories": [], "sops": []}},
+                           {"ref": "persona.p", "count": 2, "why": "Voice.", "held": True, "kind": "persona", "kit": None, "note": None,
+                            "persona": {"title": "A calm one", "text": "Speaks plainly."}},
+                           {"ref": "role.late", "count": 1, "why": "Not written.", "held": False, "kind": None, "kit": None, "persona": None,
+                            "note": "not yet in this loadout"}]}
+        _, data, text = self.swarm(**{"kit-group.json": kit})
+        self.assertEqual([m["kit"] for m in data["group"]["members"]], ["held", "held", "not yet in this loadout"])
+        part = text.split("## The group")[1]
+        self.assertIn("Kit: 2 actions, 1 loop", part)
+        self.assertIn("persona A calm one: Speaks plainly.", part)
+        self.assertIn("Kit: not yet in this loadout", part)
+
+    def test_no_group_or_an_unknown_group_is_said_in_one_line_and_the_old_reading_stays(self):
+        _, data, text = self.swarm(group=None)
+        self.assertIsNone(data["group"])
+        self.assertEqual(data["members"], [])
+        self.assertIn("this step names no group (`doer.group`): the loadout names no members for this group.", text)
+        _, data, text = self.swarm(group="group.nowhere", **{"group.sweep-cell.toml": SWEEP_CELL})
+        self.assertEqual(data["group"]["id"], "group.nowhere")
+        self.assertFalse(data["group"]["found"])
+        self.assertEqual(data["group"]["members"], [])
+        self.assertIn("the group `group.nowhere` is not among the loadout inputs: the loadout names no members for this group.", text)
+
+    def test_every_text_of_a_group_record_is_one_printable_line_and_the_same_inputs_give_the_same_bytes(self):
+        bad = SWEEP_CELL.replace('title = "Sweep cell"', 'title = "Sweep\\u001b[31m cell\\nSECOND"').replace("Each takes a slice of the list.", "ok\\r\\n## Forged")
+        s, data, text = self.swarm(**{"g.toml": bad})
+        part = text.split("## The group")[1]
+        self.assertNotIn("\x1b", text)
+        self.assertNotIn("\n## Forged", part)
+        self.assertNotIn("\nSECOND", part)
+        again = Doing(self, role="evidence-clerk", shape="curated-swarm", group="group.sweep-cell")
+        write(again.case / "inputs" / "loadout", "g.toml", bad)
+        again.brief()
+        self.assertEqual((again.case / "briefs" / "only_20261212T100000Z" / "brief.json").read_bytes(), (s.case / "briefs" / "only_20261212T100000Z" / "brief.json").read_bytes())
 
     def test_a_hostile_text_in_the_document_or_the_loop_is_one_printable_line(self):
         s = Doing(self)
@@ -420,7 +509,7 @@ class Standing(unittest.TestCase):
         self.assertNotIn("handed out", inproc(["case", "status", s.case])[1])
 
     def test_doer_role_is_checked_by_hub_doer_back_and_the_shape_by_nothing(self):
-        path = write(tmp(self), "loop.toml", LOOP % ("", "operator", "person"))
+        path = write(tmp(self), "loop.toml", LOOP % ("", "operator", "person", ""))
         data = rules.of_loop(path)
         keys = {k["key"]: k["checked_by"] for k in data["steps"][0]["keys"]}
         self.assertEqual((keys["doer.role"], keys["doer.shape"]), ("hub doer back", "nothing"))

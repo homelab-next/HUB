@@ -345,7 +345,7 @@ one printable line where it is shown, no path leaves the case folder, a link is 
 | `inputs` | one row per input handed in: `name`, `path` (relative to the case), `kind`, `sha256` (the reader's own hash of 17.4) and, for a folder, `members`: `[relative name, file hash]` for every file, so that a replay lays out exactly what the step was handed |
 | `outputs` | one row per file the call made: `name`, `path`, `sha256` (the document's data hash, or the file's hash) |
 | `modules` | per module the call checked: `{version, part17_revision, part17_patch}` as its `describe --json` said |
-| `doer` | the step's doer as a table of `role` and `shape`, or null |
+| `doer` | the step's doer as a table of `role` and `shape` (and `group`, the id of a LOADOUT `group` record, where the step names one), or null |
 | `owed` | what the loop still owed when the step was run because a person named it with `--step`: rows of `what` (outcomes, ledger or decisions) and `items` (their IDs); `[]` when nothing was |
 | `owed_anyway` | present only when `owed` is not empty: `{reason, by, by_is}`: the reason given with `--owed-anyway` (one line, 1 to 200 characters), who says so (`--by`, a `person:`, `model:` or `persona:` principal, or null) and `by_is`, which says that this is a stated claim and is not checked |
 | `notes` | at most five lines the command printed on standard error, one line each, with no place on this machine |
@@ -482,7 +482,8 @@ from a document, a loop or a record as hostile data and is one printable line; n
 | `restraints` | each `{id, what, never}` of the lists |
 | `rules` | each `{text, checked_by, advisory}`: the rules of the loop and of the step; `advisory` where checked by nothing |
 | `loadout` | `{name, sha256}` of the loadout the case holds for the role (`inputs/loadout/`), or `null` |
-| `members` | for `curated-swarm` and `graph`, the member roles the loadout file names in a `members` list (LOADOUT has no record that does: a stand-in); else `[]` |
+| `members` | the old stand-in reading, kept: for `curated-swarm` and `graph`, the member roles a loadout kit names in a `members` list of its own; else `[]` |
+| `group` | `null` where the step names no `doer.group` (or the shape is not `curated-swarm` or `graph`); else `{id, found, title, type, purpose, lead, members}`: `found` is false (and the rest empty) where no `loadout-record/1` of kind `group`, nor `loadout-group-kit/1`, in `inputs/loadout/` has that id; each member is `{ref, count, why, kit, summary}`, `kit` one of `held`, `not yet in this loadout`, `not handed in` (a plain group record carries no kits), `summary` one line of what the member's kit holds or `""`. Every text is one printable line |
 | `files` | each `{name, sha256}` of every other file of the folder |
 
 ### `hub-back/1` (`backs/<step>_<time compact>.json`)
