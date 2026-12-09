@@ -515,7 +515,7 @@ class Patch1(unittest.TestCase):
             self.assertEqual(line.count(f"Also about this item: {row['id']}: {row['text'][:30]}"), 1, line)
         self.assertEqual(line.count("Also about this item:"), len(rows))
         self.assertEqual(phasedoc.beside_line(legend).count("Also about this item: PRP"), 0)
-        [gap] = [r for r in data["for_a_person"] if r["kind"] == "gap" and "same item" in r["text"]]
+        [gap] = [r for r in data["for_a_person"] if r["kind"] == "gap" and "and may not all be wanted" in r["text"]]
         self.assertIn("wanted. To close it: ", gap["text"])
         self.assertIn("wanted. To close it: ", text)
         self.assertEqual(agree(self, second, [lessons, first])[1], ([], []))
