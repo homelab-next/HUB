@@ -76,6 +76,12 @@ CAUGHT_BY = {
     "lessons-ignored": "a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it",
     "attention-proposed": "an-item-for-attention-is-not-a-decision",
     "model-lesson-applied": "a-models-decision-about-a-lesson-counts-for-nothing",
+    "delegate-ignored": "a-delegates-decision-counts-under-an-entry-at-the-level-in-force",
+    "level-ignored": "a-delegates-decision-below-the-level-counts-for-nothing",
+    "restraint-ignored": "a-restraint-overrides-an-action",
+    "list-ignored": "a-list-no-person-issued-counts-for-nothing",
+    "person-needs-list": "a-persons-decision-counts-whatever-the-list-says",
+    "same-item-silent": "rows-about-the-same-item-are-named-beside-each-other",
     "catalogue-fault": "a-catalogue-is-an-input",
     "no-help": "phase-help-works",
 }

@@ -24,7 +24,10 @@ RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap"
          "every-change-has-a-cause", "outcome-never-edits-an-item", "beside-does-not-edit-an-item", "describe-says-17-7", "legend-after-the-work",
          "no-wording-workaround", "a-view-is-not-a-case-document", "supersede-lists-what-it-left-out", "a-saved-answer-replays-exactly",
          "a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", "a-models-decision-about-a-lesson-counts-for-nothing",
-         "an-item-for-attention-is-not-a-decision", "a-catalogue-is-an-input", "phase-help-works", "checkers-agree", "no-path-machine-or-account")
+         "an-item-for-attention-is-not-a-decision",
+         "a-delegates-decision-counts-under-an-entry-at-the-level-in-force", "a-delegates-decision-below-the-level-counts-for-nothing",
+         "a-restraint-overrides-an-action", "a-list-no-person-issued-counts-for-nothing", "a-persons-decision-counts-whatever-the-list-says",
+         "rows-about-the-same-item-are-named-beside-each-other", "a-catalogue-is-an-input", "phase-help-works", "checkers-agree", "no-path-machine-or-account")
 WORDS = "The report was done, applied and accepted last week."      # the words no checker may read (A2)
 
 
@@ -631,8 +634,8 @@ class Kit:
         return not problems, "; ".join(problems[:3])
 
     def rule_lesson_model(self):
-        """E1 (d): a `model:` or `persona:` decision about a lesson counts for nothing: it is `read` with the effect `counts-for-nothing`, listed
-        under `unused` with `fault: false`, and the row made from the lesson stays."""
+        """E1 (d): with no list handed in, a `model:` or `persona:` decision about a lesson counts for nothing: it is `read` with the effect
+        `counts-for-nothing`, listed under `unused` with `fault: false`, and the row made from the lesson stays."""
         if self._writes_lessons():
             return True, self.NOT_RUN
         lesson, item, code, path, first = self._lesson_cycle1()
@@ -646,7 +649,7 @@ class Kit:
             name = by.split(":")[0]
             said = [r for r in second["read"] if r["kind"] == "decision" and r["id"] == f"kit-{name}"]
             if len(said) != 1 or said[0]["effect"] != "counts-for-nothing":
-                return False, f"a decision by {by} about a lesson is not `read` with the effect `counts-for-nothing`"
+                return False, f"a decision by {by} about a lesson, with no list handed in, is not `read` with the effect `counts-for-nothing`"
             if len(self._caused_by_lesson(second)) != 1 or second["changes"]:
                 return False, f"a decision by {by} about a lesson changed something: the row made from the lesson stays"
             if [r for r in second["read"] if r["kind"] == "lesson" and r["id"] == self.LESSON_ID][0]["effect"] != "proposed":
@@ -657,6 +660,212 @@ class Kit:
             if problems:
                 return False, "; ".join(problems[:3])
         return True, ""
+
+    # ---- revision 6: delegated decisions (docs/revision-6.md)
+    ACT, LIST_ID, LEVEL_ID, ROLE = "ACT-01", "ACTIONS-0001", "LEVEL-0001", "kit-role"
+    SAME_ID_A, SAME_ID_B = "PRP-0101", "PRP-0102"
+    SAME_GAP = "these concern the same item and may not all be wanted"
+
+    def _delegation_off(self):
+        """(whether the delegation rules are not run, why): the module that writes the lessons, and a module no item of which a lesson can change,
+        have nothing a delegate's decision about a lesson could apply to."""
+        if self._writes_lessons():
+            return True, self.NOT_RUN
+        if self._phase_says("lessons") == "none":
+            return True, "not run: phase.lessons is none: no item kind of this module can be changed by a lesson"
+        return False, ""
+
+    def _authority(self, name, issued_by="person:kit", level="routine", from_level="routine", restraint=None, actions=True, levels=("routine", "raised")):
+        """(the list's path, the level record's path, the list's hash) of a list of authorized actions the kit makes: one action (accept, any
+        library, any kind, role kit-role) from `from_level`, and the restraint asked for."""
+        folder = self.folder("authority-" + name)
+        q = lambda v: json.dumps(v, ensure_ascii=True)
+        lines = [f'schema = "{records.ACTIONS}"', f"id = {q(self.LIST_ID)}", f"issued_by = {q(issued_by)}", 'made_at = "2026-12-01T09:00:00Z"',
+                 "levels = [" + ", ".join(q(w) for w in levels) + "]", ""]
+        if actions:
+            lines += ["[[action]]", f"id = {q(self.ACT)}", 'what = "Accept what a lesson proposes"', 'decision = "accept"', 'library = "*"',
+                      f"role = {q(self.ROLE)}", f"from_level = {q(from_level)}", 'tell = "after"', 'checked_by = "hub decide check"', ""]
+        if restraint:
+            lines += ["[[restraint]]", 'id = "RST-01"', 'what = "No delegate decides anything"', 'library = "*"', "never = true",
+                      'checked_by = "hub decide check"', ""]
+        listed = folder / "actions.toml"
+        listed.write_text("\n".join(lines), encoding="utf-8")
+        marked = folder / "level.toml"
+        marked.write_text("\n".join([f'schema = "{records.LEVEL}"', f"id = {q(self.LEVEL_ID)}", f"level = {q(level)}", 'set_by = "person:kit"',
+                                     'made_at = "2026-12-01T10:00:00Z"', ""]), encoding="utf-8")
+        return listed, marked, inputs_module.read_input(listed).sha256
+
+    def _delegate_decision(self, item, name, sha, level="routine", by="model:kit", decision="accept", entry=None):
+        """A decision about a lesson item made under the list: `origin` delegated, `as_role` the role of the entry, `under` the list, entry and level."""
+        under = {"actions": self.LIST_ID, "actions_sha256": sha, "entry": entry or self.ACT, "level": level}
+        form = records.form("decision", library="learn", id=item["id"], sha256=item["sha256"], under=under, role=self.ROLE)
+        form = form.replace('id = ""   # a plain token', f'id = "kit-{name}"   # a plain token', 1).replace('decision = ""', f'decision = "{decision}"', 1)
+        form = form.replace('by = "person:"', f'by = "{by}"', 1).replace('made_at = ""', f'made_at = "{self.T2}"', 1)
+        path = self.folder("delegate-" + name) / f"{name}.toml"
+        path.write_text(form, encoding="utf-8")
+        return path
+
+    T2 = T2
+
+    def _delegated_cycle(self, name, **fields):
+        """Cycle 1 with a lesson, then a cycle 2 handed a delegate's decision about it under a list made with `fields`: (lesson, path of cycle 1, the
+        second document's path, its data, the decision's read rows, the hash of the list), or a (False, why) pair."""
+        lesson, item, code, path, first = self._lesson_cycle1()
+        if first is None:
+            return None, "no document"
+        listed, marked, sha = self._authority(name, **{k: v for k, v in fields.items() if k in ("issued_by", "level", "from_level", "restraint", "levels")})
+        decision = self._delegate_decision(item, name, sha, **{k: v for k, v in fields.items() if k in ("level", "by", "decision", "entry")})
+        code, second_path, second = self.document([*self.inputs, lesson, listed, marked, decision, path], self.T2, self.folder("delegate-out-" + name))
+        if second is None:
+            return None, f"a delegate's decision about a lesson gave exit {code} and no document"
+        said = [r for r in second["read"] if r["kind"] == "decision" and r["id"] == f"kit-{name}"]
+        return (lesson, path, second_path, second, said, sha), ""
+
+    def _counts_for_nothing(self, got, why):
+        lesson, path, second_path, second, said, sha = got
+        if len(said) != 1 or said[0]["effect"] != "counts-for-nothing" or "under" in said[0]:
+            return False, f"a decision that {why} is not `read` with the effect `counts-for-nothing`"
+        if len(self._caused_by_lesson(second)) != 1 or second["changes"]:
+            return False, f"a decision that {why} changed something: the row made from the lesson stays"
+        if not any(r["name"] == f"{said[0]['id'][4:]}.toml" and r["fault"] is False for r in second["unused"]):
+            return False, f"a decision that {why} is not under `unused` with fault: false"
+        problems = self.judged[second_path][0]
+        return (not problems), "; ".join(problems[:3])
+
+    def rule_delegate_counts(self):
+        """Revision 6: a model's decision under an entry of a list a person issued, made at a level at or above the entry's, COUNTS: it is applied as a
+        person's accept would be (the row goes and the item changes, or the row waits with `nothing-to-change` where the module cannot apply it), the
+        decision is `read` with `under` (the entry and the level), and a `changes` row cites the decision with the list and the entry in `also`."""
+        off, why = self._delegation_off()
+        if off:
+            return True, why
+        got, why = self._delegated_cycle("counts")
+        if got is None:
+            return False, why
+        lesson, path, second_path, second, said, sha = got
+        problems = self.judged[second_path][0]
+        if problems:
+            return False, "; ".join(problems[:3])
+        if len(said) != 1 or said[0]["effect"] not in ("applied", "nothing-to-change"):
+            return False, "a delegate's decision that counts is not `read` as a person's accept is (applied, or nothing-to-change where the module cannot apply it)"
+        if said[0].get("under") != {"entry": self.ACT, "level": "routine"}:
+            return False, "the `read` row of a decision that counts under an entry carries `under`: {entry, level}"
+        if said[0]["effect"] == "applied":
+            cited = [c for c in second["changes"] if c["cause"].get("kind") == "decision" and c["cause"].get("id") == "kit-counts"]
+            if not cited or not any(a.get("kind") == "record" and a.get("input") == sha and a.get("id") == self.ACT for c in cited for a in c.get("also", [])):
+                return False, "a change made on a delegate's decision cites the decision and, in `also`, the list and the entry"
+        elif len(self._caused_by_lesson(second)) != 1:
+            return False, "a decision that counts and cannot be applied leaves the row waiting"
+        accept = self._lesson_decision(self._lesson_document()[1], "accept", "person:kit", "person-accept")
+        code, person_path, person = self.document([*self.inputs, lesson, accept, path], T2, self.folder("delegate-person-out"))
+        if person is None or [r["effect"] for r in person["read"] if r["id"] == "kit-person-accept"] != [said[0]["effect"]]:
+            return False, "a delegate's decision that counts is not applied exactly as a person's accept is"
+        return True, ""
+
+    def rule_delegate_below(self):
+        """Revision 6: the level in force is below the entry's `from_level`: the decision counts for nothing."""
+        off, why = self._delegation_off()
+        if off:
+            return True, why
+        got, why = self._delegated_cycle("below", from_level="raised", level="routine")
+        if got is None:
+            return False, why
+        return self._counts_for_nothing(got, "is made below the level its entry allows")
+
+    def rule_restraint(self):
+        """Revision 6: a restraint with `never` overrides every action."""
+        off, why = self._delegation_off()
+        if off:
+            return True, why
+        got, why = self._delegated_cycle("restrained", restraint=True)
+        if got is None:
+            return False, why
+        return self._counts_for_nothing(got, "is made under a restraint that says never")
+
+    def rule_list_not_a_persons(self):
+        """Revision 6: a list that no person issued counts for nothing, and so does every decision made under it."""
+        off, why = self._delegation_off()
+        if off:
+            return True, why
+        got, why = self._delegated_cycle("notaperson", issued_by="model:kit")
+        if got is None:
+            return False, why
+        return self._counts_for_nothing(got, "is made under a list that no person issued")
+
+    def rule_person_whatever(self):
+        """Revision 6: a person's decision counts whatever the list says: here a list with a restraint that says never, no action, and a level record."""
+        off, why = self._delegation_off()
+        if off:
+            return True, why
+        lesson, item, code, path, first = self._lesson_cycle1()
+        if first is None:
+            return False, "no document"
+        listed, marked, sha = self._authority("whatever", restraint=True, actions=False)
+        accept = self._lesson_decision(item, "accept", "person:kit", "accept")
+        code, second_path, second = self.document([*self.inputs, lesson, listed, marked, accept, path], T2, self.folder("delegate-person-list-out"))
+        if second is None:
+            return False, f"a person's accept with a list handed in gave exit {code} and no document"
+        said = [r for r in second["read"] if r["kind"] == "decision" and r["id"] == "kit-accept"]
+        if len(said) != 1 or said[0]["effect"] not in ("applied", "nothing-to-change") or "under" in said[0]:
+            return False, "a person's decision counts whatever the list says: it is read as applied, with no `under`"
+        problems = self.judged[second_path][0]
+        return (not problems), "; ".join(problems[:3])
+
+    def _lessons_about_one_item(self, item_id):
+        """A LEARN-shaped document with two lessons for the module under test that both name the same item of the module's own document in `concerns`."""
+        folder = self.folder("lesson-same-item")
+        items, rows = [], []
+        for ident, text in ((self.SAME_ID_A, "Look again at the first source of this item."), (self.SAME_ID_B, "Look again at the second source of this item.")):
+            one = phasedoc.new_item(ident, "proposal", text, state="proposed", for_=self.token, asks="change", concerns=[f"{self.token}:{item_id}"], carried=True)
+            items.append(one)
+            rows.append({"id": ident, "item": None, "change": "added", "text": text, "carried": True,
+                         "cause": {"kind": "proposal", "input": "1" * 64, "id": "kit-proposal-" + ident, "name": "proposal.toml"}})
+        text = phasedoc.make({"library": "learn", "version": "0.1.0", "case": CASE, "made_at": T1, "headline": "Two lessons about one item.",
+                              "built_from": [], "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": rows,
+                              "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []}, strict=False)
+        path = folder / phasedoc.file_name("learn", T1)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def rule_same_item(self):
+        """Revision 6: when two or more of the module's own rows that came from lessons or proposals concern the same item, each carries a `beside` row
+        `Also about this item` naming the others (ID and text), and the document holds ONE gap for a person, `these concern the same item and may
+        not all be wanted`, with `items`. The module does not choose between them. The kit hands in two lessons that name one item in `concerns`;
+        a module that makes no two rows about one item from them has nothing to name, and passes with a note."""
+        off, why = self._delegation_off()
+        if off:
+            return True, why
+        code, path, first = self.document(self.inputs, T1, self.folder("same-item-first"))
+        if first is None:
+            return False, "no document"
+        item = next((i for i in first["items"] if i["state"] == "current" and not i.get("legend")), None)
+        if item is None:
+            return True, "not run: the document has no current item for a lesson to concern"
+        lessons = self._lessons_about_one_item(item["id"])
+        code, second_path, second = self.document([*self.inputs, lessons, path], T2, self.folder("same-item-out"))
+        if second is None:
+            return False, f"two lessons about one item gave exit {code} and no document"
+        problems = self.judged[second_path][0]
+        if problems:
+            return False, "; ".join(problems[:3])
+        about = {}
+        for row in second["proposed"]:
+            if row.get("item") and any(c.get("kind") in ("lesson", "proposal") for c in causes(row)):
+                about.setdefault(row["item"], []).append(row)
+        same = [rows for rows in about.values() if len(rows) >= 2]
+        if not same:
+            return True, "the two lessons made no two rows about one item: nothing to name"
+        gaps = [g for g in second["gaps"] if g.get("for") == "person" and g.get("text") == self.SAME_GAP]
+        for rows in same:
+            held = next((i for i in second["items"] if i["id"] == rows[0]["item"]), {})
+            named = [b for b in held.get("beside", []) if b.get("label") == "Also about this item"]
+            for row in rows:
+                if not any(row["id"] in b.get("text", "") and row["text"][:40] in b.get("text", "") for b in named):
+                    return False, f"the row {row['id']} is about an item other rows are about, and no `Also about this item` row of the item names it with its text"
+            if len(gaps) != 1 or not set(r["id"] for r in rows) <= set(gaps[0].get("items", [])):
+                return False, f"rows about the same item are ONE gap for a person with the text `{self.SAME_GAP}` and `items` naming them"
+        return True, ""
+
 
     def rule_attention(self):
         """5.2 H1: an item addressed to this module that asks only for attention is READ, once, with the effect `noted` (its sender and its text in
@@ -787,7 +996,14 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("supersede-lists-what-it-left-out", kit.rule_supersede), ("a-saved-answer-replays-exactly", kit.rule_saved_answer),
              ("a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", kit.rule_lesson),
              ("a-models-decision-about-a-lesson-counts-for-nothing", kit.rule_lesson_model),
-             ("an-item-for-attention-is-not-a-decision", kit.rule_attention), ("a-catalogue-is-an-input", kit.rule_catalogue),
+             ("an-item-for-attention-is-not-a-decision", kit.rule_attention),
+             ("a-delegates-decision-counts-under-an-entry-at-the-level-in-force", kit.rule_delegate_counts),
+             ("a-delegates-decision-below-the-level-counts-for-nothing", kit.rule_delegate_below),
+             ("a-restraint-overrides-an-action", kit.rule_restraint),
+             ("a-list-no-person-issued-counts-for-nothing", kit.rule_list_not_a_persons),
+             ("a-persons-decision-counts-whatever-the-list-says", kit.rule_person_whatever),
+             ("rows-about-the-same-item-are-named-beside-each-other", kit.rule_same_item),
+             ("a-catalogue-is-an-input", kit.rule_catalogue),
              ("phase-help-works", kit.rule_help), ("checkers-agree", kit.rule_checkers_agree)]
     results = []
     for name, step in steps:

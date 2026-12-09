@@ -22,6 +22,7 @@ PHASE_KEYS = {
     "reference_content": "which of its records are reference content",
     "case_work": "which of its records are case work",
     "complete_input": "the input that, when complete, lets it answer with no gaps",
+    "decisions": "`delegable`: it calls `records.counts` for every decision it reads, so a decision counts when a person made it or when a list of authorized actions allows it (revision 6)",
 }
 
 # an optional key (17.3, A8): a module that prints a view of its document for one reader says how to ask for one
@@ -49,6 +50,8 @@ def phase_problems(said):
             found.append(f"phase.{key} is a table of texts, one per item kind")
     if "complete_input" in phase and not (isinstance(phase["complete_input"], str) and phase["complete_input"]):
         found.append("phase.complete_input is a text")
+    if "decisions" in phase and phase["decisions"] != "delegable":
+        found.append('phase.decisions is "delegable": the module calls records.counts for every decision it reads')
     if "kinds" in phase:
         rows = phase["kinds"]
         if not (isinstance(rows, list) and all(isinstance(r, dict) and set(r) == {"kind", "acts"} and isinstance(r["kind"], str)
@@ -155,6 +158,7 @@ def build():
             "item_states": list(phasedoc.STATES), "input_kinds": list(phasedoc.INPUT_KINDS),
             "change_words": list(phasedoc.CHANGES), "cause_kinds": list(phasedoc.CAUSES),
             "outcome_results": list(records.RESULTS), "issue_kinds": list(records.ISSUE_KINDS),
+            "decision_origins": list(records.ORIGINS), "action_decisions": list(records.DECIDES), "action_tells": list(records.TELLS),
         },
         "phase": None,
         "part17_revision": phasedoc.REVISION,

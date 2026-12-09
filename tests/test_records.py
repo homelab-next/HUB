@@ -171,7 +171,7 @@ class Decision(unittest.TestCase):
     def test_a_model_decision_is_reported_as_counting_for_nothing_never_refused(self):
         found = decision(by="model:agent-1")
         self.assertEqual(records.problems(found), [])
-        self.assertEqual(records.counts(found), (False, "a decision counts only when a person made it"))
+        self.assertEqual(records.counts(found), (False, "no list of authorized actions was handed in", None))
         self.assertEqual(records.counts(decision(by="persona:red"))[0], False)
         self.assertEqual(records.counts(decision())[0], True)
         self.assertTrue(records.problems(decision(by="reviewer")))

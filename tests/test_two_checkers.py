@@ -8,7 +8,8 @@ import random
 import sys
 import unittest
 
-from hublib import lint, phasedoc, registry
+from hublib import lint, phasedoc, records, registry
+from . import delegation_cases as dc
 from .conformance import refmod, story
 from .samples import data
 from .support import REPO, tmp, write
@@ -396,6 +397,101 @@ def _changed(d, fn):
     d = copy.deepcopy(d)
     fn(d)
     return d
+
+
+class Delegation(unittest.TestCase):
+    """Revision 6: the rule `counts` (the spine) and the independent checker's own code (written from docs/revision-6.md) agree on every case of the
+    table, through documents: the reference module reads each decision with the spine's rule; both checkers then judge its document, and the independent
+    one reaches the same answer to `does this decision count` by its own code, or it would say the decision is read wrong."""
+
+    def test_the_table_of_cases(self):
+        for number, (name, vary, expect, fragment) in enumerate(dc.TABLE):
+            with self.subTest(name):
+                work = tmp(self)
+                sc = dc.scene(work, vary)
+                said = records.counts(sc["record"], dc.about_item(sc), dc.authority_of(sc) if sc["files"] else None)
+                self.assertEqual(said[0], expect, said)
+                self.assertIn(fragment, said[1])
+                path, doc = dc.second(sc)
+                row = next(r for r in doc["read"] if r["kind"] == "decision")
+                self.assertEqual(row["effect"] == "counts-for-nothing", not expect, row)
+                self.assertEqual("under" in row, expect and sc["record"]["by"].startswith("model:"), row)
+                paths = [*sc["inputs"]]
+                mine, theirs = agree(self, path, paths, label=name)
+                self.assertEqual((mine[0], theirs[0]), ([], []), name)
+
+    def test_both_checkers_refuse_a_document_that_applies_a_decision_that_does_not_count(self):
+        """The module is made to count what the rule says does not (below the level, a restraint, a list no person issued): both checkers say so."""
+        for name, vary in (("below", dc.v_below), ("never", dc.v_never), ("notaperson", dc.v_notaperson), ("nolist", dc.v_nolist),
+                           ("level", dc.v_under_level)):
+            with self.subTest(name):
+                work = tmp(self)
+                sc = dc.scene(work, vary)
+                out = work / "wrong"
+                out.mkdir()
+                code, text, err = _run_broken(sc, out, name)
+                self.assertIn(code, (0, 3), err)
+                path = out / phasedoc.file_name("notes", dc.T2)
+                mine, theirs = agree(self, path, [*sc["inputs"]], label=name)
+                self.assertTrue(mine[0] and theirs[0], name)
+
+    def test_both_checkers_refuse_a_document_that_reads_a_decision_that_counts_as_counting_for_nothing(self):
+        work = tmp(self)
+        sc = dc.scene(work)
+        out = work / "wrong"
+        out.mkdir()
+        code, text, err = _run_broken(sc, out, "delegate")
+        path = out / phasedoc.file_name("notes", dc.T2)
+        mine, theirs = agree(self, path, [*sc["inputs"]], label="delegate-ignored")
+        self.assertTrue(mine[0] and theirs[0])
+
+    def test_both_checkers_know_the_read_row_under_the_list_in_also_and_the_records(self):
+        work = tmp(self)
+        sc = dc.scene(work)
+        path, doc = dc.second(sc)
+        row = next(r for r in doc["read"] if r["kind"] == "decision")
+        self.assertEqual(row["under"], {"entry": "ACT-01", "level": "routine"})
+        changes = [c for c in doc["changes"] if c["cause"].get("kind") == "decision"]
+        self.assertTrue(changes and any(a.get("kind") == "record" and a.get("id") == "ACT-01" for c in changes for a in c["also"]))
+        self.assertEqual(agree(self, path, sc["inputs"])[1], ([], []))
+        for name, edit in (("no under", lambda d: [r.pop("under") for r in d["read"] if "under" in r]),
+                           ("another entry", lambda d: [r.update(under={"entry": "ACT-09", "level": "routine"}) for r in d["read"] if "under" in r]),
+                           ("another level", lambda d: [r.update(under={"entry": "ACT-01", "level": "raised"}) for r in d["read"] if "under" in r]),
+                           ("no also", lambda d: [c.pop("also") for c in d["changes"] if c["cause"].get("kind") == "decision"])):
+            with self.subTest(name):
+                broken = write(tmp(self), path.name, phasedoc.render(phasedoc.seal(_changed(doc, edit))))
+                mine, theirs = agree(self, broken, sc["inputs"], label=name)
+                self.assertTrue(mine[0] and theirs[0], name)
+
+    def test_the_records_of_revision_6_are_judged_alike(self):
+        work = tmp(self)
+        sc = dc.scene(work)
+        for path in (sc["files"][0], sc["files"][1], sc["decision"]):
+            self.assertEqual(lint.check_record(str(path), TABLE)[0], [])
+            self.assertEqual(records.problems(records.read(path)[0]), [])
+        bad = {"actions": [("no id", lambda r: r["action"][0].pop("id")), ("no checked_by", lambda r: r["action"][0].pop("checked_by")),
+                           ("no levels", lambda r: r.pop("levels")), ("a level twice", lambda r: r.update(levels=["a", "a"])),
+                           ("no issuer", lambda r: r.pop("issued_by"))],
+               "levels": [("no level", lambda r: r.pop("level")), ("no time", lambda r: r.pop("made_at"))]}
+        for key, rows in bad.items():
+            base = copy.deepcopy(dc.LIST if key == "actions" else dc.LEVEL)
+            for name, edit in rows:
+                with self.subTest(name):
+                    record = copy.deepcopy(base)
+                    edit(record)
+                    path = write(tmp(self), "r.json", record)
+                    self.assertTrue(lint.check_record(str(path), TABLE)[0], name)
+                    self.assertTrue(records.problems(record), name)
+
+
+def _run_broken(sc, out, name):
+    """The reference module broken on purpose, handed the whole scene."""
+    flag = {"below": "level-ignored", "never": "restraint-ignored", "notaperson": "list-ignored", "nolist": "list-ignored", "level": "level-ignored",
+            "delegate": "delegate-ignored"}[name]
+    import subprocess
+    done = subprocess.run([*dc.REFMOD, "--break", flag, "phase", *map(str, sc["inputs"]), "--case", "C-0001", "--made-at", dc.T2, "--out", str(out)],
+                          capture_output=True, timeout=120)
+    return done.returncode, done.stdout.decode(), done.stderr.decode()
 
 
 class Fuzzed(unittest.TestCase):
