@@ -39,8 +39,34 @@ Commands:
 | `hub case new --store DIR --id ID --loop FILE [--name TEXT] [--opened-at TIME]` | makes the folder; refuses an ID that exists |
 | `hub case add CASE KIND FILE...` | copies a file or folder into `inputs/`, `catalogues/` or a `records/` folder, checked first where a checker exists; never overwrites |
 | `hub case index CASE` | rebuilds `index.json`: every file, its kind, its hash (the reader's own file hash of 17.4), the run that made it |
-| `hub case status CASE [--json]` | one page, in this order: the loop and where it stands; what is owed and by whom; the last time a person moved on with work owed (only if there was one); open rows that need a person, newest document first; the newest document of each module; what was asked, what is done, what is left (from the newest plan and the outcomes: `hub missing`) |
+| `hub case status CASE [--json]` | one page about the CASE (rules below), in this order: the loop and where it stands; what is owed and by whom; the last time a person moved on with work owed (only if there was one); waiting for a decision; gaps a person can close; for attention (counts); the newest document of each module; asked, done and left for the case |
 | `hub case replay CASE --out DIR` | runs every recorded phase command again, in order, into DIR, and compares bytes with the case; exit 0 identical, 1 different (each difference named) |
+
+
+`hub case status` reports per case, not per document:
+
+1. **Only the live document of each module speaks.** A document is live when it is the newest of its module (so nothing newer of that module
+   revises or supersedes it). Rows of an earlier document are not listed; one line says how many earlier documents were left out.
+2. **Decisions and attention are different lists.** *Waiting for a decision*: rows of a live document in state `proposed`, or listed in its
+   `for_a_person` as a proposal or decision. *Gaps a person can close*: the `for: person` gaps of the live documents, each with its `text` and
+   `closes` (shown as `to_close`). *For attention (no decision asked)*: the `read` rows with effect `noted` of the live documents, a count for
+   each sending module and receiving document with the first three, every row in `--json`. A proposed item addressed to another live module that
+   the receiving module already reads is listed once, under the module that received it; a `noted` row two live documents both hold is counted
+   once, under the document of the module it was sent to.
+3. **A decided row is not open.** A row is no longer waiting only when a decision record of the case names it (the row's ID, or an ID it rests on or
+   was proposed from) AND the live document that holds the row marks it `applied`, `rejected` or `nothing-to-change`. A decision that is named
+   but not so marked leaves the row waiting: shown as "a decision was handed in and did not count" when the record is a model's (or the module read
+   it `counts-for-nothing`), else as decided and not yet marked. A row no decision names whose item the sender's live document has `retired` is
+   shown once as withdrawn by its sender, not as waiting.
+4. **Asked, done, left is for the case.** Every `acts` item ever current in a plan of the case counts once by its ID. Done: an outcome `done` or
+   `done-differently` names it. No work owed: an outcome `not-applicable` (its own figure). Left: current in the live plan and neither. Dropped by
+   a later plan: the rest, with the live plan's `not_carried` reason. An item that is done and also not in the live plan is counted as done, and a
+   line names it. The work of another module (Strat2Task tasks) is counted from its live document; the items a current step of the live plan carries
+   (the ID is in its `rests_on` or `concerns`) are counted in one line and not listed.
+5. **Text a reader must act on is not withheld blindly.** The gap's ID, `text` and `to_close` each go through the one-line reading and the danger
+   screen. Where the screen would withhold a text only for a command between backticks, the words are shown with each backticked command replaced
+   by `[a command: see the document]`; where it still withholds, the marker is followed by the name of the document. The screen itself is not changed.
+6. Every row of the page names its document; `--json` holds every list whole.
 
 - `CASE` is a path to the case folder.
 - A new case never reads another case. A document of another case handed in with `hub case add` is an input like any other.
