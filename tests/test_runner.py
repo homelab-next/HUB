@@ -420,6 +420,10 @@ class Proof(unittest.TestCase):
         self.assertEqual((moved["step"], moved["reason"], moved["by"]), ("eval-1", OWED_REASON, OWED_BY))
         self.assertEqual(moved["owed"], [{"what": "outcomes", "items": [self.steps1[run_loop.NO_OUTCOME]]}])
 
+    def test_the_page_of_the_doc_is_the_page_the_command_prints(self):
+        doc = (REPO / "docs" / "running-a-loop.md").read_text(encoding="utf-8")
+        self.assertIn(self.page(), doc)
+
     def test_status_shows_the_newest_document_of_each_module_and_what_is_left(self):
         code, out, err = self.hub("case", "status", self.case, "--json")
         self.assertEqual(code, 0, err)
