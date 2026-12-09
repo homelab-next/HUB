@@ -40,7 +40,8 @@ document (rank 1 is the most important). No goal, no line or no rank: `not state
 
 Where the rank is: a `goals-line/1` record may state `rank` (a whole number, 1 the most important; two lines may
 share one). GOALS lays it beside the line's item as a `beside` row labelled `Rank`, and says nothing where the record
-states none. The hub reads that row and nothing else; it never works a rank out.
+states none. The row's text is `<n>, where 1 is the most important` (a person reads the scale with the number), and
+the hub reads the whole number the text starts with and nothing else; it never works a rank out.
 
 The response is one of three words:
 
