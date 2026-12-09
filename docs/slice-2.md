@@ -213,6 +213,26 @@ added here. The three differences are asserted by name in `tests/test_runner.py`
    A delegated decision records the level and the entry it was made under. Only a person edits the list.
 4. Adapters for doers (a person at a shell, one agent, a group of agents). HUB's core imports no agent framework.
 
+Three things ride along with the builds above (approved 2026-12-08):
+
+- **A progress check from inside the work** (with build 2). While doing a phase's work a doer may hand back a
+  `phase-progress/1` record: the item it is on, how far along, and its own answer to one question: is this closer to
+  the item's goal than at the last check: `yes`, `no` or `cannot tell`, with one line of why. It gates nothing. The
+  orient check reads it: two answers of `no` in a row on one item is a finding (`not converging`), weighed by
+  priority like any other. A doer that is stuck is expected to change its approach or raise a question (ASQ), and
+  asking is never counted against it.
+- **Where a decision came from** (with build 3). A decision record gains `origin`: `directed` (its maker decided
+  unprompted), `recommended-approved`, `recommended-modified`, `recommended-rejected` (something was recommended to
+  the maker, and this is what the maker did with it), or `delegated` (made under an authority). LEARN reports, for a
+  case and for each maker, approved / (approved + modified + rejected). A high share is shown as a thing to look
+  into, never as a fault: it may mean recommendations pass unexamined.
+- **A rule says what checks it** (with builds 2 and 3). Every rule a loop record or an authorized-actions list
+  states carries `checked_by`: the name of the check that enforces it, or `nothing`. A rule checked by nothing is
+  shown as advisory wherever it is shown. No document may call a rule enforced on the strength of its wording.
+
+The first two ideas and the honest labelling of the third follow the rules folder of the investigators-copilot
+project (MIT), reworded for this family.
+
 ## 7. Not in this slice
 
 Executing anything, and gates on execution (slice 4). Phase verbs for the other modules. Delivery of notices. A
