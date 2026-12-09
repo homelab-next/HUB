@@ -1,8 +1,8 @@
 """The loop, end to end, on the five real libraries, twice round (tests/loop/run_loop.py; the report is tests/loop/REPORT.md).
 
-One walk is made for the whole class; each assertion is its own test method, so that a failure is its own line. An assertion that fails
-because two libraries do not fit is marked `expectedFailure` with the exact reason in its docstring: the siblings are read only and the
-story is not bent to hide a misfit. Skipped, with one printed reason, where a sibling is not beside this repository."""
+One walk is made for the whole class; each assertion is its own test method, so that a failure is its own line. All five libraries are at
+patch 5.2 and no test is an expected failure: the siblings are read only and the story is not bent to hide a misfit, so a library that
+falls behind shows as a failing line. Skipped, with one printed reason, where a sibling is not beside this repository."""
 import json
 import re
 import socket
@@ -160,6 +160,30 @@ class Loop(unittest.TestCase):
         self.assertEqual(self.items["plans-2"][waiting[0]["id"]]["state"], "proposed")
         self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "lesson" and r["id"] == self.one.model_lesson], ["proposed"])
 
+    def test_in_the_cycle_2_plan_one_row_waits_for_a_decision_and_the_leads_and_looks_are_read_rows_noted(self):
+        doc = data(self.d["plans-2"])
+        learn = data(self.d["learn-1"])["items"]
+        waits = [r for r in doc["for_a_person"] if r.get("kind") != "attention"]
+        self.assertEqual([(r["kind"], r["id"]) for r in waits], [("proposal", r["id"]) for r in doc["proposed"]])
+        self.assertEqual(len(waits), 1)
+        self.assertEqual(doc["proposed"][0]["cause"]["id"], self.one.model_lesson)       # the model's proposal: its decision counts for nothing
+        leads = sorted(i["id"] for i in learn if i.get("for") == "plans" and i["kind"] != "proposal")
+        self.assertTrue(leads)
+        self.assertEqual(sorted(r["id"] for r in doc["read"] if r["kind"] == "lesson" and r["effect"] == "noted"), leads)
+        self.assertEqual(sorted(r["id"] for r in doc["for_a_person"] if r.get("kind") == "attention"), leads)
+        self.assertEqual([i["id"] for i in doc["items"] if i["state"] == "proposed"], [doc["proposed"][0]["id"]])
+
+    def test_in_strat2tasks_cycle_2_document_no_task_was_made_from_a_lead(self):
+        doc = data(self.d["s2t-2"])
+        learn = data(self.d["learn-1"])["items"]
+        leads = sorted(i["id"] for i in learn if i.get("for") == "s2t" and i["kind"] != "proposal")
+        self.assertTrue(leads)
+        self.assertEqual(sorted(r["id"] for r in doc["read"] if r["kind"] == "lesson" and r["effect"] == "noted"), leads)
+        self.assertEqual(doc["proposed"], [])
+        self.assertEqual([i["id"] for i in doc["items"] if i["state"] == "proposed"], [])
+        self.assertEqual([(c["item"], c["cause"]["kind"]) for c in doc["changes"]], [("T-07", "decision")])         # the one change is the person's confirmation
+        self.assertEqual({i["id"] for i in doc["items"]} - {i["id"] for i in data(self.d["s2t-1"])["items"]}, set())
+
     def test_hub_missing_names_exactly_the_one_step_that_has_no_outcome(self):
         self.assertEqual([r["id"] for r in self.one.missing1["data"]["missing"]], [self.step_of[run_loop.NO_OUTCOME]])
 
@@ -196,10 +220,8 @@ class Loop(unittest.TestCase):
         [gap] = [g for g in learn["gaps"] if g["id"] == "GAP-rows-unknown"]
         self.assertEqual(gap["items"] if "items" in gap else [step], [step])
 
-    @unittest.expectedFailure
     def test_learns_proposals_ask_for_a_change_and_its_leads_and_looks_ask_for_attention(self):
-        """EXPECTED FAILURE (LEARN has not taken patch 5.2, H1). LEARN's documents (5.1) carry no `asks`: its proposals must say `change` and its leads and
-        looks `attention`, so that PLANS and Strat2Task read the leads and looks as `noted`, not as ten rows awaiting a decision."""
+        """LEARN's items addressed to a module say what they ask: a proposal `change`, a lead or a look `attention` (patch 5.2, H1)."""
         for item in data(self.d["learn-1"])["items"]:
             if item.get("for"):
                 with self.subTest(item["id"]):
@@ -290,22 +312,6 @@ class Loop(unittest.TestCase):
 
 
 # ---- both checkers, one test for each library, alone and with the inputs the document was made from
-ASKS = ("patch 5.2, H1 (`asks`): LEARN (5.1) writes no `asks` on the items it addresses to a module, so the HUB checkers read every one of them as asking "
-        "for attention only, and ")
-KNOWN = {            # (token, with_inputs) -> the exact reason a misfit makes the assertion fail; it goes the day the library takes patch 5.2
-    ("s2t", True): ASKS + "s2t-2 (handed LEARN's document with 6 leads for `s2t`) reads each as a lesson that waits for a decision (a `proposed` row and the read effect "
-                   "`proposed`) and has no assumption saying it read an item with no `asks` as attention: 13 problems in each checker, every one about `asks`. "
-                   "Strat2Task must read `asks: attention` as `noted` (REPORT.md, section (b), 1).",
-    ("plans", True): ASKS + "plans-2 and plans-3 (handed LEARN's document with 10 leads and looks and 2 proposals for `plans`) read every one as a `proposed` row "
-                     "awaiting a decision (the ten `Take or leave` rows) and has no assumption for an item with no `asks`: 25 and 24 problems in each checker, "
-                     "every one about `asks`. PLANS must read `asks: attention` as `noted` (REPORT.md, section (b), 1).",
-    ("learn", False): "LEARN's cycle-2 document (learn-2) gives the lead LED-0001 (`Rows left unknown`) an EMPTY `beside` list once every row has an outcome; 17.3 says "
-                      "`beside` is present only with at least one row (both checkers: `item LED-0001: beside is present only with at least one row`). LEARN must "
-                      "leave the key out (REPORT.md, section (b), 3).",
-    ("learn", True): "The same as alone: learn-2 holds `\"beside\": []` on LED-0001; both checkers refuse it (REPORT.md, section (b), 3).",
-}
-
-
 def _checker_test(token, with_inputs):
     def test(self):
         labels = [k for k in self.d if k.split("-")[0] == token]
@@ -318,10 +324,6 @@ def _checker_test(token, with_inputs):
     word = "with_their_inputs" if with_inputs else "alone"
     test.__name__ = f"test_the_{token}_documents_pass_both_checkers_{word}"
     test.__doc__ = f"Every {token} document of the walk, judged by phasedoc.check and hublib.lint {'with the inputs it was made from' if with_inputs else 'from the file alone'}."
-    reason = KNOWN.get((token, with_inputs))
-    if reason:
-        test.__doc__ += "\n\nEXPECTED FAILURE: " + reason
-        test = unittest.expectedFailure(test)
     return test.__name__, test
 
 
