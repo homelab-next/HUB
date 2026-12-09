@@ -212,11 +212,13 @@ added here. The three differences are asserted by name in `tests/test_runner.py`
    the plan holds; does the item serve a current goal; was a limit crossed. Each finding carries the priority of the
    line of effort its goal sits under. Low-priority work that wanders is noted and the loop goes on; the same on
    high-priority work is told or asked.
-3. **Revision 6: delegated decisions.** A decision counts when its maker holds an authority for it. HUB is handed two
+3. **Revision 6: delegated decisions (built 2026-12-09: `docs/revision-6.md`, `docs/adopting.md` section 11).** A decision counts when its maker holds an authority for it. HUB is handed two
    things and computes neither: the current level (one word; none is the lowest) and a list of authorized actions,
    each with the lowest level at which it is allowed and whether the owner is told afterwards or at once; and
    restraints, which override everything. On the list at or above its level: the delegate may. Otherwise: ask first.
    A delegated decision records the level and the entry it was made under. Only a person edits the list.
+   Built: `hub case add CASE authority`, the rules `authority:actions` and `authority:level`, `hub decide check` and `hub decide who`, `hub decision new --under`, notices, the status section
+   `decided under delegation`, and owed decisions split so that a row a delegate may decide does not stop `hub loop run`.
 4. Adapters for doers (a person at a shell, one agent, a group of agents). HUB's core imports no agent framework.
 
 Three things ride along with the builds above (approved 2026-12-08):

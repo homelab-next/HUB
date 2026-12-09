@@ -351,3 +351,31 @@ the files. A file that is not a family record is no fault and no `unused` row; o
   guide that are no longer work are kept (no cause says "not work"); an item's `detail` may hold the hash of the item it stands for; an item made from a lesson rests on
   the decision, never on the lesson (LEARN's lesson is always `proposed`); a proposed child's `shown` rows are data only; a heading over 160 is the module's to cut; an
   ID read from its shape is a guess and says so.
+
+## Revision 6 of part 17, 2026-12-09
+
+`part17_revision` is 6 and `part17_patch` is 0. The designer's approved design (`docs/slice-2.md`, section 6, build 3 with its ride-alongs), written as `docs/revision-6.md` and folded
+into `docs/contract-17.md`. Delegated decisions: a decision counts when a person made it, or when its maker was allowed to by a list of authorized actions at the level in force.
+HUB is handed the list and the level and computes neither.
+
+- **The rule, once.** `records.counts(decision, about_item, inputs)` in the spine, returning (yes or no, reason, entry or none), by the nine steps of `docs/revision-6.md` section 4. Every module and
+  both checkers use it; `hublib/lint.py` implements it again by its own code (no `hublib` import), and `tests/test_two_checkers.py` holds a table of cases both answer alike. The old one-argument call
+  answers as steps 1 and 2. A person's decision always counts, whatever the list says. A list no person issued counts for nothing. A restraint with `never` overrides every action; one with
+  `only_within` is read as a restraint that applies and shown as advisory. An unusable entry never allows anything.
+- **Three records.** `hub-actions/1`, `hub-level/1` and `phase-notice/1`, in the registry under `hub` (the list is citable: `action`, id key `id`). Three optional keys of `phase-decision/1`: `origin`,
+  `as_role`, `under` (`under` is whole-or-nothing; a model's decision without it counts for nothing and is not a form fault, so the older kit rule keeps passing, with the words "with no list handed in").
+- **The document.** A `read` row for a decision that counts under an entry carries `under {entry, level}`; the change it causes names the list and the entry in `also` (`{kind: record, input: the list's
+  hash, id: the entry's id}`). `describe` says `phase.decisions: "delegable"`. Rows about the same item are named beside each other and ONE gap asks a person; no module chooses.
+- **The kit.** Six rules, each run against the reference module with a broken variant that the kit must catch: the delegate counts at the level in force; below the level counts for nothing; a restraint
+  overrides; a list no person issued counts for nothing; a person's decision counts whatever the list says; rows about the same item are named beside each other.
+- **The hub.** `hub case add CASE authority`; the hand-in rules `authority:actions` and `authority:level`; `hub decide check` (exit 0 counts, 1 not) and `hub decide who`; `hub decision new --under
+  --entry --level-from`; a notice into `records/notices/` at once for `tell = "now"`; `decided under delegation` on the status page; owed decisions split into those a delegate may decide (they do not stop
+  `hub loop run`) and the owner's (they do); waiting rows grouped by item; the version check at 6.
+- **Chosen where the spec was silent** (each is also in the hand-back of the build): the plain `hub decision new` form is unchanged word for word so the committed revision 5.2 walk stays byte-equal;
+  the item a lesson decision concerns (its `about_kind`) is read from the document's own `changes` row for the decision, then the `proposed` row for the lesson, then the lesson's `concerns` entry
+  `<token>:<id>`; `hub decide who` reads an entry that names a kind or a change as fitting where the receiving document does not yet hold the row, and says so (`assumed`); a decision that names a
+  lesson clears the owed row that came from it only when it counts; a test-only environment value, `HUB_TEST_ONLY_EXPECT_PART17=5.2`, lets the hub's own tests hold modules to 5.2 while the five libraries
+  are still there (no command line option reaches it, and it says so on standard error).
+- **The walk.** Written for both revisions behind one switch (`tests/loop/run_loop.py`: `revision_6()`); it runs the revision 5.2 walk while any of the five libraries reports revision 5, and the revision 6
+  walk, with the expected folder made again, when all five report 6.
+

@@ -2,8 +2,8 @@ schema = "hub-case/1"
 id = "demo"
 name = "An invented case with nothing in it"
 opened_at = "2026-12-09T09:00:00Z"
-part17_revision = 5
-part17_patch = 2
+part17_revision = 6
+part17_patch = 0
 
 [loop]
 id = "loop.main-loop"

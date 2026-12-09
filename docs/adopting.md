@@ -616,3 +616,60 @@ part 17, takes a new patch (or revision), and that number is what a loop's versi
 
 A library's equality tests say this in their own words and are skipped, with the reason printed, where HUB is not
 beside the library.
+
+
+## 11. What changed from revision 5.2 to 6 (`part17_revision: 6`, `part17_patch: 0`)
+
+For a library's builder. Revision 6 lets a decision count when its maker was allowed to make it by a list of authorized actions at the level in force. A person's decision still always counts,
+and with no list handed in nothing changes for a document: a model's decision counts for nothing, as before. The spec is `docs/revision-6.md`; the rules are in `docs/contract-17.md` (17.3 read rows,
+17.4 delegated decisions, 17.9 notices).
+
+1. **What to re-vendor.** Set `part17_revision: 6` and `part17_patch: 0` in your `describe`, and take HUB's `phasedoc.py`, `records.py`, `inputs.py`, `registry.py`, `registry.toml`, `describe.py`'s
+   vocabulary, `contract-17.md` and `docs/revision-6.md` again. The spine files stay byte-equal to HUB's; your equality test says so.
+2. **The one call to make.** For every decision you read, ask the one rule and never decide yourself:
+
+       counts, why, entry = records.counts(decision, about_item, inputs)
+
+   `decision` is the record; `about_item` is `{"library": <token>, "kind": <the kind of YOUR OWN item the row concerns>, "change": <the lesson's `Change` word, or None>}`; `inputs` is what you were
+   handed (a `Loaded`). The old one-argument call `records.counts(decision)` keeps working and answers as the first two steps only. `phasedoc.delegation_of` does the lookup of the item and the
+   lesson for a document of the spine's shape, if you want it; it is the same rule.
+3. **What you write when it counts under an entry.** Apply it exactly as a person's decision. The `changes` row's cause is the decision, and `also` holds the list and the entry:
+
+       also: [{"kind": "lesson", "input": "<the LEARN document's data hash>", "id": "PRP-0001"},
+              {"kind": "record", "input": "<the list's hash>", "id": "ACT-01"}]
+
+   The `read` row of the decision carries `under`:
+
+       {"kind": "decision", "input": "<the decision's hash>", "id": "dec-1", "effect": "applied", "under": {"entry": "ACT-01", "level": "routine"}}
+
+   A decision that does not count is `counts-for-nothing`, and its `unused` row says why (the reason `records.counts` gave, unchanged). Never read a `hub-actions/1` or `hub-level/1` as `unused`.
+4. **`phase.decisions`.** Say `"decisions": "delegable"` in `describe`: the key `decisions` of `phase` is required and its only word is `delegable`.
+5. **The same-item rule.** When two or more of your own rows that came from lessons or proposals (waiting, or applied in this document) concern the same item of your document, each carries a
+   `beside` row labelled `Also about this item` that names the others (ID and text), and the document holds ONE gap for a person, `these concern the same item and may not all be wanted`, with
+   `items` the IDs of the rows. You do not choose between them, and deciding one does not decide the other. The item a row concerns is the item of YOUR document the change is to, or, for a
+   lesson that has not become a row of an existing item, the lesson's `concerns` entry of the form `<your token>:<item ID>`.
+6. **The six kit rules** (each runs against your module): `a-delegates-decision-counts-under-an-entry-at-the-level-in-force`, `a-delegates-decision-below-the-level-counts-for-nothing`,
+   `a-restraint-overrides-an-action`, `a-list-no-person-issued-counts-for-nothing`, `a-persons-decision-counts-whatever-the-list-says`, `rows-about-the-same-item-are-named-beside-each-other`.
+   The older `a-models-decision-about-a-lesson-counts-for-nothing` stays and means: with no list handed in. They are `not run` for a module that writes the lessons (LEARN) or says
+   `phase.lessons: "none"`.
+7. **A worked example, in data.** The list (a person's), the level and a model's decision under entry `ACT-01`, then what the module writes. Names are invented.
+
+       # actions.json (hub-actions/1)
+       {"schema": "hub-actions/1", "id": "ACTIONS-0001", "issued_by": "person:owner", "made_at": "2026-12-01T09:00:00Z", "levels": ["routine", "raised"],
+        "action": [{"id": "ACT-01", "what": "Accept a lesson that adds a prerequisite", "decision": "accept", "library": "plans", "about_kind": "step",
+                    "change": "add-prerequisite", "role": "loop-manager", "from_level": "routine", "tell": "now", "checked_by": "hub decide check"}]}
+       # level.json (hub-level/1)
+       {"schema": "hub-level/1", "id": "LEVEL-0001", "level": "routine", "set_by": "person:owner", "made_at": "2026-12-01T10:00:00Z"}
+       # dec-1.json (phase-decision/1), made by a model on the lesson PRP-0001 of LEARN
+       {"schema": "phase-decision/1", "id": "dec-1", "decision": "accept", "by": "model:helper", "made_at": "2026-12-05T09:00:00Z", "origin": "delegated",
+        "as_role": "loop-manager", "about": {"library": "learn", "item": "PRP-0001", "item_sha256": "<the lesson's hash>"},
+        "under": {"actions": "ACTIONS-0001", "actions_sha256": "<the list's hash>", "entry": "ACT-01", "level": "routine"}}
+
+   PLANS reads the lesson's `Change` row (`add-prerequisite`), finds that the row is to its item STEP-0003 of kind `step`, and asks
+   `counts(dec-1, {"library": "plans", "kind": "step", "change": "add-prerequisite"}, inputs)`. Step 1 does not apply (a model); a list is there; `under` names it by ID and hash; a person issued it;
+   no restraint matches; the entry fits (decision `accept`, library `plans`, kind `step`, change `add-prerequisite`, role `loop-manager`); the level in force is `routine` (the level record is not
+   later than `made_at`), which is not below `from_level`; `under.level` is `routine`. The answer is `(True, "allowed by ACT-01 at level routine", <the entry>)`. Raise the entry's `from_level`
+   to `raised` and it is `(False, "the level in force, routine, is below raised, the lowest level the entry ACT-01 allows", None)` (the wording is `records.delegation`'s: copy it, never write your own).
+   The lesson then stays proposed, the read row is `counts-for-nothing`, and the `unused` row names the reason.
+8. **What HUB does with it** (you write none of it): `hub case add CASE authority`, the hand-in rules `authority:actions` and `authority:level`, `hub decide check` and `hub decide who`, a notice
+   (`phase-notice/1`) for `tell = "now"`, and a status page that lists what was decided under delegation. A row a delegate may decide does not stop `hub loop run`; one only the owner may decide does.

@@ -315,7 +315,7 @@ lines `RUN` and `MCP` differ. It asks the library to describe itself and holds i
 
 These three schemas are HUB's own. They are in the registry under the module `hub`, and `hub describe --json` lists them. A case is a folder
 `<store>/cases/<id>/` (docs/slice-2.md, section 2): `case.toml`, `loop.toml`, `documents/`, `inputs/`, `catalogues/`, `records/<kind>/`
-(`outcomes`, `issues`, `decisions`, `proposals`, `notices`, `ledgers`), `runs/` and `index.json`. Every text read from a case is hostile data:
+(`outcomes`, `issues`, `decisions`, `proposals`, `notices`, `ledgers`, and from revision 6 `authority`), `runs/` and `index.json`. Every text read from a case is hostile data:
 one printable line where it is shown, no path leaves the case folder, a link is never followed.
 
 ### `hub-case/1` (`case.toml`, TOML)
@@ -359,3 +359,53 @@ one printable line where it is shown, no path leaves the case folder, a link is 
 | `case` | the case's `id` |
 | `files` | every file of the case but the index, sorted by `path`: `path`, `kind` (`case`, `loop`, `document`, `answer`, `input`, `catalogue`, `record:<kind>`, `run`, `other`), `sha256` (the reader's own hash of 17.4) and, for a file a run made, `run` (its `seq`) |
 | `cut` | true when there were more than 5000 files and the list stops |
+
+## Appendix to part 17: the records of delegated decisions (revision 6)
+
+These three schemas are in the registry under the module `hub`, and `hub describe --json` lists them (`docs/revision-6.md`, `docs/contract-17.md` 17.4). They are family records: one subject to a file,
+no absolute path inside, every text one printable line where it is shown, unknown keys kept and noted. `hub case add CASE authority FILE...` files the first two under `records/authority/`.
+
+### `hub-actions/1`: the list of authorized actions (JSON or TOML)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-actions/1` |
+| `id` | the list's ID, a plain token; a decision names it in `under.actions` |
+| `issued_by` | must be a `person:` principal; anything else and the whole list counts for nothing |
+| `made_at` | a real UTC time |
+| `levels` | the list's own level words, lowest first; at least one, at most 20; none twice |
+| `action` | a list of entries (at most 200): `id`, `what` (one line), `decision` (`accept`, `reject` or `either`), `library` (a module token, or `*`), `about_kind` (optional: the kind of the item the row concerns; absent is any), `change` (optional: the lesson's `Change` word; absent is any), `role` (a plain token, or `*`), `from_level` (a word of `levels`: allowed at this level and every higher one), `tell` (`after` or `now`), `checked_by` (required: the check that enforces it, or `nothing`) |
+| `restraint` | a list of entries (at most 200): `id`, `what`, `library`, `about_kind` and `change` as for an action, `checked_by` (required), and either `never` (`true`: overrides every action) or `only_within` (words a person reads: read as a restraint that applies, shown as advisory, checked by nothing) |
+
+An entry with a `decision`, `tell` or level word it does not know is not usable: it never allows anything and the reason is stated.
+
+### `hub-level/1`: the level in force (JSON or TOML)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-level/1` |
+| `id` | a plain token |
+| `level` | a word; one the list does not hold is read as the lowest word of the list, with a note |
+| `set_by` | a stated claim, as every principal is; HUB does not judge who may set a level |
+| `made_at` | a real UTC time; the level in force for a decision is the newest record whose `made_at` is not later than the decision's |
+| `reason` | optional, one line |
+
+### `phase-notice/1`: what `hub case add` writes for a decision that counts under an entry with `tell = "now"` (TOML, `records/notices/ntc-<12 hex>.toml`)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `phase-notice/1` |
+| `id` | `ntc-` and the first twelve digits of the decision file's hash |
+| `about` | `{library, item, item_sha256}` of the decision |
+| `decision` | `accept` or `reject` |
+| `by`, `as_role` | the maker and the role the maker claimed (`not stated` where none) |
+| `under` | the decision's `under`: `actions`, `actions_sha256`, `entry` and `level` |
+| `made_at` | the decision's own time |
+| `text` | one line: who decided what about what, under which entry, at which level |
+
+A notice is a record of the case. Delivering it is not the hub's. `tell = "after"` writes none at the time.
+
+### The three new keys of `phase-decision/1`
+
+`origin` (`directed`, `recommended-approved`, `recommended-modified`, `recommended-rejected` or `delegated`; absent reads as `not stated`), `as_role` (a plain token, a stated claim) and `under`
+(`{actions, actions_sha256, entry, level}`, required on a decision whose maker is not a person): `actions` is the list's `id`, `actions_sha256` its hash, `entry` the entry's `id` and `level` the level word the maker says was in force.

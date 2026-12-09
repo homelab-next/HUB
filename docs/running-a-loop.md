@@ -69,6 +69,26 @@ After the guide of EVAL the ledger is owed: the scorer fills the blank ledger (`
 `hub case add CASE ledgers ledger-1.toml`. After the lessons of LEARN a decision is owed on each proposal: `hub decision new LESSONS-DOCUMENT ITEM`,
 fill it in, `hub case add CASE decisions dec-1.toml`. Only a person's decision counts for the modules; the hub only checks that each proposal has one.
 
+### Deciding under delegation
+
+A person may hand the case a list of authorized actions and a level, so that a named role (a delegate) may decide some rows. Every name below is invented.
+
+```sh
+hub case add work/cases/C-DEMO authority actions.toml level.toml     # a hub-actions/1 and a hub-level/1, written by a person
+hub decide who NOTES_20261214T090000Z.md NOTE-001 lessons/ actions.toml level.toml
+#   owner: always
+#   loop-manager: may accept under ACT-01 at level routine (tell: now)
+hub decision new LESSONS-DOCUMENT PRP-0001 --under actions.toml --entry ACT-01 --level-from level.toml
+#   fill in id, decision, by (the delegate's own principal) and made_at; origin and as_role are already filled
+hub decide check dec-1.toml NOTES_20261214T090000Z.md lessons/ actions.toml level.toml     # exit 0 counts, 1 does not
+hub case add work/cases/C-DEMO decisions dec-1.toml      # a decision that counts under an entry with tell = "now" writes a notice now
+```
+
+A row a delegate may decide is shown as `owed decisions by loop-manager (may decide under ACT-01), or the owner` and does NOT stop `hub loop run`. A row only the owner may decide
+(a restraint applies, or the level is below what the entry allows) is `owed decisions by the owner` and does. With no list in the case every waiting row is the owner's, as before.
+`hub case status` lists what was decided under delegation, newest first, and marks those the owner was told of at once. A decision made under an entry counts only while the list, the level and
+the entry still say so: below the level, or against a restraint, it counts for nothing and the row stays with the owner.
+
 ## 4. Look at the case, and replay it
 
 ```sh

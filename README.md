@@ -39,6 +39,8 @@ hub show hublib/data/examples/case/NOTES_20261215T090000Z.md
 hub outcome new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-002
 hub decision new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-001
 hub issue new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-001
+hub decide check hublib/data/examples/case/hub/decision-2.toml hublib/data/examples/case/NOTES_20261215T090000Z.md  # exit 0 counts, 1 does not
+hub decide who hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-001
 hub missing hublib/data/examples/case/NOTES_20261215T090000Z.md hublib/data/examples/case/hub  # exit 3: the items an operator can act on that no outcome names
 hub issue new
 hub proposal new hublib/data/examples/case/owner.txt 2 --library notes
