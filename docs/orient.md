@@ -38,6 +38,10 @@ Limits of the plan that no rule here can read are listed once in the record unde
 A finding carries `priority`: the rank of the line of effort its item's goal sits under, read from the live GOALS
 document (rank 1 is the most important). No goal, no line or no rank: `not stated`.
 
+Where the rank is: a `goals-line/1` record may state `rank` (a whole number, 1 the most important; two lines may
+share one). GOALS lays it beside the line's item as a `beside` row labelled `Rank`, and says nothing where the record
+states none. The hub reads that row and nothing else; it never works a rank out.
+
 The response is one of three words:
 
 - `note`: listed on the status page. Nothing else happens.
