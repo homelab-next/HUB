@@ -3,8 +3,10 @@ the runner. A refusal or a bad argument is an answer with an exit code, never a 
 
 from pathlib import Path
 
-from . import authority, case as case_module, inputs as inputs_module, owed as owed_module, phasedoc, records, registry as registry_module, runner, \
-    status as status_module
+from . import loop as loop_module
+
+from . import authority, case as case_module, inputs as inputs_module, orient as orient_module, owed as owed_module, phasedoc, records, registry as registry_module, \
+    rules as rules_module, runner, status as status_module
 from .case import Case, CaseError
 from .text import safe_id
 
@@ -42,11 +44,17 @@ def add_parsers(sub, common, Parser):
     who.add_argument("row")
     who.add_argument("inputs", nargs="*", help="the list of authorized actions, the level records and any lesson document: files or folders")
     group.add_parser("status", parents=[common], help="one page about the case").add_argument("case")
+    orient = sub.add_parser("orient", parents=[common, dry], help="is the work still pointed at the goal? writes one hub-orient/1 record into the case")
+    orient.add_argument("case")
+    orient.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
+    rules = decide.add_parser("rules", parents=[common], help="what checks each entry of a list of authorized actions")
+    rules.add_argument("actions")
     replay = group.add_parser("replay", parents=[common, commands, dry], help="run every recorded phase command again into DIR and compare")
     replay.add_argument("case")
     replay.add_argument("--out", required=True)
     loop = sub.add_parser("loop", parents=[common], help="run a loop over a case").add_subparsers(dest="verb", parser_class=Parser,
                                                                                                   required=True)
+    loop.add_parser("rules", parents=[common], help="what enforces each key of each step of a loop record").add_argument("loop")
     loop.add_parser("next", parents=[common, commands], help="what is owed next and by whom; changes nothing").add_argument("case")
     step = loop.add_parser("step", parents=[common, commands, dry], help="run one step")
     step.add_argument("case")
@@ -79,7 +87,7 @@ def _ask(value):
 def run(args, as_json, fail, done):
     """Run one verb. `fail(command, code, message, as_json, problems)` and `done(command, data, text, as_json, notes)` answer and return the
     exit code."""
-    full = f"{args.command} {args.verb}"
+    full = args.command if args.command == "orient" else f"{args.command} {args.verb}"
 
     def stop(error):
         lines = error.lines or [str(error)]
@@ -90,9 +98,36 @@ def run(args, as_json, fail, done):
             case_module.new(args.store, args.id, args.loop, args.name, args.opened_at, dry=args.dry_run)
             word = "would make" if args.dry_run else "made"
             return done(full, {"id": args.id, "folder": f"cases/{args.id}", "dry_run": args.dry_run}, f"{word} case {args.id}\n", as_json)
+        if full == "loop rules":
+            try:
+                data = rules_module.of_loop(args.loop)
+            except loop_module.LoopError as error:
+                return fail(full, "rejected", "the loop file is refused", as_json, problems=error.problems)
+            return done(full, data, rules_module.text_of(data), as_json, incomplete=False)
+        if args.command == "decide" and args.verb == "rules":
+            found, _ = records.read(Path(args.actions))
+            if found is None or found.get("schema") != records.ACTIONS:
+                return fail(full, "bad-input", "the file is not a hub-actions/1 list", as_json, problems=[])
+            rows = rules_module.of_actions(found)
+            text = "".join(f"{r['kind']} {r['id']}: {r['text']}  [" + ("advisory: checked by nothing" if r["advisory"] else f"checked by {r['checked_by']}") + "]\n" for r in rows)
+            return done(full, {"entries": rows}, text, as_json, incomplete=False)
         if args.command == "decide":
             return decide_run(args, as_json, fail, done)
         case = _open(args.case)
+        if full == "orient":
+            if not case_module.is_time(args.made_at):
+                raise runner.Stop(2, "--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller: nothing here reads a clock")
+            try:
+                loop = case.loop()
+            except CaseError:
+                loop = None
+            record = orient_module.check(case, loop, args.made_at)
+            path, notices = orient_module.write(case, record, dry=args.dry_run)
+            if not args.dry_run:
+                case_module.write_index(case)
+            word = "would write" if args.dry_run else "wrote"
+            text = orient_module.text_of(record) + f"{word} {path}\n" + "".join(f"{word} {n}\n" for n in notices)
+            return done(full, {"record": record, "wrote": path, "notices": notices, "dry_run": args.dry_run}, text, as_json, incomplete=False)
         if full == "case add":
             made = case_module.add(case, args.kind, args.files, dry=args.dry_run)
             told = [] if args.dry_run or args.kind != "decisions" else tell_now(case, made)

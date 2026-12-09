@@ -14,7 +14,7 @@ from .text import is_one_line, safe_id
 
 SCHEMA, KIND = "loadout-record/1", "loop"
 TOP_KEYS = {"schema", "id", "kind", "title", "version", "replaces", "tags", "defaults", "gap_notes", "created", "content_hash", "review_date",
-            "reference_checks", "trigger", "automation_mode", "steps"}
+            "reference_checks", "trigger", "automation_mode", "steps", "orient", "rule"}
 LOADOUT_STEP = ("name", "action", "sop", "item", "inputs", "outputs", "waits_for", "stop_condition", "gate")
 HUB_STEP = ("id", "phase", "hand_in", "arguments", "argument_files", "doer", "needs_back", "ask", "next")
 COMMANDISH = {"command", "cmd", "exec", "execute", "run", "shell", "argv", "executable", "script", "program", "args", "env"}
@@ -42,8 +42,9 @@ class Step:
 
 
 class Loop:
-    def __init__(self, ident, title, steps, digest):
+    def __init__(self, ident, title, steps, digest, orient=None, rules=None):
         self.id, self.title, self.steps, self.hash = ident, title, steps, digest
+        self.orient, self.rules = orient or {}, rules or []          # `[orient]` (ask_at, tell_at) and `[[rule]]` (text, checked_by): see docs/orient.md
         self.by_id = {s.id: s for s in steps}
 
     def following(self, step_id):
@@ -161,6 +162,37 @@ def _step(raw, number, problems):
                 dict(ask), follow, files)
 
 
+def _orient(raw, problems):
+    """`[orient]`: `ask_at` and `tell_at`, whole numbers of 1 or more (ranks). {} where the loop states none."""
+    if raw is None:
+        return {}
+    if not (isinstance(raw, dict) and set(raw) <= {"ask_at", "tell_at"}):
+        problems.append("orient is a table of ask_at and tell_at only")
+        return {}
+    for key, value in raw.items():
+        if not (isinstance(value, int) and not isinstance(value, bool) and value >= 1):
+            problems.append(f"orient.{key} is a whole number of 1 or more (a rank)")
+    if isinstance(raw.get("ask_at"), int) and isinstance(raw.get("tell_at"), int) and raw["tell_at"] < raw["ask_at"]:
+        problems.append("orient.tell_at is not more important than orient.ask_at")
+    return dict(raw)
+
+
+def _rules(raw, problems):
+    """`[[rule]]`: rules in words, each `text` and `checked_by` (one line each). A list of {text, checked_by}."""
+    if raw is None:
+        return []
+    if not (isinstance(raw, list) and len(raw) <= RULES_CAP and all(isinstance(r, dict) and set(r) == {"text", "checked_by"} for r in raw)):
+        problems.append(f"rule is a list of at most {RULES_CAP} tables, each with text and checked_by")
+        return []
+    found = []
+    for number, row in enumerate(raw, 1):
+        if _text(row["text"], 400) and row["text"] and _text(row["checked_by"], 100) and row["checked_by"]:
+            found.append({"text": row["text"], "checked_by": row["checked_by"]})
+        else:
+            problems.append(f"rule {number}: text and checked_by are one line each")
+    return found
+
+
 def read(source):
     """The Loop of a file (a Path). Raises LoopError with every problem found, each one line."""
     record, notes = records.read(Path(source))
@@ -197,6 +229,7 @@ def read(source):
             for target in step.next or []:
                 if target not in ids:
                     problems.append(f"step {step.id}: next names {safe_id(target)}, which is no step")
+    orient, rules = _orient(record.get("orient"), problems), _rules(record.get("rule"), problems)
     if problems:
         raise LoopError(problems)
-    return Loop(record["id"], record.get("title", ""), steps, sha256(record))
+    return Loop(record["id"], record.get("title", ""), steps, sha256(record), orient, rules)

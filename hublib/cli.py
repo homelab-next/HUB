@@ -16,7 +16,7 @@ from .canon import dumps
 from .contract import TOKEN
 from .text import safe_id, shown
 
-COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop", "decide")
+COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop", "decide", "progress", "orient")
 
 
 class Unreadable(Exception):
@@ -56,6 +56,10 @@ def parser():
             new.add_argument("--under", metavar="ACTIONS-FILE", help="a decision made under a list of authorized actions: fills `under`, `origin` and `as_role`")
             new.add_argument("--entry", metavar="ACT-ID", help="with --under: the entry of the list the decision is made under")
             new.add_argument("--level-from", metavar="FILE", action="append", default=[], help="with --under: a level record (repeat); the newest sets `level`")
+    group = sub.add_parser("progress", parents=[common], help="the progress form (phase-progress/1)").add_subparsers(dest="verb", parser_class=Parser, required=True)
+    new = group.add_parser("new", parents=[common], help="print a blank progress form with the item filled in")
+    new.add_argument("document")
+    new.add_argument("item")
     group = sub.add_parser("proposal", parents=[common], help="the proposal form").add_subparsers(dest="verb", parser_class=Parser,
                                                                                                    required=True)
     new = group.add_parser("new", parents=[common], help="print a blank proposal form for a line of the owner's text")
@@ -233,6 +237,13 @@ def _run(args, as_json):
         record, notes = records.read(Path(args.file))
         if record is None:
             return _fail(full, "rejected", "the file holds no readable record", as_json, problems=notes)
+        from . import orient, progress
+        own = {progress.PROGRESS: progress.problems, orient.ORIENT: orient.problems}
+        if record.get("schema") in own or (record.get("schema") == records.NOTICE and record.get("kind") == orient.KIND):
+            problems = (own.get(record.get("schema")) or orient.notice_problems)(record)
+            if problems:
+                return _fail(full, "rejected", "the record fails its checks", as_json, problems=problems)
+            return _done(full, {"schema": record["schema"], "sha256": records.sha256_of(record), "counts": None, "problems": []}, "ok\n", as_json)
         problems = records.problems(record)
         if problems:
             return _fail(full, "rejected", "the record fails its checks", as_json, problems=problems)
@@ -241,7 +252,19 @@ def _run(args, as_json):
         if why:
             said["counts_not_because"] = why
         return _done(full, said, "ok" + ("" if counts else f" (counts for nothing: {why})") + "\n", as_json)
-    if command in ("case", "loop", "decide"):
+    if command == "progress":
+        full = "progress new"
+        data, stop = _document(full, args.document, as_json)
+        if stop is not None:
+            return stop
+        item = next((i for i in data.get("items", []) if i.get("id") == args.item), None)
+        if item is None:
+            return _fail(full, "unknown-id", f"the document has no item {safe_id(args.item)}", as_json,
+                         nearest=[i["id"] for i in data.get("items", []) if isinstance(i.get("id"), str)][:20])
+        from . import progress
+        text = progress.form(data.get("library", ""), item["id"], item.get("sha256", ""))
+        return _done(full, {"schema": progress.PROGRESS, "text": text}, text, as_json)
+    if command in ("case", "loop", "decide", "orient"):
         from . import casecli
         return casecli.run(args, as_json, _fail, _done)
     raise Unreadable(command)

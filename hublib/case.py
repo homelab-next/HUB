@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import loop as loop_module, phasedoc, registry as registry_module
 from .canon import plain, sha256_bytes
-from .text import is_one_line, is_time, safe_id
+from .text import is_one_line, is_time, safe_id  # noqa: F401
 
 CASE, INDEX, RUN = "hub-case/1", "hub-index/1", "hub-run/1"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]{0,99}")
@@ -25,9 +25,9 @@ CASE_KEYS = ("schema", "id", "name", "opened_at", "part17_revision", "part17_pat
 RUN_KEYS = ("schema", "case", "seq", "step", "phase", "made_at", "command", "exit", "asked", "inputs", "outputs", "modules", "doer", "owed", "owed_anyway",
             "notes", "problem")
 INDEX_KEYS = ("schema", "case", "files", "cut")
-RECORD_FOLDERS = ("outcomes", "issues", "decisions", "proposals", "notices", "ledgers", "authority")
+RECORD_FOLDERS = ("outcomes", "issues", "decisions", "proposals", "notices", "ledgers", "authority", "progress")
 ADD_KINDS = {"inputs": "inputs", "catalogues": "catalogues", **{k: f"records/{k}" for k in RECORD_FOLDERS}}
-FOLDERS = ("documents", "inputs", "catalogues", "runs", *(f"records/{k}" for k in RECORD_FOLDERS))
+FOLDERS = ("documents", "inputs", "catalogues", "runs", *(f"records/{k}" for k in RECORD_FOLDERS), "records/orient")
 MAX_FILE, MAX_FILES, MAX_TOTAL, MAX_DEPTH = 16 * 2 ** 20, 1000, 64 * 2 ** 20, 6
 MAX_SMALL = 200_000                                  # the most a case.toml, a run record or a record read from the case holds
 INDEX_CAP = 5000
@@ -302,6 +302,14 @@ def _checked(kind, rows):
                 wrong.append((relative, f"the schema is not {records.ACTIONS} or {records.LEVEL}"))
             else:
                 wrong += [(relative, problem) for problem in records.problems(record)[:3]]
+    elif kind == "progress":                                   # phase-progress/1: the form is checked by the hub's own module, not the spine
+        from . import progress
+        for relative, path, _ in rows:
+            record, notes = records.read(path)
+            if record is None:
+                wrong.append((relative, notes[0] if notes else "the file holds no readable record"))
+            else:
+                wrong += [(relative, problem) for problem in progress.problems(record)[:3]]
     elif kind == "catalogues":
         from . import inputs
         for relative, path, _ in rows:

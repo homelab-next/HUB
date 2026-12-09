@@ -153,9 +153,11 @@ def next_answer(case, loop, check_ledger=None):
     """The answer of `hub loop next`: {answer: run|owed|choose|done, step?, steps?, owed?, last?, allowed}. From the case alone."""
     runs, _ = case.runs()
     done = [r for r in runs if r.get("exit") in (0, 3) and isinstance(r.get("step"), str) and r["step"] in loop.by_id]
+    from . import orient
     if not done:
         first = loop.steps[0].id
-        return {"answer": "run", "step": first, "allowed": [first], "last": None, "owed": []}
+        left = orient.owed_rows(case, loop)
+        return {"answer": "owed" if [r for r in left if not r.get("delegable")] else "run", "step": first, "allowed": [first], "last": None, "owed": left}
     last = done[-1]
     step = loop.by_id[last["step"]]
     allowed = loop.following(step.id)
@@ -166,7 +168,9 @@ def next_answer(case, loop, check_ledger=None):
     if doc is None and step.needs_back:
         left = [{"what": "document", "by": step.doer, "items": [{"id": "document", "text": "the document of the last run is not in the case"}],
                  "count": 1}]
-    base = {"allowed": allowed, "last": step.id, "owed": left}
+    from . import orient
+    left = left + orient.owed_rows(case, loop)                          # a finding the orient check asks about, until it is answered
+    base = {"allowed": allowed, "last": step.id, "owed": left, "orient_stale": orient.stale(case, orient.newest(case))}
     if [r for r in left if not r.get("delegable")]:                   # a row a delegate may decide does not stop the loop
         return {"answer": "owed", **base}
     if not allowed:
@@ -179,13 +183,14 @@ def next_answer(case, loop, check_ledger=None):
 def text_of(answer):
     """The lines `hub loop next` prints."""
     waiting = [r for r in answer["owed"] if r.get("delegable")] if answer["answer"] != "owed" else []
+    hint = "records came back since the last orient check: run `hub orient CASE --made-at TIME`\n" if answer.get("orient_stale") else ""
     if answer["answer"] != "owed":
         head = {"run": f"run {answer.get('step')}", "done": "done", "choose": "choose " + ", ".join(answer.get("steps", []))}[answer["answer"]]
-        return head + "\n" + "".join(f"(not stopping) {say(r)}: {r['count']} item(s)\n" for r in waiting)
+        return head + "\n" + "".join(f"(not stopping) {say(r)}: {r['count']} item(s)\n" for r in waiting) + hint
     lines = []
     for row in answer["owed"]:
         lines.append(say(row))
         lines += [f"  {i['id']}  {i['text']}" for i in row["items"]]
         if row["count"] > len(row["items"]):
             lines.append(f"  ... and {row['count'] - len(row['items'])} more")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + hint

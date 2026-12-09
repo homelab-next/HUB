@@ -353,7 +353,17 @@ def run_steps(case, loop, commands, times, until=None, ask=None, context=None):
     if problems:
         raise version_stop(problems)
     lines, used = [], 0
+    from . import orient
     while True:
+        if orient.stale(case, orient.newest(case)):                    # records came back since the last orient check: ask the one question now
+            if used < len(times):
+                record = orient.check(case, loop, times[used])
+                if not (case.root / orient.FOLDER / f"{record['id']}.json").exists():
+                    path, _ = orient.write(case, record)
+                    case_module.write_index(case)
+                    lines.append(f"orient: {len(record['findings'])} finding(s), written to {path}")
+            else:
+                lines.append("orient: records came back and no time was given for the check: run `hub orient`")
         answer = next_of(case, loop, commands)
         if answer["answer"] != "run":
             lines += owed_module.text_of(answer).splitlines()
