@@ -215,3 +215,118 @@ direction (orient check orient-20270111T090000Z):
 `hub loop rules LOOP` prints what enforces each key of each step of a loop record, and the rules the loop states in words (`[[rule]]` with `text` and
 `checked_by`); a rule checked by `nothing`, or by a name this hub has no check for, is shown as `advisory: checked by nothing`. `hub decide rules ACTIONS`
 does the same for a list of authorized actions.
+
+## 7. Handing a step to a doer
+
+When a step owes work (outcomes, a scored ledger, decisions), the work is done by whoever the loop names: a person, one agent, a group. The hub starts nobody. It
+writes what the doer needs as a folder of files and, when the files come back, says what it did with each one.
+
+```sh
+hub doer brief CASE --made-at 2026-12-12T10:00:00Z                    # writes briefs/plans-1_20261212T100000Z/ for the step where the loop stands
+hub doer back CASE FOLDER --made-at 2026-12-14T12:00:00Z --dry-run    # says what it would do with what came back, and writes nothing
+hub doer back CASE FOLDER --made-at 2026-12-14T12:00:00Z
+```
+
+The folder holds `brief.md` (one page), `forms/` (a blank form for every record owed, with the item and its hash filled in), `brief.json` (the same content as data:
+`hub-brief/1`, for a harness that lives outside the hub) and `copies/` (the document to work from, and the loadout for the role if the case holds one under
+`inputs/loadout/`, byte for byte). `--out DIR` writes a second copy of the folder to hand over whole. `hub loop next` names the brief once it is written, and says how to
+write one before. The status page lists a brief under `handed out` while the loop has not moved past its step and something is still owed for it. The page of the brief,
+as written for the plans step of the story (a person):
+
+````markdown
+# Brief: plans-1, for operations-role (person)
+
+This page is for a person at a desk. Nothing here starts you or asks anything of you but the work below.
+
+## What is asked
+
+Step `plans-1`: make the plan document (plans-1). This brief is for the role `operations-role`.
+The role is a claim: nothing checks it until records come back, and then each record's maker is set beside it.
+The loop waits for: Every step of the plan has an outcome, or a reason there is none.
+
+## The document to work from
+
+Work from `copies/PLANS_20261212T090000Z.md` (data hash 458c3416cd40b56c73229fd68003f0a1d1927d698313130ff4b2765ddf8ecb08). It is a copy, byte for byte, of the document of the case.
+
+## What is owed
+
+- `STEP-0005` (outcome): LSASS Memory (hunt:T1003.001)  [hash 74d479d06a0d32a4789ea37218845cc58c50ea69018487bf9ab9cedcd168bd8d]
+- `STEP-0004` (outcome): User Account Management (harden:M1018)  [hash a46a0b520dd5125e6fe50aca9452ebe24ebd1bbaa2554fd02c133b51ae0cd73c]
+- `STEP-0006` (outcome): Record count at the weekly check  [hash 6ebd2f3fe97494525098d1af84daffac2e9cafa86eef47538993e900bbfcf0af]
+- `STEP-0002` (outcome): Scheduled Task (hunt:T1053.005)  [hash 7188f5fe382c0f058fab764bf4114737d16cf5138d3b80664f6890f846226b17]
+- `STEP-0001` (outcome): Scheduled Task (clear:T1053.005)  [hash 3699bb14112f935f2b30b2982f01be702a34423ad9b17e3b0063f0dba05f09fc]
+- `STEP-0003` (outcome): Record count at the weekly check  [hash c008278f3e4b4606e1d3341cae4a296096c1e0705c288aa72ccf04d92e58aa1e]
+- `STEP-0008` (outcome): Local Account (hunt:T1136.001)  [hash cabe25cd43fc0e2dcb59b24ba870bd01dcdd07ab45393abb42cbf830f31231c0]
+- `STEP-0007` (outcome): Privileged Account Management (harden:M1026)  [hash 833a4cb2967f593872ba08b15b6700060bc2b47f5d7d246e2fa53639525a3d45]
+- `STEP-0009` (outcome): Record count at the weekly check  [hash bb9b5c50e5b72272e678484fa3d9099ad020b91a8f18780f90a050593f023454]
+
+## What to hand back
+
+- `STEP-0005`: a `phase-outcome/1` on `forms/outcome-STEP-0005.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0005.toml`; a progress check on `forms/progress-STEP-0005.toml` as often as you like
+- `STEP-0004`: a `phase-outcome/1` on `forms/outcome-STEP-0004.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0004.toml`; a progress check on `forms/progress-STEP-0004.toml` as often as you like
+- `STEP-0006`: a `phase-outcome/1` on `forms/outcome-STEP-0006.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0006.toml`; a progress check on `forms/progress-STEP-0006.toml` as often as you like
+- `STEP-0002`: a `phase-outcome/1` on `forms/outcome-STEP-0002.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0002.toml`; a progress check on `forms/progress-STEP-0002.toml` as often as you like
+- `STEP-0001`: a `phase-outcome/1` on `forms/outcome-STEP-0001.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0001.toml`; a progress check on `forms/progress-STEP-0001.toml` as often as you like
+- `STEP-0003`: a `phase-outcome/1` on `forms/outcome-STEP-0003.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0003.toml`; a progress check on `forms/progress-STEP-0003.toml` as often as you like
+- `STEP-0008`: a `phase-outcome/1` on `forms/outcome-STEP-0008.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0008.toml`; a progress check on `forms/progress-STEP-0008.toml` as often as you like
+- `STEP-0007`: a `phase-outcome/1` on `forms/outcome-STEP-0007.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0007.toml`; a progress check on `forms/progress-STEP-0007.toml` as often as you like
+- `STEP-0009`: a `phase-outcome/1` on `forms/outcome-STEP-0009.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0009.toml`; a progress check on `forms/progress-STEP-0009.toml` as often as you like
+Every record is its own file. Fill the blanks; leave the item and its hash as they are.
+
+## What you may decide yourself
+
+nothing: every decision is the owner's.
+
+## Rules that apply
+
+- needs_back: nothing may run after this step while what it names is owed  [checked by hub loop next]
+- doer.role: the role this brief is for is a claim: nothing checks it until records come back, and then each record's maker is set beside it  [checked by hub doer back]
+- doer.shape: the shape of the doer is a request: nothing checks it  [advisory: checked by nothing]
+
+## Your loadout
+
+no loadout was handed in for this role.
+
+## Progress and questions
+
+Say how far along you are with a `phase-progress/1` on a `forms/progress-*` file: is this closer to the item's goal than at the last check, `yes`, `no` or `cannot tell`, and one line why. It gates nothing.
+If you are stuck, change your approach or ask: an issue of kind `unclear` or `blocked`. A question is never counted against you.
+
+## Where to put what comes back
+
+Put what you hand back in one folder: each record in its own file, and anything else (a note, a report) beside them.
+Whoever holds this brief gives the folder to `hub doer back CASE FOLDER --step plans-1 --made-at TIME`. A record about an item this brief did not ask for, or with another hash than the one given, is refused with the reason. A file that is on no form is kept and listed for a person to place.
+````
+
+The take-back reads the folder as data: nothing in it is run, imported or followed, and a file's name and every text in it is one printable line. A record on a form is
+checked as `hub record check` does and must be about an item the brief asked for, with the hash the brief gave: it is `filed` (as `hub case add` would file it) or
+`refused` with the reason. A decision is filed whatever it is, and the page says whether it counts. A file on no form is never refused: it is kept under
+`inputs/handed-back/<step>_<time>/` for a person to place. A link, a device, a file over the size cap and a name that is not one plain token are set aside, never followed;
+a name is shown as itself only when it is one plain token. In the story the folder held the eight outcomes and three issues of the first cycle, an outcome about
+an item the brief did not ask for, an outcome for the step with no outcome that carries a stale hash, a plain note, a link and a file with a hostile name. As printed:
+
+```
+take-back for plans-1, brief brf-4a4c3fa87673
+  x-ce77e0c4784a7a2d  set aside: its name is not one plain token (a hidden name, a separator or `..` is never accepted)
+  iss-c1-owner.toml  filed as an issue in records/issues  (by person:operations-role)
+  iss-c1-owners.toml  filed as an issue in records/issues  (by person:operations-role)
+  iss-c1-runbook.toml  filed as an issue in records/issues  (by person:operations-role)
+  linked  set aside: is a link: a link is never followed
+  note.txt  handed in and not on a form: kept in inputs/handed-back/plans-1_20261214T120000Z, for a person to place
+  out-c1-1.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-c1-2.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-c1-3.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-c1-4.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-c1-5.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-c1-6.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-c1-7.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-c1-8.toml  filed as an outcome in records/outcomes  (by person:operations-role)
+  out-extra.toml  refused: it is about an item the brief did not ask for  (by person:operations-role)
+  out-stale.toml  refused: the item's hash is not the one the brief gave: the record is stale or about another version of the item  (by person:operations-role)
+still owed for plans-1: outcomes: 1 item(s): STEP-0003
+the loop cannot go on yet
+```
+
+The one step still owed is the one whose outcome came back stale, so the loop does not go on until a person chooses to (`--owed-anyway`, section 3). The same hand-off ran for
+the scoring step (one agent, a ledger) and for the lessons step (decisions: a delegate's that counts under `ACT-01`, one that does not, and one about another module's
+document, refused here and filed with `hub case add`). `docs/doers.md` is the design.

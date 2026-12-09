@@ -1,4 +1,18 @@
-# The loop, end to end, on the five real libraries (fifth walk)
+# The loop, end to end, on the five real libraries (sixth walk)
+
+## Sixth walk: handing out and taking back (part 17, revision 6 patch 1, 2026-12-09)
+
+The walk of the case (`tests/test_runner.py`, class `Proof`) now hands three steps to a doer as files and takes the work back as files (`docs/doers.md`, `docs/running-a-loop.md` section 7). Nothing is launched or run: the briefs are folders, the take-backs read folders as data. No existing document changed: the nine are still byte for byte the committed ones and the three differ for the reasons in `docs/slice-2.md`, because the take-backs file exactly the records the story filed with `hub case add` before (same names, same bytes), and nothing else enters a folder a step reads.
+
+- **plans-1 (`person`).** A brief with 9 owed outcomes, 27 forms (outcome, issue, progress for each), the document copied in. The take-back folder held the story's 8 outcomes and 3 issues (filed), an outcome about `STEP-9999` (refused: not an item the brief asked for), an outcome with a stale hash on the one step that has none in the story (refused; that step stays owed, as in the story), a plain note (kept and listed as handed in and not on a form), a link to a folder (set aside, not followed) and a file whose name holds a newline and a semicolon (set aside, shown as a hash of the name). The dry run wrote nothing. `hub loop next` then named the brief.
+- **eval-1 (`single-agent`).** A brief owing a ledger; the ledger form is not the hub's to print, so the brief names the module's own command (not run). The filled ledger came back and was filed; the loop could go on.
+- **learn-1 (`person`, role owner).** A brief owing 3 decisions. The six decisions of the story came back: the owner's (counts), a model's with no entry (filed, does not count), a delegate's under `ACT-01` (filed, counts, a notice written at once), one under `ACT-02` below the level and one a restraint stops (filed, do not count), and the one about Strat2Task's document (refused: not an item this brief asked for; filed with `hub case add`, as before).
+- **A group.** `tests/test_doers.py` has a `curated-swarm` and a `graph` brief. LOADOUT's real `role` record (the example `role.evidence-clerk`) is found as the loadout of its role and copied in; LOADOUT has no record or key that names the members of a group, so the member list comes from a stand-in loadout file that carries a `members` list. With the real record the page says "the loadout names no members for this group".
+
+### Is brief.md enough to do the work from, as a person reading it?
+
+For the plans step, almost: it says what is asked, lists each step with its one line and its hash, says which file to fill for it, that a question is never held against me, what I may not decide, and where to put what comes back. I cannot do a step from it alone, though. What a step means (its `detail`, the goal it serves, why it is there, what it must wait for) is in the document, not on the page, so I have to open `copies/` for every step anyway. Missing: the words each `result` may take and what `done-differently` needs (they are in the form's comments, not the page); who to give the folder to and the case's own name (the page says `CASE FOLDER`, and the hub does not know where I will be); anything about when. The brief names the loop rule "advisory" without saying what an advisory rule asks of me. Repeating: the "What to hand back" sentence is the same nine times with only the ID changed, the role-is-a-claim sentence stands in two sections, and each item's hash is in the owed list and in its form. A shorter page would say "one outcome per item, forms/outcome-ID.toml" once.
+
 
 ## Fifth walk: the orient check (part 17, revision 6 patch 1, GOALS 0.3.0, 2026-12-09)
 

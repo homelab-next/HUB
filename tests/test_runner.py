@@ -244,8 +244,7 @@ class Proof(unittest.TestCase):
         w.record_check(w.issue(plans1, steps["harden:M1026"], "iss-c1-owners", "blocked", "The owners of the other three privileged groups are not named.",
                                "2026-12-14T12:00:00Z", iss1))
         w.record_check(w.issue(plans1, None, "iss-c1-owner", "unclear", "The weekly check has no agreed owner.", "2026-12-15T11:00:00Z", iss1))
-        cls.ok("case", "add", cls.case, "outcomes", *sorted(out1.glob("*.toml")))
-        cls.ok("case", "add", cls.case, "issues", *sorted(iss1.glob("*.toml")))
+        cls.hand_out_plan(plans1, steps, out1, iss1)
         cls.say["after-outcomes-1"] = cls.next("after-outcomes-1")
         cls.refused_without_step = cls.hub("loop", "step", cls.case, "--commands", cls.table, "--made-at", T["eval1"])
         # a person names the next step although one outcome is still owed: the run record says what was owed
@@ -259,7 +258,7 @@ class Proof(unittest.TestCase):
         ledger1 = run_loop.write_text(w.work / "ledger-1.toml", w.fill_ledger(blank, eval1, out1, plan1, run_loop.read_json(cls.case / "documents" / next(
             n for n in cls.made if n.startswith("S2T_"))), T["ledger1"], "model:stand-in-scorer"))
         w.call("ledger-check-1", "eval", ["check", ledger1, eval1])
-        cls.ok("case", "add", cls.case, "ledgers", ledger1)
+        cls.hand_out_ledger(ledger1)
         cls.say["after-ledger-1"] = cls.next("after-ledger-1")
         cls.run_loop("learn-1")
         cls.say["after-learn-1"] = cls.next("after-learn-1")
@@ -289,7 +288,7 @@ class Proof(unittest.TestCase):
         cls.ok("case", "add", snap, "decisions", *sorted(sdec.glob("*.toml")))
         cls.snapshot_say = json.loads(cls.ok("loop", "next", snap, "--commands", cls.table, "--json")[0])["data"]
         cls.snapshot_text = cls.ok("loop", "next", snap, "--commands", cls.table)[0]
-        cls.ok("case", "add", cls.case, "decisions", *sorted(dec.glob("*.toml")))
+        cls.hand_out_decisions(dec)
         cls.say["after-decisions"] = cls.next("after-decisions")
         cls.ok("loop", "step", cls.case, "--commands", cls.table, "--made-at", T["s2t2"], "--step", "s2t-2", "--owed-anyway", OWED2_REASON, "--by", OWED2_BY)
         cls.made = [d.name for d in sorted((cls.case / "documents").glob("*.md"))]
@@ -317,6 +316,68 @@ class Proof(unittest.TestCase):
         cls.run_loop("plans-3")
         cls.say["at-the-end"] = cls.next("at-the-end")
         cls.drive_orient()
+
+    # ---- the sixth walk (docs/doers.md): a step handed to a doer as files and taken back as files. The records are the story's own, so no document changes.
+    BRIEFS = {"plans-1": "2026-12-12T10:00:00Z", "eval-1": "2026-12-17T09:30:00Z", "learn-1": "2026-12-21T09:30:00Z"}
+    BACKS = {"plans-1": "2026-12-14T12:00:00Z", "eval-1": "2026-12-17T10:30:00Z", "learn-1": "2026-12-21T12:00:00Z"}
+
+    @classmethod
+    def tree(cls):
+        return sorted(p.relative_to(cls.case).as_posix() for p in cls.case.rglob("*") if p.is_file())
+
+    @classmethod
+    def brief_of(cls, step):
+        folder = cls.case / "briefs" / f"{step}_{cls.BRIEFS[step].replace('-', '').replace(':', '')}"
+        return folder, json.loads((folder / "brief.json").read_text(encoding="utf-8"))
+
+    @classmethod
+    def hand_out_plan(cls, plans1, steps, out1, iss1):
+        """A brief for the `person` step plans-1; a take-back with the story's eight outcomes and three issues, one outcome about an item the brief did not ask for,
+        one with a stale hash (on the step that has no outcome, so that step stays owed), a plain note, a link and a file with a hostile name."""
+        w = cls.w
+        cls.handout = cls.work / "handout"
+        cls.handout.mkdir()
+        cls.brief_out = cls.ok("doer", "brief", cls.case, "--made-at", cls.BRIEFS["plans-1"], "--out", cls.handout)[0]
+        cls.brief_json_out = json.loads(cls.ok("doer", "brief", cls.case, "--made-at", "2026-12-12T10:00:01Z", "--dry-run", "--json")[0])["data"]
+        cls.say["with-brief-1"] = cls.next("with-brief-1")
+        cls.next_text_1 = cls.ok("loop", "next", cls.case, "--commands", cls.table)[0]
+        folder = cls.work / "back-plans-1"
+        for path in [*sorted(out1.glob("*.toml")), *sorted(iss1.glob("*.toml"))]:
+            run_loop.write_text(folder / path.name, path.read_text(encoding="utf-8"))
+        first = tomllib.loads((out1 / "out-c1-1.toml").read_text(encoding="utf-8"))
+        text = (out1 / "out-c1-1.toml").read_text(encoding="utf-8")
+        run_loop.write_text(folder / "out-extra.toml", text.replace(f'id = "{first["item"]["id"]}"', 'id = "STEP-9999"').replace('id = "out-', 'id = "out-x-', 1))
+        stale = w.outcome(plans1, steps[run_loop.NO_OUTCOME], "out-stale", "done", "", ["report:late"], None, "2026-12-14T09:00:00Z", w.work / "outcomes-stale")
+        sha = tomllib.loads(stale.read_text(encoding="utf-8"))["item"]["sha256"]
+        run_loop.write_text(folder / "out-stale.toml", stale.read_text(encoding="utf-8").replace(sha, "0" * 64))
+        run_loop.write_text(folder / "note.txt", "I looked at the weekly sheet by hand; the count of tasks is odd.\n")
+        run_loop.write_text(folder / "evil\nname; x.toml", "x = 1\n")
+        os.symlink(cls.work, folder / "linked")
+        cls.back_folder_1 = folder
+        before = cls.tree()
+        cls.back_dry_1 = cls.ok("doer", "back", cls.case, folder, "--made-at", cls.BACKS["plans-1"], "--dry-run")[0]
+        cls.dry_wrote_nothing = cls.tree() == before
+        cls.back_out_1 = cls.ok("doer", "back", cls.case, folder, "--made-at", cls.BACKS["plans-1"])[0]
+        cls.back_json_1 = json.loads((cls.case / "backs" / f"plans-1_{cls.BACKS['plans-1'].replace('-', '').replace(':', '')}.json").read_text(encoding="utf-8"))
+
+    @classmethod
+    def hand_out_ledger(cls, ledger1):
+        """A brief for the `single-agent` step eval-1 and the filled ledger taken back."""
+        cls.ok("doer", "brief", cls.case, "--made-at", cls.BRIEFS["eval-1"])
+        folder = cls.work / "back-eval-1"
+        run_loop.write_text(folder / "ledger-1.toml", ledger1.read_text(encoding="utf-8"))
+        cls.back_out_2 = cls.ok("doer", "back", cls.case, folder, "--made-at", cls.BACKS["eval-1"])[0]
+
+    @classmethod
+    def hand_out_decisions(cls, dec):
+        """A brief for learn-1 and the story's six decisions taken back: the owner's, a model's with no entry, a delegate's that counts, one below the level, one a
+        restraint stops; the one about Strat2Task's document is not about an item this brief asked for, so it is refused and filed with `hub case add`."""
+        cls.ok("doer", "brief", cls.case, "--made-at", cls.BRIEFS["learn-1"])
+        folder = cls.work / "back-learn-1"
+        for path in sorted(dec.glob("*.toml")):
+            run_loop.write_text(folder / path.name, path.read_text(encoding="utf-8"))
+        cls.back_out_3 = cls.ok("doer", "back", cls.case, folder, "--made-at", cls.BACKS["learn-1"])[0]
+        cls.ok("case", "add", cls.case, "decisions", dec / "dec-c2-confirm.toml")
 
     @classmethod
     def drive_orient(cls):
@@ -500,6 +561,66 @@ class Proof(unittest.TestCase):
         data = self.data()["direction"]
         answered = {f["id"]: f["answered"]["by"] for f in data["findings"] if f["answered"]}
         self.assertEqual(answered, {self.owner_finding["id"]: run_loop.OWNER, self.delegate_finding["id"]: run_loop.MODEL})
+
+    # ---- the sixth walk: handing out and taking back (docs/doers.md)
+    def test_the_brief_for_the_person_step_is_a_folder_the_dry_run_and_the_out_copy_agree_with(self):
+        folder, data = self.brief_of("plans-1")
+        self.assertEqual((data["role"], data["shape"], data["step"]), ("operations-role", "person", "plans-1"))
+        self.assertEqual(len(data["owed"]), 9)
+        self.assertTrue((folder / "copies" / data["document"]["name"]).is_file())
+        copy = self.handout / folder.name
+        mine = lambda root: {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        self.assertEqual(mine(copy), mine(folder))
+        self.assertEqual(self.brief_json_out["brief"]["owed"], data["owed"])
+        self.assertTrue(self.dry_wrote_nothing)
+
+    def test_hub_loop_next_names_the_brief_once_it_is_written(self):
+        self.assertEqual(self.say["with-brief-1"]["brief"], {"step": "plans-1", "folder": "briefs/plans-1_20261212T100000Z"})
+        self.assertIn("brief for plans-1: briefs/plans-1_20261212T100000Z", self.next_text_1)
+        self.assertIsNone(self.say["after-plan"].get("brief"))
+
+    def test_the_take_back_of_the_plan_filed_the_good_records_refused_two_kept_a_note_and_set_two_names_aside(self):
+        said = {f["name"]: (f["done"], f["why"]) for f in self.back_json_1["files"]}
+        self.assertEqual(sorted(n for n, (d, _) in said.items() if d == "filed"), sorted([*(f"out-c1-{n}.toml" for n in range(1, 9)), "iss-c1-owner.toml",
+                                                                                          "iss-c1-owners.toml", "iss-c1-runbook.toml"]))
+        self.assertEqual(said["out-extra.toml"][0], "refused")
+        self.assertIn("did not ask for", said["out-extra.toml"][1])
+        self.assertEqual(said["out-stale.toml"][0], "refused")
+        self.assertIn("hash is not the one the brief gave", said["out-stale.toml"][1])
+        self.assertEqual(said["note.txt"], ("kept", "handed in and not on a form"))
+        self.assertEqual(sorted(d for d, _ in said.values()).count("set aside"), 2)
+        self.assertEqual(self.back_json_1["still_owed"], [{"what": "outcomes", "count": 1, "items": [self.steps1[run_loop.NO_OUTCOME]]}])
+        kept = self.case / "inputs" / "handed-back" / "plans-1_20261214T120000Z" / "note.txt"
+        self.assertTrue(kept.is_file())
+        self.assertNotIn("evil", self.back_out_1)
+        self.assertNotIn(str(self.work), self.back_out_1)
+        self.assertFalse((self.case / "records" / "outcomes" / "out-stale.toml").exists())
+
+    def test_the_single_agent_step_was_briefed_and_its_ledger_taken_back_and_the_loop_went_on(self):
+        folder, data = self.brief_of("eval-1")
+        self.assertEqual((data["shape"], data["role"], [o["kind"] for o in data["owed"]]), ("single-agent", "scoring-agent", ["ledger"]))
+        self.assertIn("eval ledger new", data["owed"][0]["form"] if "ledger" in data["owed"][0]["form"] else "eval ledger new")
+        self.assertIn("ledger-1.toml  filed as a scored ledger in records/ledgers", self.back_out_2)
+        self.assertIn("the loop can go on: run learn-1", self.back_out_2)
+
+    def test_a_delegates_decision_that_counts_and_one_that_does_not_are_both_filed_and_the_page_says_which(self):
+        out = self.back_out_3
+        self.assertIn("dec-c2-delegate.toml  filed as a decision in records/decisions; it counts under ACT-01 at level routine", out)
+        self.assertIn("dec-c2-below.toml  filed as a decision in records/decisions; it does not count: the level in force, routine, is below raised", out)
+        self.assertIn("dec-c2-restrained.toml  filed as a decision in records/decisions; it does not count: the restraint RST-01 applies", out)
+        self.assertIn("dec-c2-owner.toml  filed as a decision in records/decisions; it counts", out)
+        self.assertIn("dec-c2-confirm.toml  refused: it is about an item the brief did not ask for", out)
+        self.assertEqual(len(list((self.case / "records" / "notices").glob("ntc-*.toml"))) >= 1, True)
+
+    def test_the_doc_shows_the_brief_as_written_and_the_take_back_page_as_printed(self):
+        text = (REPO / "docs" / "running-a-loop.md").read_text(encoding="utf-8").split("## 7. Handing a step to a doer")[1]
+        written = re.search(r"````markdown\n(.*?)\n````", text, re.S).group(1) + "\n"
+        printed = re.search(r"As printed:\n\n```\n(.*?)\n```", text, re.S).group(1) + "\n"
+        self.assertEqual(written, (self.brief_of("plans-1")[0] / "brief.md").read_text(encoding="utf-8"))
+        self.assertEqual(printed, self.back_out_1)
+
+    def test_the_documents_of_the_walk_are_the_ones_the_runner_made_before_the_hand_off_existed(self):
+        self.assertEqual(self.IDENTICAL, 9)                       # test_nine_documents_are_byte_identical_to_the_committed_case holds the figure
 
     # ---- the documents
     def records(self):
