@@ -1,5 +1,25 @@
 # The loop, end to end, on the five real libraries (sixth walk)
 
+## Seventh walk: patch 6.2 (revision 6 patch 2, 2026-12-09)
+
+All five libraries are at revision 6 patch 2. The walk: 44 commands (43 exit 0, 1 exit 3, as before); 12 documents, 1,625 lines (EVAL 197 and 220, GOALS 68, 77 and 86, LEARN 144 and 148, PLANS 107, 210 and the third, Strat2Task two); the replay is 12 of 12 byte for byte; 5.4 seconds. The hub's phasedoc.check passes 11 of the 12 documents; it refuses EVAL's second (see below, a fault of EVAL). The committed `tests/loop/expected/` and `examples/cases/demo` were NOT made again: the walk is not clean, and every document differs from the committed one only by the module header (EVAL 0.4.2 and so on), so they are to be made again once EVAL is mended.
+
+### What the hub needed
+Two tests pinned old words and were updated, nothing loosened: the gap id of the same item (`GAP-same-item` now `GAP-same-item-STEP-0001`, `tests/test_loop.py`), and the rows of EVAL's `GAP-nointent`, which by ruling now lists only rows that have an outcome (the row with none is in `GAP-none` alone: the test now asks for the two sets to add up to the rows with no intent beside them).
+
+### A fault of EVAL
+`EVAL_20270105T090000Z.md` (the second guide), lines 45 to 50, the `beside` row labelled "Plan's record (out-19cd4dd4, ROW-plans-STEP-0009)" and the like (48 characters; also `(out-3051a477, ROW-plans-STEP-0005)`, `(out-750ffdd1, ROW-plans-STEP-0002)`, `(out-a89cc4ea, ROW-plans-STEP-0006)`, `(out-ad07597d, ROW-plans-STEP-0008)`): `phasedoc.check` says `item ROW-plans-STEP-0002: beside row 3 needs a label of one to 40 characters` (7 such rows). A label is at most 40 characters; the id belongs in the text, not the label.
+
+### The fourth walk's findings
+- **2 (the same-item gap names the item): FIXED.** `PLANS_20261222T110000Z.md` line 9: "GAP-same-item-STEP-0001 | these concern STEP-0001 and may not all be wanted. To close it: decide which of them is wanted; deciding one does not decide the other: LIM-0005, STEP-0010". One colon pair is still there before the list, but the closing sentence no longer carries two.
+- **4 (EVAL's cycle-2 words from cycle 1): PARTLY FIXED, STILL THERE.** Fixed: the outcomes of one step carry dates ("Outcome (out-9777da0d, 2027-01-03): done; ... Outcome (out-9777da0d, 2026-12-15): not-done: No removal runbook exists yet." - note both carry the same id); PLANS's labels read "Scored (step): done; Scored (measure credential-store-reads): not-met". Still there: line 28 "ROW-plans-STEP-0003: Outcome: done; Evidence: report:c2-2; Last time: unknown, intent cannot tell: no outcome was handed in" (last time's words beside a row now done, and not marked as the earlier guide's); "Plan's record (out-3fa2739a): done-differently...; Plan's record (ROW-plans-STEP-0004): done-differently" says one thing twice (the labels now differ, which is what breaks the 40-character limit above); "Plan: module EVAL, ... concerns scheduled-tasks; Plan: module EVAL, ... concerns scheduled-tasks" repeated on line 28.
+- **5 (one fact, five places): STILL THERE, from five places to three.** The step with no outcome in cycle 1 is told by EVAL's `GAP-none` ("no outcome was handed in for these rows ... ROW-plans-STEP-0003"), LEARN's `GAP-rows-unknown` ("1 ledger row is left unknown with nothing behind them ... STEP-0003", note "them" for one row) and the lead `LED-0001` ("Rows left unknown: 1 item has no issue and no outcome behind it."). Three steps still share the title "Record count at the weekly check".
+- **8 (LEARN's cycle-2 document): MOSTLY FIXED.** "1 issues" is now "1 issue for plans names no library item" (fixed); `LED-0016` is no longer before `LED-0010` (fixed); `GAP-why-no-value` still names nine measures in one row (still there).
+
+### New, reads wrong
+- LEARN's cycle-1 `GAP-rows-unknown`: "1 ledger row is left unknown with nothing behind them" (a plural for one row).
+- The same outcome id on two dated outcomes of `ROW-plans-STEP-0001`: "(out-9777da0d, 2027-01-03)" and "(out-9777da0d, 2026-12-15)". The two records (`out-c1-5.toml`, `out-c2-1.toml` of the story) carry one id because EVAL's form for a step makes the id from the step; a person reading the guide cannot tell the two apart by it. Not a fault of the contract; noted.
+
 ## Sixth walk: handing out and taking back (part 17, revision 6 patch 1, 2026-12-09)
 
 The walk of the case (`tests/test_runner.py`, class `Proof`) now hands three steps to a doer as files and takes the work back as files (`docs/doers.md`, `docs/running-a-loop.md` section 7). Nothing is launched or run: the briefs are folders, the take-backs read folders as data. No existing document changed: the nine are still byte for byte the committed ones and the three differ for the reasons in `docs/slice-2.md`, because the take-backs file exactly the records the story filed with `hub case add` before (same names, same bytes), and nothing else enters a folder a step reads.

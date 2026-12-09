@@ -161,7 +161,7 @@ class Loop(unittest.TestCase):
         waits = [r for r in doc["for_a_person"] if r.get("kind") not in ("attention", "gap")]
         self.assertEqual([(r["kind"], r["id"]) for r in waits], [("proposal", r["id"]) for r in doc["proposed"]])
         self.assertEqual(len(waits), 1)
-        self.assertEqual([r["id"] for r in doc["for_a_person"] if r.get("kind") == "gap" and r["id"] == "GAP-same-item"], ["GAP-same-item"])
+        self.assertEqual([r["id"] for r in doc["for_a_person"] if r.get("kind") == "gap" and r["id"].startswith("GAP-same-item")], ["GAP-same-item-STEP-0001"])
         self.assertEqual({r["cause"]["id"] for r in doc["proposed"]}, {self.one.retire_lesson})
         leads = sorted(i["id"] for i in learn if i.get("for") == "plans" and i["kind"] != "proposal")
         self.assertTrue(leads)
@@ -198,7 +198,8 @@ class Loop(unittest.TestCase):
                 rows = [i for i in doc["items"] if i["kind"] == "row" and i["state"] == "current"]
                 [gap] = [g for g in doc["gaps"] if g["id"] == "GAP-nointent"]
                 bare = sorted(i["id"] for i in rows if "Intent" not in [b["label"] for b in i["beside"]])
-                self.assertEqual(sorted(gap["items"]), bare)
+                none = {x for g in doc["gaps"] if g["id"] == "GAP-none" for x in g["items"]}      # a row with no outcome is in GAP-none, not here
+                self.assertEqual(sorted(gap["items"]), sorted(set(bare) - none))
                 self.assertTrue(bare and len(bare) < len(rows))
                 self.assertIn(f"ROW-plans-{self.step_of[run_loop.NO_OUTCOME]}", bare)
 
