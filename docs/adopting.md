@@ -607,7 +607,7 @@ equality test red although nothing a library uses had changed. The rule is there
 | A library's copy of | Must be | Why |
 |---|---|---|
 | the spine code (`phasedoc.py`, `records.py`, `inputs.py`, `registry.py`) | byte-equal to HUB's, import lines apart | it computes the hashes and renders the text; two versions do not agree on a document |
-| `registry.toml` | a consistent part of HUB's: for every entry the copy holds, each plain value equals HUB's and each list is contained in HUB's list | HUB may hold MORE: a new module, or a new schema or kind in a list of an entry the copy already holds. A plain value that differs, a list item HUB lacks, or an entry HUB no longer holds is a failure |
+| `registry.toml` | a consistent part of HUB's: for every entry the copy holds, each plain value equals HUB's, each list is contained in HUB's list, and each table's keys are in HUB's table with equal values | HUB may hold MORE: a new module, or a new schema or kind in a list of an entry the copy already holds. A plain value that differs, a list item HUB lacks, or an entry HUB no longer holds is a failure |
 | `contract-17.md` | equal to HUB's while the two report the same `part17_revision` and `part17_patch` | the patch number is what says the text changed |
 | any other HUB document (`contract.md`, this file) | not copied | it grows with HUB's own slices |
 
