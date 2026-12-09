@@ -25,7 +25,7 @@ CASE_KEYS = ("schema", "id", "name", "opened_at", "part17_revision", "part17_pat
 RUN_KEYS = ("schema", "case", "seq", "step", "phase", "made_at", "command", "exit", "asked", "inputs", "outputs", "modules", "doer", "owed", "owed_anyway",
             "notes", "problem")
 INDEX_KEYS = ("schema", "case", "files", "cut")
-RECORD_FOLDERS = ("outcomes", "issues", "decisions", "proposals", "notices", "ledgers")
+RECORD_FOLDERS = ("outcomes", "issues", "decisions", "proposals", "notices", "ledgers", "authority")
 ADD_KINDS = {"inputs": "inputs", "catalogues": "catalogues", **{k: f"records/{k}" for k in RECORD_FOLDERS}}
 FOLDERS = ("documents", "inputs", "catalogues", "runs", *(f"records/{k}" for k in RECORD_FOLDERS))
 MAX_FILE, MAX_FILES, MAX_TOTAL, MAX_DEPTH = 16 * 2 ** 20, 1000, 64 * 2 ** 20, 6
@@ -293,6 +293,15 @@ def _checked(kind, rows):
                 continue
             for problem in records.problems(record)[:3]:
                 wrong.append((relative, problem))
+    elif kind == "authority":                                  # revision 6: the list of authorized actions and the level in force
+        for relative, path, _ in rows:
+            record, notes = records.read(path)
+            if record is None:
+                wrong.append((relative, notes[0] if notes else "the file holds no readable record"))
+            elif record.get("schema") not in (records.ACTIONS, records.LEVEL):
+                wrong.append((relative, f"the schema is not {records.ACTIONS} or {records.LEVEL}"))
+            else:
+                wrong += [(relative, problem) for problem in records.problems(record)[:3]]
     elif kind == "catalogues":
         from . import inputs
         for relative, path, _ in rows:
@@ -402,3 +411,17 @@ def hash_of(path):
     from . import inputs
     found = inputs.read_input(path)
     return found.kind, found.sha256, [list(pair) for pair in found.files] if found.kind == "folder" else None
+
+
+def authority_notes(kind, files):
+    """[note] for the files of `hub case add CASE authority`: what a list or a level record keeps and nobody reads, and a list no person issued."""
+    from . import records
+    found = []
+    for given in files if kind == "authority" else []:
+        record, _ = records.read(Path(given))
+        if record is None:
+            continue
+        found += [f"{safe_id(Path(given).name)}: {note}" for note in records.notes(record)]
+        if record.get("schema") == records.ACTIONS and not (isinstance(record.get("issued_by"), str) and records.PERSON.fullmatch(record["issued_by"])):
+            found.append(f"{safe_id(Path(given).name)}: the list was not issued by a person: it counts for nothing")
+    return found

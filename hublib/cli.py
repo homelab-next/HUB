@@ -16,7 +16,7 @@ from .canon import dumps
 from .contract import TOKEN
 from .text import safe_id, shown
 
-COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop")
+COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop", "decide")
 
 
 class Unreadable(Exception):
@@ -52,6 +52,10 @@ def parser():
                 new.add_argument(arg[:-1], nargs="?")
             else:
                 new.add_argument(arg)
+        if name == "decision":
+            new.add_argument("--under", metavar="ACTIONS-FILE", help="a decision made under a list of authorized actions: fills `under`, `origin` and `as_role`")
+            new.add_argument("--entry", metavar="ACT-ID", help="with --under: the entry of the list the decision is made under")
+            new.add_argument("--level-from", metavar="FILE", action="append", default=[], help="with --under: a level record (repeat); the newest sets `level`")
     group = sub.add_parser("proposal", parents=[common], help="the proposal form").add_subparsers(dest="verb", parser_class=Parser,
                                                                                                    required=True)
     new = group.add_parser("new", parents=[common], help="print a blank proposal form for a line of the owner's text")
@@ -196,6 +200,11 @@ def _run(args, as_json):
             kw["acts"] = False                                  # E2, E9: an outcome is not written against this kind of item
         if data is not None:
             kw.update(document=data["sha256"], phase=data.get("library", ""))
+        if command == "decision" and (args.under or args.entry or args.level_from):
+            made = _under(args, kw)
+            if isinstance(made, int):
+                return made
+            kw.update(made)
         text = records.form(command, **kw)
         return _done(full, {"schema": records.SCHEMAS[command], "text": text}, text, as_json)
     if command == "proposal":
@@ -227,15 +236,41 @@ def _run(args, as_json):
         problems = records.problems(record)
         if problems:
             return _fail(full, "rejected", "the record fails its checks", as_json, problems=problems)
-        counts, why = records.counts(record)
+        counts, why, _ = records.counts(record)
         said = {"schema": record["schema"], "sha256": records.sha256_of(record), "counts": counts, "problems": []}
         if why:
             said["counts_not_because"] = why
         return _done(full, said, "ok" + ("" if counts else f" (counts for nothing: {why})") + "\n", as_json)
-    if command in ("case", "loop"):
+    if command in ("case", "loop", "decide"):
         from . import casecli
         return casecli.run(args, as_json, _fail, _done)
     raise Unreadable(command)
+
+
+def _under(args, kw):
+    """The keyword arguments that make a decision form `delegated` (`--under ACTIONS-FILE --entry ACT-ID [--level-from FILE...]`), or an exit code
+    after the failure has been answered. The level is the newest level record's, read now; the maker fills `made_at`, and the rule checks it."""
+    full = "decision new"
+    as_json = args.json
+    if not (args.under and args.entry):
+        return _fail(full, "bad-input", "--under ACTIONS-FILE and --entry ACT-ID go together", as_json)
+    found = inputs.read_input(Path(args.under)) if Path(args.under).is_file() else None
+    listing = found.value if found is not None and found.kind == "record" and found.value.get("schema") == records.ACTIONS else None
+    if listing is None:
+        return _fail(full, "bad-input", "the file is not a hub-actions/1 list", as_json)
+    entry = next((e for e in listing.get("action", []) if isinstance(e, dict) and e.get("id") == args.entry), None) if isinstance(listing.get("action"), list) else None
+    if entry is None:
+        return _fail(full, "unknown-id", f"the list has no entry {safe_id(args.entry)}", as_json,
+                     nearest=[e["id"] for e in listing.get("action", []) if isinstance(e, dict) and isinstance(e.get("id"), str)][:20] if isinstance(listing.get("action"), list) else [])
+    levels = []
+    for path in args.level_from:
+        got = inputs.read_input(Path(path)) if Path(path).is_file() else None
+        if got is None or got.kind != "record" or got.value.get("schema") != records.LEVEL:
+            return _fail(full, "bad-input", f"{safe_id(Path(path).name)} is not a hub-level/1 record", as_json)
+        levels.append(got.value)
+    word = records.level_in_force(listing, levels, "9999-12-31T23:59:59Z")[0] or ""
+    role = entry.get("role") if isinstance(entry.get("role"), str) and entry["role"] != "*" else ""
+    return {"under": {"actions": listing.get("id"), "actions_sha256": found.sha256, "entry": args.entry, "level": word}, "role": role}
 
 
 def main(argv=None):

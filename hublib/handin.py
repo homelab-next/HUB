@@ -47,6 +47,13 @@ def resolve_rule(case, phase, kind, argument, docs):
     elif kind == "records":
         if case.has_files(f"records/{argument}"):
             out.append(f"records/{argument}")
+    elif kind == "authority":                                     # revision 6: every list of authorized actions, or every level record, in name order
+        schema = records.ACTIONS if argument == "actions" else records.LEVEL
+        from .case import read_small
+        for name, path in case.plain_files("records/authority"):
+            record, _ = read_small(path)
+            if record and record.get("schema") == schema:
+                out.append(f"records/authority/{name}")
     elif kind == "ledger" and argument == "latest":
         found = ledgers(case)
         if found:

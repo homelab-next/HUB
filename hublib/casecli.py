@@ -1,8 +1,12 @@
 """The verbs `hub case ...` and `hub loop ...` (docs/slice-2.md, sections 2 and 4): the glue between the command line and the case, the loop and
 the runner. A refusal or a bad argument is an answer with an exit code, never a traceback."""
 
-from . import case as case_module, owed as owed_module, runner, status as status_module
+from pathlib import Path
+
+from . import authority, case as case_module, inputs as inputs_module, owed as owed_module, phasedoc, records, registry as registry_module, runner, \
+    status as status_module
 from .case import Case, CaseError
+from .text import safe_id
 
 CODES = {1: "rejected", 2: "bad-input"}
 
@@ -27,6 +31,16 @@ def add_parsers(sub, common, Parser):
     add.add_argument("kind")
     add.add_argument("files", nargs="+")
     group.add_parser("index", parents=[common, dry], help="rebuild index.json").add_argument("case")
+    decide = sub.add_parser("decide", parents=[common], help="delegated decisions: does a decision count, and who may decide a row").add_subparsers(
+        dest="verb", parser_class=Parser, required=True)
+    check = decide.add_parser("check", parents=[common], help="does a decision count (exit 0 yes, 1 no): the check `checked_by` names")
+    check.add_argument("decision")
+    check.add_argument("document")
+    check.add_argument("inputs", nargs="*", help="the list of authorized actions, the level records and any lesson document: files or folders")
+    who = decide.add_parser("who", parents=[common], help="who may decide a row that waits: the owner always, and each entry that allows a delegate now")
+    who.add_argument("document")
+    who.add_argument("row")
+    who.add_argument("inputs", nargs="*", help="the list of authorized actions, the level records and any lesson document: files or folders")
     group.add_parser("status", parents=[common], help="one page about the case").add_argument("case")
     replay = group.add_parser("replay", parents=[common, commands, dry], help="run every recorded phase command again into DIR and compare")
     replay.add_argument("case")
@@ -76,13 +90,17 @@ def run(args, as_json, fail, done):
             case_module.new(args.store, args.id, args.loop, args.name, args.opened_at, dry=args.dry_run)
             word = "would make" if args.dry_run else "made"
             return done(full, {"id": args.id, "folder": f"cases/{args.id}", "dry_run": args.dry_run}, f"{word} case {args.id}\n", as_json)
+        if args.command == "decide":
+            return decide_run(args, as_json, fail, done)
         case = _open(args.case)
         if full == "case add":
             made = case_module.add(case, args.kind, args.files, dry=args.dry_run)
+            told = [] if args.dry_run or args.kind != "decisions" else tell_now(case, made)
             if not args.dry_run:
                 case_module.write_index(case)
             word = "would add" if args.dry_run else "added"
-            return done(full, {"added": made, "dry_run": args.dry_run}, "".join(f"{word} {m}\n" for m in made), as_json)
+            text = "".join(f"{word} {m}\n" for m in made) + "".join(f"wrote {t}: told at once\n" for t in told)
+            return done(full, {"added": made, "notices": told, "dry_run": args.dry_run}, text, as_json, notes=case_module.authority_notes(args.kind, args.files), incomplete=False)
         if full == "case index":
             data = case_module.index_data(case) if args.dry_run else case_module.write_index(case)
             word = "would write" if args.dry_run else "wrote"
@@ -126,3 +144,89 @@ def _lines(full, code, lines, as_json, fail, done):
     if code == 0:
         return done(full, {"lines": lines}, "".join(f"{l}\n" for l in lines), as_json)
     return fail(full, CODES.get(code, "rejected"), lines[0] if lines else "refused", as_json, problems=lines[1:])
+
+
+def tell_now(case, made):
+    """The notices a `hub case add CASE decisions` wrote at once: for each decision filed that counts under an entry with `tell = "now"`, a
+    phase-notice/1 in records/notices/ (never over one that is there). `tell = "after"` writes nothing now. Returns the relative paths written."""
+    registry = registry_module.default()
+    loaded, live = authority.case_inputs(case, registry)
+    wrote = []
+    for name in made:
+        for found, rec in inputs_module.read_all([case.root / name], registry).records(records.DECISION):
+            if records.problems(rec):
+                continue
+            _, said = authority.verdict(rec, loaded, live, registry)
+            note = authority.notice(rec, said, found.sha256)
+            if note is None:
+                continue
+            target = case.root / authority.NOTICES / f"{note['id']}.toml"
+            if target.exists():
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(target, "xb") as handle:
+                handle.write(authority.notice_toml(note).encode("utf-8"))
+            wrote.append(f"{authority.NOTICES}/{note['id']}.toml")
+    return wrote
+
+
+def _document(path):
+    """(Doc, None) of a phase document file, or (None, why)."""
+    path = Path(path)
+    if not path.is_file():
+        return None, f"there is no file {safe_id(path.name)}"
+    data, notes = phasedoc.parse(path)
+    reg = registry_module.default()
+    module = reg.find(data.get("library")) if data else None
+    if data is None or module is None or data.get("sha256") != phasedoc.data_hash(data):
+        return None, "the file holds no usable phase document"
+    return case_module.Doc(path.name, module["token"], data, path), None
+
+
+def decide_run(args, as_json, fail, done):
+    """`hub decide check DECISION DOCUMENT [INPUT...]` and `hub decide who DOCUMENT ROW [INPUT...]` (docs/revision-6.md, section 6)."""
+    full = f"decide {args.verb}"
+    reg = registry_module.default()
+    gone = inputs_module.missing(args.inputs)
+    if gone:
+        return fail(full, "bad-input", f"there is no input {safe_id(Path(gone[0]).name)}", as_json, problems=[])
+    doc, why = _document(args.document)
+    if doc is None:
+        return fail(full, "bad-input", why, as_json, problems=[])
+    loaded = inputs_module.read_all([*args.inputs, doc.path], reg)
+    every = list(loaded._all())
+    if args.verb == "check":
+        rec, found = records.read(Path(args.decision)) if Path(args.decision).is_file() else (None, ["there is no such decision file"])
+        if rec is None:
+            return fail(full, "bad-input", found[0], as_json, problems=[])
+        if rec.get("schema") != records.DECISION:
+            return fail(full, "rejected", f"the file is not a {records.DECISION}", as_json, problems=[])
+        problems = records.problems(rec)
+        if problems:
+            return fail(full, "rejected", "the decision fails its checks", as_json, problems=problems)
+        lessons = phasedoc._lessons_for(doc.token, every, reg)
+        about = rec["about"]
+        if reg.find(about.get("library")) is reg.find(doc.token) or phasedoc._lesson_hit(lessons, about):
+            said = phasedoc.delegation_of(doc.data, rec, lessons, doc.token, every)
+        else:
+            said = records.delegation(rec, {"library": (reg.find(about.get("library")) or {}).get("token")}, every)
+        entry = said["entry"]
+        data = {"counts": said["counts"], "reason": said["reason"], "entry": entry["id"] if entry else None, "level": said["level"],
+                "tell": entry["tell"] if entry else None, "notes": said["notes"]}
+        if not said["counts"]:
+            return fail(full, "rejected", f"does not count: {said['reason']}", as_json, problems=said["notes"])
+        return done(full, data, f"counts: {said['reason']}" + (f" (tell: {entry['tell']})" if entry else "") + "\n", as_json, notes=said["notes"],
+                    incomplete=False)
+    live = {doc.token: doc}
+    answer = authority.who(doc, args.row, loaded, live, reg)
+    ids = {r.get("id") for r in doc.data.get("proposed", []) if isinstance(r, dict)} | {i.get("id") for i in doc.data.get("items", []) if isinstance(i, dict)}
+    if args.row not in ids:
+        return fail(full, "unknown-id", f"the document has no row or item {safe_id(args.row)}", as_json, problems=[], nearest=sorted(i for i in ids if isinstance(i, str))[:20])
+    lines = ["owner: always"]
+    for row in answer["may"]:
+        role = "any role" if row["role"] == "*" else row["role"]
+        lines.append(f"{role}: may {row['decision']} under {row['entry']} at level {answer['level']} (tell: {row['tell']})"
+                     + (f"; {' and '.join(row['assumed'])} not known yet, read as the entry says" if row["assumed"] else ""))
+    if not answer["may"]:
+        lines.append("no delegate may decide it now" + (": " + "; ".join(answer["why"][:3]) if answer["why"] else ""))
+    return done(full, answer, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)

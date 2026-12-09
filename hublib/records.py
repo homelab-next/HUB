@@ -149,8 +149,18 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
                 f"[becomes]   # the item, in the library's schema\nlibrary = {_s(library)}\nkind = \"\"\nid = \"\"   # optional: the item's own ID\n"
                 f"text = \"\"\n")
     if schema == DECISION:
-        delegated = isinstance(under, dict)
-        return (f"# {DECISION}: a decision about one item, until part 19 defines the hub's own. It names the item, not "
+        if not isinstance(under, dict):          # the plain form is the one of revision 5, word for word (the committed walk of revision 5.2 holds it)
+            return (f"# {DECISION}: a person's decision about one item, until part 19 defines the hub's own. It names the item, not "
+                    f"the document it was read in.\n"
+                    f"schema = {_s(DECISION)}\n"
+                    f"id = \"\"   # a plain token you choose, used once among the proposals and decisions handed in\n"
+                    f"decision = \"\"   # {', '.join(DECISIONS)}\n"
+                    f"reason = \"\"   # one line; required for reject\n"
+                    f"by = \"person:\"   # a model's decision counts for nothing\n"
+                    f"made_at = \"\"   # UTC, YYYY-MM-DDTHH:MM:SSZ\n\n"
+                    f"[about]\nlibrary = {_s(library)}\nitem = {_s(id)}\nitem_sha256 = {_s(sha256)}\n"
+                    f"# proposal = \"\"   # the ID of the proposed row this accepts or rejects\n")
+        return (f"# {DECISION}: a decision about one item, made under a list of authorized actions. It names the item, not "
                 f"the document it was read in.\n"
                 f"schema = {_s(DECISION)}\n"
                 f"id = \"\"   # a plain token you choose, used once among the proposals and decisions handed in\n"
@@ -158,14 +168,12 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
                 f"reason = \"\"   # one line; required for reject\n"
                 f"by = \"person:\"   # a model's decision counts for nothing, unless a list of authorized actions allows it (see [under])\n"
                 f"made_at = \"\"   # UTC, YYYY-MM-DDTHH:MM:SSZ\n"
-                + (f"origin = \"delegated\"   # {', '.join(ORIGINS)}\n" if delegated else
-                   f"# origin = \"\"   # optional: {', '.join(ORIGINS)}; left out it reads as `not stated`\n")
-                + (f"as_role = {_s(role)}   # the role you claim to hold: a stated claim, not checked here\n" if delegated else
-                   "# as_role = \"\"   # optional: the role you claim to hold, a plain token\n")
-                + f"\n[about]\nlibrary = {_s(library)}\nitem = {_s(id)}\nitem_sha256 = {_s(sha256)}\n"
-                f"# proposal = \"\"   # the ID of the proposed row this accepts or rejects\n"
-                + (f"\n[under]   # the list and the entry this is made under, and the level in force when this form was made\n"
-                   + "".join(f"{k} = {_s(under.get(k))}\n" for k in UNDER_KEYS) if delegated else ""))
+                f"origin = \"delegated\"   # {', '.join(ORIGINS)}\n"
+                f"as_role = {_s(role)}   # the role you claim to hold: a stated claim, not checked here\n\n"
+                f"[about]\nlibrary = {_s(library)}\nitem = {_s(id)}\nitem_sha256 = {_s(sha256)}\n"
+                f"# proposal = \"\"   # the ID of the proposed row this accepts or rejects\n\n"
+                f"[under]   # the list and the entry this is made under, and the level in force when this form was made\n"
+                + "".join(f"{k} = {_s(under.get(k))}\n" for k in UNDER_KEYS))
     raise ValueError("not a record of the family")
 
 

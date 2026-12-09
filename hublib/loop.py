@@ -25,7 +25,7 @@ SLOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]{0,99}")
 RUNNER_OWNED = {"--case", "--made-at", "--out", "--context", "--json", "--ask", "--help", "-h"}
 STEPS_CAP, RULES_CAP, ARGS_CAP, FILES_CAP = 50, 40, 40, 10
 OPTION = re.compile(r"--[A-Za-z0-9][A-Za-z0-9-]{0,39}")
-RULES = ("own-latest", "latest", "inputs", "catalogues", "records", "ledger", "earlier")
+RULES = ("own-latest", "latest", "inputs", "catalogues", "records", "ledger", "earlier", "authority")
 
 
 class LoopError(Exception):
@@ -59,7 +59,7 @@ def parse_rule(text):
     """(kind, argument) of a hand_in rule, or None when it is not one of the rules of section 3."""
     if not isinstance(text, str):
         return None
-    if text in ("own-latest", "ledger:latest", "ledger:blank", "catalogues:*"):
+    if text in ("own-latest", "ledger:latest", "ledger:blank", "catalogues:*", "authority:actions", "authority:level"):
         return tuple(text.split(":")) if ":" in text else (text, "")
     kind, _, argument = text.partition(":")
     reg = registry_module.default()
