@@ -754,7 +754,7 @@ class A8View(Both):
             self.assertIn(words, " ".join(CONTRACT.split()))
         from hublib import describe
         base = {"phase": {**{k: [] for k in ("inputs", "item_kinds", "catalogues", "siblings", "reference_content", "case_work", "kinds")},
-                          "id_shape": {}, "same_thing": {}, "complete_input": "x"}}
+                          "id_shape": {}, "same_thing": {}, "complete_input": "x", "decisions": "delegable"}}
         self.assertEqual(describe.phase_problems(base), [])
         self.assertEqual(describe.phase_problems({"phase": {**base["phase"], "view": {"option": "--for", "values": ["path"]}}}), [])
         self.assertTrue(describe.phase_problems({"phase": {**base["phase"], "view": {"option": "for", "values": []}}}))
@@ -1842,12 +1842,12 @@ class D1D5D9D10Modes(Both):
 
 
 class Revision(unittest.TestCase):
-    def test_the_contract_says_revision_5_and_describe_prints_it(self):
+    def test_the_contract_says_revision_6_and_describe_prints_it(self):
         from hublib import describe
-        self.assertIn("Part 17, revision 5", CONTRACT.split("\n", 3)[2])
-        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (5, 5, 2, 2))
+        self.assertIn("Part 17, revision 6", CONTRACT.split("\n", 3)[2])
+        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (6, 6, 0, 0))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 2))
+        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (6, 0))
         decisions = (REPO / "docs" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("Amendments to part 17 after the first two adoptions, 2026-12-08", decisions)
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
@@ -1992,7 +1992,7 @@ class Revision5(Both):
                 self.assertEqual([r["effect"] for r in second["read"] if r["kind"] == "lesson"], ["proposed"])
                 self.assertEqual(len([r for r in second["proposed"] if r["cause"]["kind"] == "lesson"]), 1)
                 self.assertEqual(second["changes"], [])
-                self.assertIn({"name": f"{name}.toml", "why": "counts for nothing: a decision counts only when a person made it", "fault": False}, second["unused"])
+                self.assertIn({"name": f"{name}.toml", "why": "counts for nothing: no list of authorized actions was handed in", "fault": False}, second["unused"])
                 bad = self.forge(second, lambda d: d["unused"].remove(next(u for u in d["unused"] if u["name"] == f"{name}.toml")))
                 self.both_refuse(bad, f"{name}.toml", [*inputs, lesson, accept, one])
 

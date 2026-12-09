@@ -154,7 +154,7 @@ class RecordCheck(unittest.TestCase):
     def test_a_model_decision_is_ok_and_counts_for_nothing(self):
         code, doc, _ = inproc_json(["record", "check", str(CASE / "hub" / "decision-1.toml")])
         self.assertEqual((code, doc["data"]["counts"]), (0, False))
-        self.assertIn("person", doc["data"]["counts_not_because"])
+        self.assertIn("no list of authorized actions", doc["data"]["counts_not_because"])
         code, out, _ = inproc(["record", "check", str(CASE / "hub" / "decision-1.toml")])
         self.assertIn("counts for nothing", out)
 
