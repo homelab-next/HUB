@@ -4,7 +4,7 @@ It is the reference the conformance kit is proved against. It reads the owner's 
 earlier document. A line of the owner's text becomes a note only through a proposal; a proposal a person has not taken leaves
 the note `proposed`. Run as `python refmod.py [--break RULE] [--with MODE] phase|describe ...`. `--break RULE` makes the module break one rule
 on purpose, so that the kit can be shown to catch it; every rule has one. `--with MODE` makes it do something more that the rules allow:
-`frees-next` (an outcome handed in for a note also causes a change to the NEXT note: D5) and `long` (ninety more gaps, so the document takes more than two screens: 4.1, A2) and `asking` (it asks a sibling, read-only, as
+`frees-next` (an outcome handed in for a note also causes a change to the NEXT note: D5) and `long` (ninety more gaps, so the document takes more than two screens: 4.1, A2) and `lessons-none` (its `describe` says `phase.lessons: "none"`: 5.2, H2) and `asking` (it asks a sibling, read-only, as
 `--ask FILE` says: the file stands for the sibling's answer; D9). By default it asks nothing, so the rule `a-saved-answer-replays-exactly`
 is not run against it; with `asking` its `describe` lists `phase.asks` (and so the kit rejects it: only PLANS may ask, and only PATH).
 """
@@ -23,7 +23,7 @@ from hublib.text import is_time, one_line  # noqa: E402
 TOKEN = "notes"
 PATHS = []
 VERSION = "0.1.0"
-BREAKS = ("lessons-ignored", "model-lesson-applied", "catalogue-fault", "no-help", "nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
+BREAKS = ("lessons-ignored", "model-lesson-applied", "attention-proposed", "catalogue-fault", "no-help", "nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
           "not-idempotent", "changes-incomplete", "no-cause", "outcome-edits", "path-leak", "describe", "hand-edit",
           "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld", "beside-edits", "supersede-incomplete",
           "answer-not-saved", "answer-misnamed", "answer-overwritten", "replay-differs")
@@ -204,9 +204,17 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
     # applies itself: it becomes this module's own `proposed` note, caused by the lesson, until a person's decision about the lesson says
     lesson_rows, lesson_for = {}, {}                  # (document hash, item id) -> the read row; (library, item id) -> (the lesson, its note ID)
     also = {}
+    assumptions = []
     held_lessons = phasedoc._lessons_for(TOKEN, list(loaded._all()), registry.default())
     for inp, it, lib in sorted(held_lessons, key=lambda x: (x[0].sha256, x[1]["id"])):
         mark = {"kind": "lesson", "input": inp.sha256, "id": it["id"]}
+        if phasedoc.asks_of(it) == "attention" and "attention-proposed" not in brk:   # 5.2 H1: read once as noted; nothing is put up for a decision
+            lesson_rows[(inp.sha256, it["id"])] = {**mark, "effect": "noted", "from": lib, "text": it["text"]}
+            lesson_for[(lib, it["id"], it["sha256"])] = (mark, None, inp.name)
+            if "asks" not in it and not assumptions:
+                assumptions.append({"id": "ASM-asks", "text": "An item addressed to this module that does not say what it asks is read as asking for attention.",
+                                    "stands_for": phasedoc.NO_ASKS})
+            continue
         key = f"lesson {lib} {it['id']} {it['sha256']}"
         note = next((n for n in items.values() if n.get("detail") == key), None)
         if note is None and it["state"] != "retired" and "lessons-ignored" not in brk:
@@ -244,6 +252,9 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
                 read.append({**mark, "effect": "counts-for-nothing"})
                 continue
             note = items.get(note_id)
+            if note_id is None and about["item_sha256"] == lesson_sha:                       # 5.2 H1: an item that asks for attention is no decision
+                read.append({**mark, "effect": "nothing-to-change"})
+                continue
             if about["item_sha256"] != lesson_sha or note is None or (note["state"] == "retired" and rec["decision"] == "accept"):
                 read.append({**mark, "effect": "stale"})
                 continue
@@ -390,7 +401,7 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
         "library": TOKEN, "version": VERSION, "case": case, "made_at": made_at, "headline": headline,
         "built_from": rows,
         "revised_from": {"name": old_input.name, "sha256": old["sha256"]} if old else None,
-        "items": [items[i] for i in sorted(items, key=sort_key)], "assumptions": [], "gaps": sorted(gaps, key=lambda g: g["id"]),
+        "items": [items[i] for i in sorted(items, key=sort_key)], "assumptions": assumptions, "gaps": sorted(gaps, key=lambda g: g["id"]),
         "changes": [], "proposed": sorted(proposed, key=lambda p: p["id"]), "asked": asked, "answers": answers,
         "read": sorted([*read, *lesson_rows.values()], key=lambda r: (r["id"], r["input"])),
         "unused": sorted(unused, key=lambda r: (r["name"], r["why"])),
@@ -530,6 +541,8 @@ def main(argv=None):
         said = dict(DESCRIBE)
         if "asking" in modes:                        # D1: it asks PATH, read-only (the kit rejects it: only PLANS may)
             said = {**said, "phase": {**said["phase"], "siblings": ["path"], "asks": {"path": {"option": "--ask", "form": "path=FILE", "read_only": True}}}}
+        if "lessons-none" in modes:                  # 5.2 H2: no item kind of this module can be changed by a lesson
+            said = {**said, "phase": {**said["phase"], "lessons": "none"}}
         if "describe" in brk:
             said = {k: v for k, v in said.items() if k != "phase"}
         sys.stdout.write(dumps(said))

@@ -28,6 +28,8 @@ VIEW_KEY = "view"
 SUPERSEDE_KEY = "supersede"
 # an optional key (17.10, D1): the siblings a module asks directly. Only PLANS may, and only PATH.
 ASKS_KEY = "asks"
+# an optional key (5.2 H2): a module no item kind of which a lesson can change says `lessons: "none"`; the kit then asks only that a lesson is read and listed
+LESSONS_KEY = "lessons"
 ASKS_ALLOWED = {"plans": ("path",)}
 
 
@@ -66,6 +68,8 @@ def phase_problems(said):
         sup = phase[SUPERSEDE_KEY]
         if not (isinstance(sup, dict) and set(sup) == {"option"} and isinstance(sup["option"], str) and sup["option"].startswith("--")):
             found.append("phase.supersede is {option: `--...`}: the option, taking no value, that makes it supersede its newest earlier document")
+    if LESSONS_KEY in phase and phase[LESSONS_KEY] != "none":
+        found.append('phase.lessons is "none" where no item kind of the module can be changed by a lesson, and is left out otherwise')
     if ASKS_KEY in phase:
         asks = phase[ASKS_KEY]
         listed = list(asks) if isinstance(asks, (dict, list)) else None

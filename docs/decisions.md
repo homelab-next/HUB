@@ -319,3 +319,35 @@ input is now EVERY REGULAR FILE under it (depth 4, at most 1000, links not follo
 where it is a family record or document, else the SHA-256 of its bytes; the folder's is that of the sorted `[relative name, file hash]`; `members` counts all
 the files. A file that is not a family record is no fault and no `unused` row; only a file that could not be read at all, and a cut at a limit, are faults.
 `rests_on.member` may name any file's hash. Names that start with `.` and `__pycache__` folders are skipped and not counted. Both checkers follow.
+
+## Revision 5.2 of part 17, 2026-12-08
+
+`part17_revision` stays 5; `hub describe --json` says `part17_patch: 2`. Made after the five libraries adopted 5.1 and the loop walk was run again through them
+(`tests/loop/REPORT.md`, section (g)). Seven items, H1 to H7. A length or a screen count is only ever reported.
+
+- **H1. An item addressed to a module asks for a change or for attention.** Found by PLANS: under E1 every item `for` a module became a row awaiting a decision, so
+  LEARN's leads and "where to look" pointers became ten "Take or leave" rows. An item with `for` may carry `asks`, `change` or `attention` (in the item hash, only
+  where present). Only `asks: change` becomes the receiving module's own `proposed` row. `asks: attention` is read once, in `read`, with the new effect `noted`
+  (the row carries `from`, the sending library, and `text`), and shown in one place: a list `### For your attention` at the end of "Needs a person", one line
+  each (`<module> <ID>: <text>`), derived into `for_a_person` as rows of the kind `attention`. An item with `for` and no `asks` is read as `attention` (nothing
+  is put up for a decision that was not marked as a change) with one assumption saying so. Both checkers refuse a `proposed` or `changes` row caused by an
+  attention lesson, a read row of the wrong effect, and an item with `asks` and no `for`. The kit gains `an-item-for-attention-is-not-a-decision`; its lesson
+  document marks its proposal `asks: change` and adds one lead that asks for attention. 17.3 Rows, 17.4 E1 (f).
+- **H2. The kit's lesson rules do not apply to the module that writes the lessons.** The three lesson rules hand the module a document of library `learn`; for the module
+  whose own token (or alias) is `learn` they are reported `not run: this module writes the lessons`. A module may say `phase.lessons: "none"` in `describe` when no
+  item kind of its own can be changed by a lesson (EVAL): the rules then check only that the lesson is read and listed (`noted`, or `proposed` and waiting).
+- **H3. A proposed child has no table row, and the kit knows.** `legend-after-the-work` accepts a proposed child (state `proposed`, `group` the ID of another item) that
+  is on its parent's line instead of a table row. The parent's line prints each proposed child as `<ID>: <its text>` (cut at 200 characters with a counted note),
+  not the bare ID. Both checkers follow.
+- **H4. `rests_on.member` may name any file and the checker does not look inside one it cannot read.** The check "the member holds the item" applies only where the
+  member is a family record or a phase document whose schema the registry lists; for any other file the checker verifies that the folder holds a file with that hash,
+  and says so in one note for the document. The same for a cause that names such a file. Both checkers follow.
+- **H5. A catalogue with no hash.** A `library-catalogue/1` snapshot with a wrong `content_sha256` is a fault (unchanged); one with none is read, with the note
+  `the catalogue carries no hash of its own`, and is no fault. Stated in 17.4; no code in HUB reads a catalogue's hash.
+- **H6. Scoring rows, one for each piece of work.** When the documents handed to a module that lays out scoring include items with `acts: true` from more than one module,
+  the hub says which module's items are the work (EVAL's `--rows-from TOKEN`); without it the module makes rows from every document and says so in an assumption that
+  names the modules and warns that work may be counted twice. Measures always come from every document. 17.9; the walk calls EVAL with `--rows-from plans`.
+- **H7. The rest, the cautious way (17.12.45 to 17.12.50).** The libraries' notes name five more things in the contract, none of which asks for code: rows of an earlier
+  guide that are no longer work are kept (no cause says "not work"); an item's `detail` may hold the hash of the item it stands for; an item made from a lesson rests on
+  the decision, never on the lesson (LEARN's lesson is always `proposed`); a proposed child's `shown` rows are data only; a heading over 160 is the module's to cut; an
+  ID read from its shape is a guess and says so.

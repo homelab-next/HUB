@@ -64,17 +64,17 @@ class Fixes(Both):
                  "cause": {"kind": "proposal", "input": "3" * 64, "id": "prop-3", "name": "proposal-3.toml"}} for k in (kid, kid2)]
         text = phasedoc.make(data(items=[parent, kid, kid2], proposed=rows, gaps=[], read=[]))
         work = sec3(text).split("\n")
-        self.assertIn("NOTE-001: Proposals: NOTE-002, NOTE-003", work)
+        self.assertIn("NOTE-001: Proposals: NOTE-002: A proposed child., NOTE-003: Another proposed child.", work)
         self.assertFalse([x for x in work if x.startswith("| NOTE-002") or x.startswith("| NOTE-003") or "↳" in x])
         self.assertEqual(len(re.findall(r"A proposed child\.", text.split("## 3.")[0])), 1)        # under "Needs a person" once
         self.both_pass(text)
-        self.assertEqual(phasedoc.item_line(parent, [], ["NOTE-002", "NOTE-003"]), "NOTE-001: Proposals: NOTE-002, NOTE-003")
+        self.assertEqual(phasedoc.item_line(parent, [], [kid, kid2]), "NOTE-001: Proposals: NOTE-002: A proposed child., NOTE-003: Another proposed child.")
 
     def test_the_fixes_of_4_1_stay_written_down_and_describe_has_moved_on_to_revision_5(self):
         said = describe.build()                          # revision 5 counts the patch from 0 again (docs/decisions.md)
-        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 1))
+        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 2))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 1))
+        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 2))
         self.assertIn("Revision 4.1 of part 17, 2026-12-08", (REPO / "docs" / "decisions.md").read_text(encoding="utf-8"))
         self.assertIn("Revision 4.1 of part 17, 2026-12-08", (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8"))
 

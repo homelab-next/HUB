@@ -61,12 +61,13 @@ def lessons_folder(folder):
     texts = (("PRP-0001", "notes", "Say where the report's figures come from, in its first line."),
              ("PRP-0002", "plans", "Look again at the order of the steps."),
              ("PRP-0003", "notes", "Ask who reads the weekly report."))
-    items = [phasedoc.new_item(ident, "proposal", text, state="proposed", for_=target, carried=True) for ident, target, text in texts]
+    items = [phasedoc.new_item(ident, "proposal", text, state="proposed", for_=target, carried=True, asks="change") for ident, target, text in texts]
+    items.append(phasedoc.new_item("LED-0001", "lead", "Look into who reads the weekly report.", for_="notes", carried=True, asks="attention"))     # 5.2 H1: read, not decided
     for item in items:
         item["sha256"] = phasedoc.item_sha256(item)
     rows = [{"id": i["id"], "item": None, "change": "added", "text": i["text"], "carried": True,
-             "cause": {"kind": "proposal", "input": "5" * 64, "id": "lesson-proposal", "name": "proposal.toml"}} for i in items]
-    made = phasedoc.make({"library": "learn", "version": "0.1.0", "case": CASE, "made_at": T0, "headline": "Three lessons: two for notes, one for plans.",
+             "cause": {"kind": "proposal", "input": "5" * 64, "id": "lesson-proposal", "name": "proposal.toml"}} for i in items if i["kind"] == "proposal"]
+    made = phasedoc.make({"library": "learn", "version": "0.1.0", "case": CASE, "made_at": T0, "headline": "Four items: three for notes, one for plans.",
                           "built_from": [], "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": rows,
                           "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []})
     (folder / phasedoc.file_name("learn", T0)).write_text(made, encoding="utf-8")

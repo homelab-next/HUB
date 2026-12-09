@@ -1845,9 +1845,9 @@ class Revision(unittest.TestCase):
     def test_the_contract_says_revision_5_and_describe_prints_it(self):
         from hublib import describe
         self.assertIn("Part 17, revision 5", CONTRACT.split("\n", 3)[2])
-        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (5, 5, 1, 1))
+        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (5, 5, 2, 2))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 1))
+        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 2))
         decisions = (REPO / "docs" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("Amendments to part 17 after the first two adoptions, 2026-12-08", decisions)
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
@@ -1873,7 +1873,7 @@ class Revision5(Both):
     # ---- helpers: a LEARN-shaped document, the reference module's run, a person's decision about a lesson
     def lesson_doc(self, folder, state="proposed", ident="PRP-0001", for_="notes", made_at=T1, library="learn", text="Look again at where the weekly figures come from.",
                    more=()):
-        item = phasedoc.new_item(ident, "proposal", text, state=state, for_=for_, carried=True)
+        item = phasedoc.new_item(ident, "proposal", text, state=state, for_=for_, carried=True, asks="change")
         items = [item, *more]
         rows = [{"id": i["id"], "item": None, "change": "added", "text": i["text"], "carried": True,
                  "cause": {"kind": "proposal", "input": H1, "id": "x-proposal", "name": "proposal.toml"}} for i in items if i["state"] == "proposed"]
@@ -1998,7 +1998,7 @@ class Revision5(Both):
 
     def test_e1_e_every_lesson_is_under_read_and_a_learn_document_with_nothing_for_it_says_so_once(self):
         folder, inputs = self.base()
-        other = phasedoc.new_item("PRP-0002", "proposal", "Look again at the plan.", state="proposed", for_="plans", carried=True)
+        other = phasedoc.new_item("PRP-0002", "proposal", "Look again at the plan.", state="proposed", for_="plans", carried=True, asks="change")
         lesson, doc = self.lesson_doc(folder / "l", more=[other])
         path, data_ = self.run_notes([*inputs, lesson], T1, folder / "one")
         self.assertEqual([(r["id"], r["effect"]) for r in data_["read"] if r["kind"] == "lesson"], [("PRP-0001", "proposed")])      # one for it, none for plans

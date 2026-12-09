@@ -378,6 +378,26 @@ class Shipped(unittest.TestCase):
                             agree(self, second, [*inputs_, first], label=f"{brk}: cycle 2 with inputs")
 
 
+class Attention(unittest.TestCase):
+    def test_the_two_checkers_agree_on_an_attention_document_and_on_each_thing_broken_in_it(self):
+        from . import test_revision_5_2 as t52
+        fixes = t52.Fixes("test_h1_asks_is_one_of_two_words_only_with_for_and_is_in_the_hash_only_where_present")
+        self.addCleanup(fixes.doCleanups)
+        folder, inputs, lesson, doc, path, d = fixes.attention_run()
+        paths = [*inputs, lesson]
+        self.assertEqual(agree(self, path, paths)[1], ([], []))
+        for name, fn in fixes.attention_breaks(doc, lesson).items():
+            broken = write(tmp(self), path.name, phasedoc.render(phasedoc.seal(_changed(d, fn))))
+            mine, theirs = agree(self, broken, paths, label=name)
+            self.assertTrue(mine[0] and theirs[0], name)
+
+
+def _changed(d, fn):
+    d = copy.deepcopy(d)
+    fn(d)
+    return d
+
+
 class Fuzzed(unittest.TestCase):
     def test_a_mutated_document_gets_the_same_answer_from_both_or_a_note(self):
         from .test_fuzz import mutate

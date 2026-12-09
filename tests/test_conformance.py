@@ -74,6 +74,7 @@ CAUGHT_BY = {
     "answer-overwritten": "a-saved-answer-replays-exactly",
     "replay-differs": "a-saved-answer-replays-exactly",
     "lessons-ignored": "a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it",
+    "attention-proposed": "an-item-for-attention-is-not-a-decision",
     "model-lesson-applied": "a-models-decision-about-a-lesson-counts-for-nothing",
     "catalogue-fault": "a-catalogue-is-an-input",
     "no-help": "phase-help-works",

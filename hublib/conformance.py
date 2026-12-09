@@ -24,7 +24,7 @@ RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap"
          "every-change-has-a-cause", "outcome-never-edits-an-item", "beside-does-not-edit-an-item", "describe-says-17-7", "legend-after-the-work",
          "no-wording-workaround", "a-view-is-not-a-case-document", "supersede-lists-what-it-left-out", "a-saved-answer-replays-exactly",
          "a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", "a-models-decision-about-a-lesson-counts-for-nothing",
-         "a-catalogue-is-an-input", "phase-help-works", "checkers-agree", "no-path-machine-or-account")
+         "an-item-for-attention-is-not-a-decision", "a-catalogue-is-an-input", "phase-help-works", "checkers-agree", "no-path-machine-or-account")
 WORDS = "The report was done, applied and accepted last week."      # the words no checker may read (A2)
 
 
@@ -344,7 +344,14 @@ class Kit:
             return not marks, "" if not marks else f"`{phasedoc.LEGEND_HEADING}` is printed and no item is a legend item"
         if len(marks) != 1:
             return False, f"`{phasedoc.LEGEND_HEADING}` is not printed exactly once"
+        kids = phasedoc.proposal_kid_ids(data["items"])                  # 4.1 (A5), 5.2 H3: a proposed child is on its parent's line, not a table row
         for item in data["items"]:
+            if item["id"] in kids:
+                parent = next((x for x in body if x.startswith(f"{item['group']}: ") and "Proposals: " in x
+                               and item["id"] in x.split("Proposals: ", 1)[1]), None)
+                if parent is None:
+                    return False, f"the proposed item {item['id']} is not on the `Proposals:` part of the line of its parent {item['group']}"
+                continue
             row = phasedoc._row_at(body, item["id"])
             if row is None:
                 return False, f"item {item['id']} is not in a table row of `What to do`"
@@ -504,17 +511,37 @@ class Kit:
 
     # ---- revision 5
     LESSON_ID, LESSON_TEXT = "PRP-0001", "Look again at where the weekly figures come from."
+    LEAD_ID, LEAD_TEXT = "LED-0001", "Look into the weekly check of the figures."
+    NOT_RUN = "not run: this module writes the lessons"
 
-    def _lesson_document(self):
+    def _phase_says(self, key):
+        """What the module's `describe --json` says under `phase.<key>`, or None."""
+        code, out, err = self.call("describe", "--json")
+        try:
+            return json.loads(out)["phase"].get(key)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    def _writes_lessons(self):
+        """5.2 H2: the lesson rules hand the module a document of library `learn`; for the module that writes the lessons (its own token or an
+        alias of it) that document is its own, so the rules are not run."""
+        learn = self.registry.find(phasedoc.LESSON_MODULE)
+        return learn is not None and self.registry.find(self.token) is learn
+
+    def _lesson_document(self, attention=False):
         """The path and the data of a small LEARN-shaped document (E1): one item `for` the module under test, in state `proposed`, as LEARN writes
-        its proposals. It is made here by the kit and handed in as an input."""
-        folder = self.folder("lesson")
-        item = phasedoc.new_item(self.LESSON_ID, "proposal", self.LESSON_TEXT, state="proposed", for_=self.token)
+        its proposals, and asking for a change (5.2 H1). With `attention`, one more: a lead for the same module that asks only for attention.
+        It is made here by the kit and handed in as an input."""
+        folder = self.folder("lesson-attention" if attention else "lesson")
+        item = phasedoc.new_item(self.LESSON_ID, "proposal", self.LESSON_TEXT, state="proposed", for_=self.token, asks="change")
         row = {"id": self.LESSON_ID, "item": None, "change": "added", "text": self.LESSON_TEXT,
                "cause": {"kind": "proposal", "input": "1" * 64, "id": "kit-proposal", "name": "proposal.toml"}, "carried": True}
         item["carried"] = True
+        items = [item]
+        if attention:
+            items.append(phasedoc.new_item(self.LEAD_ID, "lead", self.LEAD_TEXT, for_=self.token, asks="attention", carried=True))
         text = phasedoc.make({"library": "learn", "version": "0.1.0", "case": CASE, "made_at": T1, "headline": "One lesson for the module under test.",
-                              "built_from": [], "revised_from": None, "items": [item], "assumptions": [], "gaps": [], "changes": [],
+                              "built_from": [], "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [],
                               "proposed": [row], "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []}, strict=False)
         path = folder / phasedoc.file_name("learn", T1)
         path.write_text(text, encoding="utf-8")
@@ -546,11 +573,20 @@ class Kit:
         the lesson, with a `read` row `proposed`; a PERSON's accept of the lesson item applies the change the row proposes (the row goes and the
         item changes, cause the decision) or, where the module cannot, leaves the row waiting with the effect `nothing-to-change`; a reject
         removes the row and it is not proposed again while the lesson's hash is unchanged. Both checkers pass every document."""
+        if self._writes_lessons():
+            return True, self.NOT_RUN
         lesson, item, code, path, first = self._lesson_cycle1()
         if first is None or code not in (0, 3):
             return False, f"a lesson handed in gave exit {code} and no document"
         sha = phasedoc.parse(lesson)[0]["sha256"]
         found = self._lesson_row(first, lesson)
+        if self._phase_says("lessons") == "none":          # 5.2 H2: no item kind of this module can be changed by a lesson: it is READ and listed
+            if len(found) != 1 or found[0]["effect"] not in ("noted", "proposed"):
+                return False, "a lesson for this module (phase.lessons is none) is read once, `noted` or `proposed`"
+            if found[0]["effect"] == "proposed" and len(self._caused_by_lesson(first)) != 1:
+                return False, "a lesson read as `proposed` is one `proposed` row caused by the lesson, waiting"
+            problems, _ = self.judged[path]
+            return (not problems), "; ".join(problems[:3]) or "phase.lessons is none: the lesson is read and listed"
         if len(found) != 1 or found[0]["effect"] != "proposed":
             return False, "a lesson for this module is not read with the effect `proposed`: every lesson addressed to it is under `read`"
         if len(self._caused_by_lesson(first)) != 1:
@@ -597,6 +633,8 @@ class Kit:
     def rule_lesson_model(self):
         """E1 (d): a `model:` or `persona:` decision about a lesson counts for nothing: it is `read` with the effect `counts-for-nothing`, listed
         under `unused` with `fault: false`, and the row made from the lesson stays."""
+        if self._writes_lessons():
+            return True, self.NOT_RUN
         lesson, item, code, path, first = self._lesson_cycle1()
         if first is None:
             return False, "no document"
@@ -619,6 +657,41 @@ class Kit:
             if problems:
                 return False, "; ".join(problems[:3])
         return True, ""
+
+    def rule_attention(self):
+        """5.2 H1: an item addressed to this module that asks only for attention is READ, once, with the effect `noted` (its sender and its text in
+        the row); no row of `proposed` or `changes` is caused by it; section 2 lists it under `### For your attention` and not as a decision. The
+        item beside it that asks for a change is read as before."""
+        if self._writes_lessons():
+            return True, self.NOT_RUN
+        lesson, item = self._lesson_document(attention=True)
+        folder = self.folder("lesson-attention-out")
+        code, path, first = self.document([*self.inputs, lesson], T1, folder)
+        if first is None or code not in (0, 3):
+            return False, f"a lesson and a lead handed in gave exit {code} and no document"
+        sha = phasedoc.parse(lesson)[0]["sha256"]
+        lead = self._lesson_row(first, lesson, ident=self.LEAD_ID)
+        if len(lead) != 1 or lead[0]["effect"] != "noted":
+            return False, "an item that asks for attention is read once under `read` with the effect `noted`"
+        if lead[0].get("from") != "learn" or lead[0].get("text") != self.LEAD_TEXT:
+            return False, "the read row of an item that asks for attention says who sent it (`from`) and its text (`text`)"
+        led = lambda r: any(c.get("kind") == "lesson" and c.get("id") == self.LEAD_ID for c in causes(r))
+        if any(led(r) for r in [*first["proposed"], *first["changes"]]):
+            return False, "an item that asks only for attention is a row of `proposed` or `changes`: it is not put up for a decision"
+        if any(i.get("state") == "proposed" and i.get("text") == self.LEAD_TEXT for i in first["items"]):
+            return False, "an item that asks only for attention became a proposed item"
+        row = [r for r in first["for_a_person"] if r.get("id") == self.LEAD_ID]
+        if len(row) != 1 or row[0].get("kind") != "attention":
+            return False, "an item that asks for attention is one row of section 2 of the kind `attention`, never a decision"
+        text = path.read_text(encoding="utf-8")
+        above = text.split("## 3. What to do", 1)[0]
+        if above.count(phasedoc.ATTENTION_HEADING) != 1 or f"learn {self.LEAD_ID}: {self.LEAD_TEXT}" not in above.split(phasedoc.ATTENTION_HEADING, 1)[-1]:
+            return False, f"`{phasedoc.ATTENTION_HEADING}` ends `Needs a person` with the line `learn {self.LEAD_ID}: <its text>`"
+        mine = self._lesson_row(first, lesson)
+        if len(mine) != 1 or mine[0]["effect"] not in (("noted", "proposed") if self._phase_says("lessons") == "none" else ("proposed",)):
+            return False, "the item beside it that asks for a change is not read as before"
+        problems, _ = self.judged[path]
+        return (not problems), "; ".join(problems[:3])
 
     def rule_catalogue(self):
         """E8: a catalogue snapshot is an input like any other, handed in as a path: it is a row of `built_from` of kind `catalogue`, no fault, the
@@ -713,7 +786,8 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("no-wording-workaround", kit.rule_no_workaround), ("a-view-is-not-a-case-document", kit.rule_view),
              ("supersede-lists-what-it-left-out", kit.rule_supersede), ("a-saved-answer-replays-exactly", kit.rule_saved_answer),
              ("a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", kit.rule_lesson),
-             ("a-models-decision-about-a-lesson-counts-for-nothing", kit.rule_lesson_model), ("a-catalogue-is-an-input", kit.rule_catalogue),
+             ("a-models-decision-about-a-lesson-counts-for-nothing", kit.rule_lesson_model),
+             ("an-item-for-attention-is-not-a-decision", kit.rule_attention), ("a-catalogue-is-an-input", kit.rule_catalogue),
              ("phase-help-works", kit.rule_help), ("checkers-agree", kit.rule_checkers_agree)]
     results = []
     for name, step in steps:
