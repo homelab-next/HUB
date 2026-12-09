@@ -113,3 +113,21 @@ indicator = "hunt runs per week"
 target = "1"
 target_by = "person:lead-1"
 recorded_by = "case:local-account-hunts-run"
+
+[[task]]
+id = "T-07"
+statement = "Review the logons of new local accounts on workstations once a week."
+role = "PD-WRL-006"
+kind = ["hunt"]
+basis = "proposed"
+author = "person:lead-1"
+concerns = ["account logons"]
+
+[[task.measure]]
+id = "account-logon-reviews-run"
+kind = "mop"
+question = "Was the review run this week?"
+indicator = "reviews per week"
+target = "1"
+target_by = "person:lead-1"
+recorded_by = "case:account-logon-reviews-run"

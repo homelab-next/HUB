@@ -8,6 +8,6 @@ made_at = "2026-12-21T10:30:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
 
 [about]
 library = "learn"
-item = "LED-0002"
-item_sha256 = "0f04db54071bb0c21b250a8f2ede9b16ed550acb628b197cf530e49e85a3880e"
+item = "PRP-0002"
+item_sha256 = "0995c00d15bb245f7d4d09a8f5e82ef51211a56e6db1a55fc667123919ba402b"
 # proposal = ""   # the ID of the proposed row this accepts or rejects

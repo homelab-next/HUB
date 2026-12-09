@@ -1,0 +1,13 @@
+# phase-decision/1: a person's decision about one item, until part 19 defines the hub's own. It names the item, not the document it was read in.
+schema = "phase-decision/1"
+id = "dec-c2-confirm"   # a plain token you choose, used once among the proposals and decisions handed in
+decision = "accept"   # accept, reject
+reason = ""   # one line; required for reject
+by = "person:lead-1"   # a model's decision counts for nothing
+made_at = "2026-12-21T11:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[about]
+library = "s2t"
+item = "T-07"
+item_sha256 = "1eaa16189e6c7a13f435bb280be05648b67891d5631e17b17e107704d9040d67"
+# proposal = ""   # the ID of the proposed row this accepts or rejects

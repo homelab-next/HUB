@@ -1,5 +1,5 @@
 schema = "eval-ledger/1"
-guide = "a28fa954effbf98ec173e0af25d789d2f1bf702ace97fe206cba1dd1cb4a5541"
+guide = "97662c5faaa7f55db4fec3df05785b999906a6c089faf4c448a4432aa56d4873"
 by = "model:stand-in-scorer"
 made_at = "2026-12-17T10:00:00Z"
 
@@ -8,7 +8,8 @@ row = "ROW-plans-STEP-0001"
 kind = "row"
 library = "plans"
 item = "STEP-0001"
-item_sha256 = "0947955cf8616977443b486aba6de1fe63e8a45ab1738e6456781652a7ea198f"
+item_sha256 = "3699bb14112f935f2b30b2982f01be702a34423ad9b17e3b0063f0dba05f09fc"
+row_sha256 = "1427af8fb45be8a537b26e49deb630544db3f21ff14af51a35be81e6c0b2de24"
 score = "not-done"
 reason = "No removal runbook exists yet."
 
@@ -17,7 +18,8 @@ row = "ROW-plans-STEP-0002"
 kind = "row"
 library = "plans"
 item = "STEP-0002"
-item_sha256 = "66b0de0dbee81ab3191a554eb4aa651976d50d8fe4611110ac98dd746d2a5575"
+item_sha256 = "7188f5fe382c0f058fab764bf4114737d16cf5138d3b80664f6890f846226b17"
+row_sha256 = "443268af2a9a3a2fed2cf400c33c7223d28fbd4d38f840470c9fa85184d7a786"
 score = "done"
 evidence = ["hunt-report:task-1"]
 
@@ -26,7 +28,8 @@ row = "ROW-plans-STEP-0004"
 kind = "row"
 library = "plans"
 item = "STEP-0004"
-item_sha256 = "d2c6bcfc6cb716cd8d4e12b2926ccc147818f52bcb3a0c1ea29697c3eaf8698e"
+item_sha256 = "a46a0b520dd5125e6fe50aca9452ebe24ebd1bbaa2554fd02c133b51ae0cd73c"
+row_sha256 = "fec1d2337bcb4e3c2aee47410f67e9d9c68d97e056b824e6690b6f005dbd229a"
 score = "done-differently"
 reason = "Restricted the two administrator groups first, the rest later."
 evidence = ["change-ticket:grp-1"]
@@ -36,7 +39,8 @@ row = "ROW-plans-STEP-0005"
 kind = "row"
 library = "plans"
 item = "STEP-0005"
-item_sha256 = "b19115d8a61d45fc3ef87ff16d98d70ffd57e32797c397f868d6386562ee176f"
+item_sha256 = "74d479d06a0d32a4789ea37218845cc58c50ea69018487bf9ab9cedcd168bd8d"
+row_sha256 = "ccae4487362c24c2b205098113d336c02577bcbb99ca83d78ecbe2971acc8424"
 score = "done"
 evidence = ["hunt-report:cred-1"]
 
@@ -45,7 +49,8 @@ row = "ROW-plans-STEP-0006"
 kind = "row"
 library = "plans"
 item = "STEP-0006"
-item_sha256 = "2303021363a263ffe1aa24935925bf3166fc480802384cc966f25526a2b25c27"
+item_sha256 = "6ebd2f3fe97494525098d1af84daffac2e9cafa86eef47538993e900bbfcf0af"
+row_sha256 = "7e7ca8be7804404761bd77c1cd155fa25142f84a1c7762b5e6dbd756ac115c37"
 score = "done"
 evidence = ["weekly-sheet:wk-1"]
 
@@ -54,7 +59,8 @@ row = "ROW-plans-STEP-0007"
 kind = "row"
 library = "plans"
 item = "STEP-0007"
-item_sha256 = "e0dde10379caf983605e346f6f7bdeb86af8f94e52f6215d5dce43a9a90f6f46"
+item_sha256 = "833a4cb2967f593872ba08b15b6700060bc2b47f5d7d246e2fa53639525a3d45"
+row_sha256 = "c3a5ce7906d0c77bc312551e143f069c24690cc893000953bd5ea13091a0259d"
 score = "partly"
 reason = "Two of the five privileged groups are reviewed."
 evidence = ["review-note:priv-1"]
@@ -64,7 +70,8 @@ row = "ROW-plans-STEP-0008"
 kind = "row"
 library = "plans"
 item = "STEP-0008"
-item_sha256 = "0ec2f24ce2aed2439d2b0997ca43f783d3ac415c294c1ab41438ec6d394b7ea0"
+item_sha256 = "cabe25cd43fc0e2dcb59b24ba870bd01dcdd07ab45393abb42cbf830f31231c0"
+row_sha256 = "fca1c0c706f0a0eb2886ece36be54008c7e469188f6e5e25c06b4e6ac471320b"
 score = "done"
 evidence = ["hunt-report:acct-1"]
 
@@ -73,152 +80,18 @@ row = "ROW-plans-STEP-0009"
 kind = "row"
 library = "plans"
 item = "STEP-0009"
-item_sha256 = "72f56830e6583d891082e7058329ff07f43d7539e6b60fb6e859106ef5eb4348"
+item_sha256 = "bb9b5c50e5b72272e678484fa3d9099ad020b91a8f18780f90a050593f023454"
+row_sha256 = "32f65632d27f264b526ccf3ac50b7183aabc78b7edcf0d8fa05a1aeebabd266b"
 score = "done"
 evidence = ["weekly-sheet:wk-1b"]
-
-[[row]]
-row = "ROW-plans-LIM-0001"
-kind = "row"
-library = "plans"
-item = "LIM-0001"
-item_sha256 = "18dd42426dbf602558280304f5a7f21ad4bddbdcdcb51fd7a5f831f94b40791a"
-score = "unknown"
-
-[[row]]
-row = "ROW-plans-LIM-0002"
-kind = "row"
-library = "plans"
-item = "LIM-0002"
-item_sha256 = "8269ee96f14312d143df6a4b342b610219e0a5b1b25be87c187bf1f909b59520"
-score = "unknown"
-
-[[row]]
-row = "ROW-plans-LIM-0003"
-kind = "row"
-library = "plans"
-item = "LIM-0003"
-item_sha256 = "7ed27c91b47f9ba7822c1a2a4081706d44cda6d07b422e8e727b9fd7d449323c"
-score = "unknown"
-
-[[row]]
-row = "ROW-plans-LIM-0004"
-kind = "row"
-library = "plans"
-item = "LIM-0004"
-item_sha256 = "59c8fe2484f3172fbc90082d770a0253eaea2d71368da64fc833e7cfd5157e07"
-score = "unknown"
 
 [[row]]
 row = "ROW-plans-STEP-0003"
 kind = "row"
 library = "plans"
 item = "STEP-0003"
-item_sha256 = "5c6ed638d8069ddfcd0105cd5abbb8ff64ebd55f283d137bb18037685aec669e"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-E-01"
-kind = "row"
-library = "s2t"
-item = "E-01"
-item_sha256 = "67584793b8a012a0c4cabb3416ec7fc284000cb89d4e6a61efba2fca1b4d78b8"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-E-02"
-kind = "row"
-library = "s2t"
-item = "E-02"
-item_sha256 = "6839a509357041edec75632b7928b8fc06a297fcf48e5bf899b2f2fe0ae2a333"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-E-03"
-kind = "row"
-library = "s2t"
-item = "E-03"
-item_sha256 = "50ced3dd9a03cda194f28d5ee3bc38e12e411ae40a0ec8337122d848ed897160"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-O-01"
-kind = "row"
-library = "s2t"
-item = "O-01"
-item_sha256 = "9c8be75b3acbf62976cdc6c731a46a4ce8840bb8c9c0e979d29eec2a9b8da404"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-O-02"
-kind = "row"
-library = "s2t"
-item = "O-02"
-item_sha256 = "7290255c8a38faedd6748fc26191ef5cda43c48eca96b7334b8f1ef2eea3c89e"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-S-01"
-kind = "row"
-library = "s2t"
-item = "S-01"
-item_sha256 = "431a49b73c96a3924d47973c5c46ae398f0183ec3d40596771301ab0db3331c0"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-T-01"
-kind = "row"
-library = "s2t"
-item = "T-01"
-item_sha256 = "1bffe1cd01b2fbdd20f46843c250477bf5fb59558b4da3ca25a907982929f233"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-T-02"
-kind = "row"
-library = "s2t"
-item = "T-02"
-item_sha256 = "e55b1d79d0287f1616c9f11911230b55379c0495a37d51fb65dec51e33228198"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-T-03"
-kind = "row"
-library = "s2t"
-item = "T-03"
-item_sha256 = "73855ee6502bf7fe816414419901dc42d1898f4474afad2e48007f02fcf65de1"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-T-04"
-kind = "row"
-library = "s2t"
-item = "T-04"
-item_sha256 = "5d23803b17337ed6099d9b8526ccbc437c4def970e70a5517a7ccb7dbedd0e7c"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-T-05"
-kind = "row"
-library = "s2t"
-item = "T-05"
-item_sha256 = "97e00e429ff37b6edd9d5999d07d6c20cf21786f9f390e8bccff89d4a3378cbc"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-T-06"
-kind = "row"
-library = "s2t"
-item = "T-06"
-item_sha256 = "b49bccdd64bcbfca245a4874c65f92a361431b97332be9a777093d96d5a205fc"
-score = "unknown"
-
-[[row]]
-row = "ROW-s2t-WORD-read"
-kind = "row"
-library = "s2t"
-item = "WORD-read"
-item_sha256 = "50bd9b1fa5ea5ce5c3c770b67efda9b610fbbd8bab9566eafcfc2706b87b94b8"
+item_sha256 = "c008278f3e4b4606e1d3341cae4a296096c1e0705c288aa72ccf04d92e58aa1e"
+row_sha256 = "66c5b8d17bef875772642e174048f6b3e82a38fae2c7c0f61a380b70f922d0ac"
 score = "unknown"
 
 [[row]]
@@ -226,7 +99,8 @@ row = "MEAS-plans-credential-store-reads"
 kind = "measure-row"
 library = "plans"
 item = "credential-store-reads"
-item_sha256 = "2ccdf3a74e39ce2228a1425c0fb126fa08f7c82d9d14c9952dc072a982b7cd42"
+item_sha256 = "6ebd2f3fe97494525098d1af84daffac2e9cafa86eef47538993e900bbfcf0af"
+row_sha256 = "1874001eea4ad9fb76c06f57f0bbb0653c9462f796e33ad9dfd3b9374b35aca3"
 score = "not-met"
 
 [[row]]
@@ -234,7 +108,8 @@ row = "MEAS-plans-unexplained-scheduled-tasks"
 kind = "measure-row"
 library = "plans"
 item = "unexplained-scheduled-tasks"
-item_sha256 = "43123505d6438039f5b41a11d6f6fe6be3c83c43e1eb1e04770567345f0331b7"
+item_sha256 = "c008278f3e4b4606e1d3341cae4a296096c1e0705c288aa72ccf04d92e58aa1e"
+row_sha256 = "bd04fc856a28fe6e4c2327435a0ec5f5339b0aba2da0ee000153fe10fbfc2af7"
 score = "no-value"
 
 [[row]]
@@ -242,7 +117,8 @@ row = "MEAS-plans-unnoticed-local-accounts"
 kind = "measure-row"
 library = "plans"
 item = "unnoticed-local-accounts"
-item_sha256 = "245b89480d35d00d967736ab51bbc9cc20c73154533cf4b12345ce163261dcbf"
+item_sha256 = "bb9b5c50e5b72272e678484fa3d9099ad020b91a8f18780f90a050593f023454"
+row_sha256 = "60f4b7ca4bcac5d6083a2374eda12a05cefae10cb479871bc484e3a5e87d63db"
 score = "no-value"
 
 [[row]]
@@ -250,7 +126,8 @@ row = "MEAS-s2t-creators-named"
 kind = "measure-row"
 library = "s2t"
 item = "creators-named"
-item_sha256 = "9e86755589ee3df01f47c35cf5c832c8e7e2412114067ddebd1709b88b3d4664"
+item_sha256 = "b7d9d1b61eb0cd071481c3eb1d2f470500f39f552e27de4dacb18509223d011d"
+row_sha256 = "e095b0cb78ad43c842c0579251bbf632401b12b1287042ebc15dc70811a48507"
 score = "no-value"
 
 [[row]]
@@ -258,7 +135,8 @@ row = "MEAS-s2t-credential-hunts-run"
 kind = "measure-row"
 library = "s2t"
 item = "credential-hunts-run"
-item_sha256 = "c0b958e8d7cbf3346b334030f12103efb5eceee6950bb41ee3869a648e76f200"
+item_sha256 = "d20a7dfcc435940ab2d87fc964d01cf26ea50db3b0258bfae1dec4fa1c6ca0a7"
+row_sha256 = "f5fe4db6eb380a09026a1bb52b2192bda9300c20bd56478f4bdcb202d5971aab"
 score = "no-value"
 
 [[row]]
@@ -266,7 +144,8 @@ row = "MEAS-s2t-groups-restricted"
 kind = "measure-row"
 library = "s2t"
 item = "groups-restricted"
-item_sha256 = "75bab025707c82aabe73d6554593063a8729fe95f579088c68f2134429082442"
+item_sha256 = "498a5596393de0a6e31fbdffe9a58a5bf449825e4711a19a2c4f1bc77a40df02"
+row_sha256 = "ec08937371967da05a3fdbf47f9cbabecbf880db4a1d2875d8e08df1afd15d21"
 score = "no-value"
 
 [[row]]
@@ -274,7 +153,8 @@ row = "MEAS-s2t-hunts-run"
 kind = "measure-row"
 library = "s2t"
 item = "hunts-run"
-item_sha256 = "e0c406feea7f5713ba904f66a87172f7b2c7966eafc4fd7c6170c6a0e589ecf4"
+item_sha256 = "20ada66081a4c21879655ecd16e199360e86dfc3868c1297826770cf03d23117"
+row_sha256 = "8735dae5f4eab745841fdb13594df96f614b9fcfa8b60a6d8e8ff2b7a56c6575"
 score = "no-value"
 
 [[row]]
@@ -282,7 +162,8 @@ row = "MEAS-s2t-local-account-hunts-run"
 kind = "measure-row"
 library = "s2t"
 item = "local-account-hunts-run"
-item_sha256 = "3c29d51a397b7cb5fbe1fbd1e445e9c777ff633590d0bd062a8dc32517212f0c"
+item_sha256 = "0fb47fee13b46740327c693b1c4b90f019d29994baad349f1f2e0716caedf305"
+row_sha256 = "7b6f1461c77addd806e47a2dc6157c1832751d9dce20a74883d0c5ae37bfc30b"
 score = "no-value"
 
 [[row]]
@@ -290,5 +171,6 @@ row = "MEAS-s2t-removals-planned"
 kind = "measure-row"
 library = "s2t"
 item = "removals-planned"
-item_sha256 = "b77cbce0609c76bda996dac512d642d6ae03b62950676ca0d92ca2995cd30fec"
+item_sha256 = "6a993f7c0a2cd87b86204515452c736821a87f37f7bfe9d5471f75dbeca1a39c"
+row_sha256 = "c816c47588c69cb746d9b02fe756fb58f51296ae35308d93083064890ffc354f"
 score = "no-value"

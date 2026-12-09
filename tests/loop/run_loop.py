@@ -121,6 +121,7 @@ class Walk:
             code, out, err = done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
         except subprocess.TimeoutExpired:
             code, out, err = -9, "", "timed out"
+        self.last_out = out
         self.step += 1
         row = {"n": self.step, "label": label, "cycle": cycle, "tool": token, "command": f"{token} {self.shown(argv)}", "exit": code,
                "seconds": round(time.monotonic() - began, 3), "stderr": err.strip()[:600], "doc": None}
@@ -162,24 +163,22 @@ class Walk:
         return text
 
     def outcome(self, plan_path, step, ident, result, what, evidence, value, made_at, folder):
-        d = read_json(plan_path)
-        item = next(i for i in d["items"] if i["id"] == step)
-        text = self.form("plans", ["outcome", "new", "--library", "plans", "--item", step, "--sha256", item["sha256"], "--document", d["sha256"]],
+        """An outcome on the library's own form (`plans outcome new DOCUMENT ITEM`): the form fills its own `id`, `item` and `document` (E9);
+        the person fills `result`, `what`, `evidence`, `by`, `made_at` and the `[[values]]`. `ident` only names the file."""
+        text = self.form("plans", ["outcome", "new", plan_path, step],
                          **{'result__=__""': f'result = "{result}"', 'what__=__""': f'what = "{what}"',
                             "evidence__=__[]": "evidence = [" + ", ".join(f'"{e}"' for e in evidence) + "]", 'by__=__"person:"': f'by = "{OPERATOR}"',
-                            'made_at__=__""': f'made_at = "{made_at}"', '# id__=__""': f'id = "{ident}"'})
+                            'made_at__=__""': f'made_at = "{made_at}"'})
         if value:
             measure, number, unit, how = value
             text += f'\n[[values]]\nmeasure = "{measure}"\nvalue = {number}\nunit = "{unit}"\nhow = "{how}"\n'
         return write_text(folder / f"{ident}.toml", text)
 
     def issue(self, plan_path, step, ident, kind, what, made_at, folder):
-        argv = ["issue", "new", "--phase", "plans"]
-        if step:
-            item = next(i for i in read_json(plan_path)["items"] if i["id"] == step)
-            argv += ["--library", "plans", "--item", step, "--sha256", item["sha256"]]
-        text = self.form("plans", argv, **{'kind__=__""': f'kind = "{kind}"', 'what__=__""': f'what = "{what}"', 'by__=__"person:"': f'by = "{OPERATOR}"',
-                                             'made_at__=__""': f'made_at = "{made_at}"', '# id__=__""': f'id = "{ident}"'})
+        """An issue on the library's own form (`plans issue new DOCUMENT [ITEM]`); one that names no item has no `id` (it is cited by its hash)."""
+        text = self.form("plans", ["issue", "new", plan_path, *([step] if step else [])],
+                         **{'kind__=__""': f'kind = "{kind}"', 'what__=__""': f'what = "{what}"', 'by__=__"person:"': f'by = "{OPERATOR}"',
+                            'made_at__=__""': f'made_at = "{made_at}"'})
         return write_text(folder / f"{ident}.toml", text)
 
     def record_check(self, path):
@@ -230,7 +229,7 @@ class Walk:
                     score = "no-target"
                 else:
                     score = "met" if values[measure] == targets[measure] else "not-met"
-            lines += ["[[row]]"] + [f'{k} = "{row[k]}"' for k in ("row", "kind", "library", "item", "item_sha256") if k in row and row[k] != ""]
+            lines += ["[[row]]"] + [f'{k} = "{row[k]}"' for k in ("row", "kind", "library", "item", "item_sha256", "row_sha256") if k in row and row[k] != ""]
             lines += [f'score = "{score}"']
             if reason:
                 lines.append(f'reason = "{reason}"')
@@ -238,7 +237,7 @@ class Walk:
                 lines.append("evidence = [" + ", ".join(f'"{e}"' for e in evidence) + "]")
             lines.append("")
         for obj in blank.get("objective", []):
-            lines += ["[[objective]]"] + [f'{k} = "{obj[k]}"' for k in ("row", "library", "item", "item_sha256") if k in obj and obj[k] != ""]
+            lines += ["[[objective]]"] + [f'{k} = "{obj[k]}"' for k in ("row", "library", "item", "item_sha256", "row_sha256") if k in obj and obj[k] != ""]
             lines += ['score = "partly-met"', "read = [" + ", ".join(f'"{r}"' for r in item_rows) + "]", ""]
         return "\n".join(lines)
 
@@ -260,8 +259,7 @@ def walk(root):
     w.lay_story()
     strategy, lines, auths, limits = w.work / "strategy", w.work / "lines", w.work / "authorities", w.work / "limits.toml"
     # ---- cycle 1
-    s2t1 = w.phase("s2t-1", "s2t", [strategy], T["s2t1"],
-                   extra=[a for c in w.cats3 for a in ("--catalogue", c)])
+    s2t1 = w.phase("s2t-1", "s2t", [strategy, *w.cats3], T["s2t1"])
     goals1 = w.phase("goals-1", "goals", [s2t1, lines, auths], T["goals1"], extra=["--period", PERIOD])
     plans1 = w.phase("plans-1", "plans", [goals1, s2t1, *w.cats, limits], T["plans1"])
     plan1 = read_json(plans1)
@@ -272,8 +270,12 @@ def walk(root):
         w.record_check(w.outcome(plans1, steps[detail], f"out-c1-{n}", result, what, evidence, value, f"2026-12-{13 + (n % 3)}T10:00:00Z", out1))
     w.record_check(w.issue(plans1, steps["clear:T1053.005"], "iss-c1-runbook", "missing", "There is no runbook for removing a scheduled task.",
                            "2026-12-14T11:00:00Z", iss1))
+    w.record_check(w.issue(plans1, steps["harden:M1026"], "iss-c1-owners", "blocked", "The owners of the other three privileged groups are not named.",
+                           "2026-12-14T12:00:00Z", iss1))
     w.record_check(w.issue(plans1, None, "iss-c1-owner", "unclear", "The weekly check has no agreed owner.", "2026-12-15T11:00:00Z", iss1))
-    eval1 = w.phase("eval-1", "eval", [plans1, s2t1, out1, iss1], T["eval1"])
+    w.call("missing-1", "hub", ["missing", plans1, out1, "--json"])          # (d) which step has no outcome yet: asked of the hub, not read off the plan
+    w.missing1 = json.loads(w.last_out)
+    eval1 = w.phase("eval-1", "eval", [plans1, s2t1, out1, iss1], T["eval1"], extra=["--rows-from", "plans"])
     code, blank, err = w.call("ledger-new-1", "eval", ["ledger", "new", eval1, "--made-at", T["ledger1"]])
     write_text(w.work / "ledger-blank-1.toml", blank)
     ledger1 = write_text(w.work / "ledger-1.toml", w.fill_ledger(blank, eval1, out1, plan1, read_json(s2t1), T["ledger1"], "model:stand-in-scorer"))
@@ -281,15 +283,19 @@ def walk(root):
     learn1 = w.phase("learn-1", "learn", [ledger1, eval1, iss1, plans1], T["learn1"])
     # ---- cycle 2
     learn_data = read_json(learn1)
-    for_plans = [i for i in learn_data["items"] if i.get("for") == "plans"]
-    proposals = [i for i in for_plans if i["kind"] == "proposal"]
-    leads = [i for i in for_plans if i["kind"] == "lead"]
+    proposals = [i for i in learn_data["items"] if i.get("for") == "plans" and i["kind"] == "proposal"]
+    change = lambda i: next((r["text"] for r in i.get("shown", []) if r["label"] == "Change"), "")          # LEARN's `Change` row (docs/phase-document.md)
+    wanted = [i for i in proposals if change(i) in ("add-prerequisite", "plan-first")]
     w.for_plans = [i["id"] for i in proposals]
+    w.owner_lesson = sorted(wanted, key=lambda i: (change(i) != "add-prerequisite", i["id"]))[0]["id"]                                       # the lesson the owner accepts: a prerequisite or a step to plan first
+    w.model_lesson = next(i["id"] for i in proposals if i["id"] != w.owner_lesson)          # another proposal, which a model "accepts": it counts for nothing
     dec = w.work / "decisions"
-    # the owner accepts the one proposal LEARN addressed to plans; a model "accepts" a lead (it must count for nothing)
-    w.record_check(w.decision(learn1, proposals[0]["id"], "dec-c2-owner", "accept", OWNER, "2026-12-21T10:00:00Z", dec))
-    w.record_check(w.decision(learn1, leads[0]["id"], "dec-c2-model", "accept", MODEL, "2026-12-21T10:30:00Z", dec))
-    s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1], T["s2t2"], cycle=2, extra=[a for c in w.cats3 for a in ("--catalogue", c)])
+    # the decisions are made with `hub decision new` on LEARN's document and name the LESSON item (library learn)
+    w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-owner", "accept", OWNER, "2026-12-21T10:00:00Z", dec))
+    w.record_check(w.decision(learn1, w.model_lesson, "dec-c2-model", "accept", MODEL, "2026-12-21T10:30:00Z", dec))
+    # a person confirms the one record Strat2Task only suggested (T-07): a phase-decision/1 on Strat2Task's own document, never confirm.toml
+    w.record_check(w.decision(s2t1, "T-07", "dec-c2-confirm", "accept", "person:lead-1", "2026-12-21T11:00:00Z", dec))
+    s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1, dec, *w.cats3], T["s2t2"], cycle=2)
     goals2 = w.phase("goals-2", "goals", [goals1, s2t2, lines, auths, learn1], T["goals2"], cycle=2, extra=["--period", PERIOD])
     plans2 = w.phase("plans-2", "plans", [plans1, goals2, s2t2, *w.cats, limits, out1, ledger1, learn1, dec], T["plans2"], cycle=2)
     out2 = w.work / "outcomes-2"
@@ -298,7 +304,7 @@ def walk(root):
     for n, step in enumerate(todo, 1):
         w.record_check(w.outcome(plans2, step["id"], f"out-c2-{n}", "done", "", [f"report:c2-{n}"], None, f"2027-01-0{2 + (n % 3)}T10:00:00Z", out2))
     w.todo2 = [i["id"] for i in todo]
-    eval2 = w.phase("eval-2", "eval", [plans2, s2t2, out1, out2, iss1, ledger1, eval1], T["eval2"], cycle=2)
+    eval2 = w.phase("eval-2", "eval", [plans2, s2t2, out1, out2, iss1, ledger1, eval1], T["eval2"], cycle=2, extra=["--rows-from", "plans"])
     code, blank2, err = w.call("ledger-new-2", "eval", ["ledger", "new", eval2, "--made-at", T["ledger2"]], cycle=2)
     write_text(w.work / "ledger-blank-2.toml", blank2)
     both = w.work / "outcomes-all"

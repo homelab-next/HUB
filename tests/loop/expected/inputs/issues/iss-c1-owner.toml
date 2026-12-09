@@ -1,6 +1,6 @@
 # phase-issue/1: a note made on the spot when something got in the way. No analysis.
 schema = "phase-issue/1"
-id = "iss-c1-owner"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)
+# id = ""   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)
 phase = "plans"   # the module's token, so it can be routed when no item is named
 kind = "unclear"   # blocked, missing, wrong, unclear, slow, other
 what = "The weekly check has no agreed owner."   # one line

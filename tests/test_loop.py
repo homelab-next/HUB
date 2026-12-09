@@ -10,7 +10,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from hublib import lint, phasedoc, registry
+from hublib import inputs as inputs_mod, lint, phasedoc, registry
 from .loop import run_loop
 from .support import REPO, release, tmp
 
@@ -18,6 +18,7 @@ REG = registry.default()
 EXPECTED = REPO / "tests" / "loop" / "expected"
 NAMES = [socket.gethostname(), "x" * 40]
 SCREEN_NOTE = "more than two screens"
+OPAQUE_NOTE = "neither a family record nor a phase document"          # 5.2 H4: the one note for a document that rests on a file HUB cannot read
 
 
 def data(path):
@@ -65,7 +66,7 @@ class Loop(unittest.TestCase):
                 mine, theirs = self.judge(label, with_inputs)
                 self.assertEqual(mine[0], [], "phasedoc.check")
                 self.assertEqual(theirs[0], [], "lint")
-                self.assertEqual([n for n in mine[1] + theirs[1] if SCREEN_NOTE not in n], [])        # the length is only reported
+                self.assertEqual([n for n in mine[1] + theirs[1] if SCREEN_NOTE not in n and OPAQUE_NOTE not in n], [])        # the length is only reported
 
     # (the per-library tests of the two checkers are made below the class)
 
@@ -115,13 +116,13 @@ class Loop(unittest.TestCase):
         self.assertGreaterEqual(self.carried("plans-1", "plans-2"), 0.8)
 
     def changes_are_the_difference(self, old, new):
-        a, b = self.items[old], self.items[new]
+        a, b = {k: v for k, v in self.items[old].items() if v["state"] != "proposed"}, self.items[new]          # a proposed item is not there yet
         doc = data(self.d[new])
         want = {i: ("retired" if b[i]["state"] == "retired" else "changed") for i in b if i in a and (a[i]["sha256"] != b[i]["sha256"] or a[i]["state"] != b[i]["state"])
                 and b[i]["state"] != "proposed"}
         want.update({i: "added" for i in b if i not in a and b[i]["state"] != "proposed"})
         self.assertEqual({c["item"]: c["change"] for c in doc["changes"]}, want)
-        held = {r["sha256"] for r in doc["built_from"]}
+        held = {r["sha256"] for r in doc["built_from"]} | inputs_mod.read_all(self.one.handed[new]).hashes()       # a file of a folder is an input too
         for row in doc["changes"]:
             self.assertIn(row["cause"].get("input"), held, f"the cause of {row['item']} is not among the inputs")
 
@@ -135,22 +136,81 @@ class Loop(unittest.TestCase):
         self.changes_are_the_difference("plans-1", "plans-2")
 
     # ---- the decisions, the lanes, the leads
-    @unittest.expectedFailure
-    def test_the_accepted_proposal_is_applied_in_plans_with_the_decision_as_its_cause(self):
-        """EXPECTED FAILURE (PLANS does not follow revision 5, E1 of part 17; REPORT.md, misfit 1). The contract side is settled: an item of a
-        handed-in document that is `for` this module is read whatever its state, becomes the module's own `proposed` row caused by the lesson, and
-        a person's decision about the lesson item applies in the module the lesson is for (17.4, revision 5 E1). PLANS (`planslib/phase.py`,
-        `proposals()`) still reads a proposal of LEARN only when its state is `current`, so it never proposes the step; its document sets the
-        owner's decision aside as `a decision about another module` and lists no `read` row for the lesson. PLANS must read the `for: plans`
-        items of LEARN in any state, write the rows `read` (17.3) and apply a person's decision about the lesson item to its own proposed row."""
+    def test_the_accepted_lesson_is_in_the_cycle_2_plan_as_an_added_or_changed_item_caused_by_the_owners_decision_with_the_lesson_in_also(self):
         doc = data(self.d["plans-2"])
-        cited = [c for c in doc["changes"] if "dec-c2-owner" in json.dumps(c)] + [r for r in doc["read"] if r["id"] == "dec-c2-owner" and r["effect"] == "applied"]
-        self.assertTrue(cited, "nothing in plans-2 is caused by the owner's decision")
+        rows = [c for c in doc["changes"] if c["cause"].get("id") == "dec-c2-owner" and c["cause"]["kind"] == "decision"]
+        self.assertEqual(len(rows), 1, "nothing in plans-2 is caused by the owner's decision")
+        self.assertIn(rows[0]["change"], ("added", "changed"))
+        lesson = {"kind": "lesson", "id": self.one.owner_lesson, "input": data(self.d["learn-1"])["sha256"]}
+        self.assertIn(lesson, [{k: a[k] for k in lesson} for a in rows[0]["also"]])
+        self.assertEqual(self.items["plans-2"][rows[0]["item"]]["state"], "current")
+        self.assertEqual([r["effect"] for r in doc["read"] if r["id"] == "dec-c2-owner"], ["applied"])
+        self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "lesson" and r["id"] == self.one.owner_lesson], ["applied"])
 
     def test_the_decision_of_a_model_is_not_applied(self):
         doc = data(self.d["plans-2"])
         self.assertEqual([c for c in doc["changes"] if "dec-c2-model" in json.dumps(c)], [])
         self.assertEqual([r for r in doc["read"] if r["id"] == "dec-c2-model" and r["effect"] == "applied"], [])
+
+    def test_the_decision_of_a_model_is_read_as_counting_for_nothing_and_its_proposal_still_waits(self):
+        doc = data(self.d["plans-2"])
+        self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "decision" and r["id"] == "dec-c2-model"], ["counts-for-nothing"])
+        waiting = [r for r in doc["proposed"] if r["cause"]["kind"] == "lesson" and r["cause"]["id"] == self.one.model_lesson]
+        self.assertEqual(len(waiting), 1)
+        self.assertEqual(self.items["plans-2"][waiting[0]["id"]]["state"], "proposed")
+        self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "lesson" and r["id"] == self.one.model_lesson], ["proposed"])
+
+    def test_hub_missing_names_exactly_the_one_step_that_has_no_outcome(self):
+        self.assertEqual([r["id"] for r in self.one.missing1["data"]["missing"]], [self.step_of[run_loop.NO_OUTCOME]])
+
+    def test_the_strategy_record_only_suggested_is_confirmed_by_a_persons_decision_not_by_the_confirm_file(self):
+        one, two = data(self.d["s2t-1"]), data(self.d["s2t-2"])
+        self.assertEqual([i["state"] for i in one["items"] if i["id"] == "T-07"], ["proposed"])
+        self.assertEqual([i["state"] for i in two["items"] if i["id"] == "T-07"], ["current"])
+        [row] = [c for c in two["changes"] if c["item"] == "T-07"]
+        self.assertEqual((row["change"], row["cause"]["kind"], row["cause"]["id"]), ("added", "decision", "dec-c2-confirm"))
+        self.assertNotIn("T-07", (run_loop.STORY / "strategy" / "records" / "confirm.toml").read_text(encoding="utf-8"))
+
+    def test_the_guide_of_eval_has_one_row_for_each_plan_step_and_none_for_a_limit_or_a_task(self):
+        steps = {i["id"] for i in data(self.d["plans-1"])["items"] if i["kind"] == "step"}
+        for label in ("eval-1", "eval-2"):
+            with self.subTest(label):
+                rows = [i["id"] for i in data(self.d[label])["items"] if i["kind"] == "row"]
+                plan = {i["id"] for i in data(self.d["plans-1" if label == "eval-1" else "plans-2"])["items"] if i["kind"] == "step" and i["state"] == "current"}
+                self.assertEqual(sorted(rows), sorted(f"ROW-plans-{i}" for i in plan))
+                self.assertEqual(len(rows), len(set(rows)))
+                self.assertFalse([r for r in rows if "-LIM-" in r or "-T-" in r])
+        self.assertTrue(steps)
+
+    def test_learns_needs_a_person_has_no_two_rows_with_the_same_sentence(self):
+        for label in ("learn-1", "learn-2"):
+            with self.subTest(label):
+                texts = [r["text"] for r in data(self.d[label])["for_a_person"]]
+                self.assertEqual(len(texts), len(set(texts)))
+
+    def test_learns_rows_left_unknown_lead_names_exactly_the_step_with_no_outcome(self):
+        step = self.step_of[run_loop.NO_OUTCOME]
+        learn = data(self.d["learn-1"])
+        [lead] = [i for i in learn["items"] if i["kind"] == "lead" and i["text"].startswith("Rows left unknown")]
+        self.assertEqual({b["id"] for b in lead["beside"]}, {f"ROW-plans-{step}"})
+        [gap] = [g for g in learn["gaps"] if g["id"] == "GAP-rows-unknown"]
+        self.assertEqual(gap["items"] if "items" in gap else [step], [step])
+
+    @unittest.expectedFailure
+    def test_learns_proposals_ask_for_a_change_and_its_leads_and_looks_ask_for_attention(self):
+        """EXPECTED FAILURE (LEARN has not taken patch 5.2, H1). LEARN's documents (5.1) carry no `asks`: its proposals must say `change` and its leads and
+        looks `attention`, so that PLANS and Strat2Task read the leads and looks as `noted`, not as ten rows awaiting a decision."""
+        for item in data(self.d["learn-1"])["items"]:
+            if item.get("for"):
+                with self.subTest(item["id"]):
+                    self.assertEqual(item.get("asks"), "change" if item["kind"] == "proposal" else "attention")
+
+    def test_no_document_of_the_walk_lists_a_gap_twice(self):
+        for label, path in self.d.items():
+            with self.subTest(label):
+                gaps = data(path)["gaps"]
+                self.assertEqual(len({g["id"] for g in gaps}), len(gaps))
+                self.assertEqual(len({g["text"] for g in gaps}), len(gaps))
 
     def test_a_done_step_is_under_its_lane_with_its_hash_unchanged(self):
         done = [d for d, (result, *_) in run_loop.CYCLE1_OUTCOMES.items() if result == "done"]
@@ -230,25 +290,19 @@ class Loop(unittest.TestCase):
 
 
 # ---- both checkers, one test for each library, alone and with the inputs the document was made from
-A4 = ("revision 4.1 (A4, `docs/contract-17.md` 17.3): the line `<ID>: ...` of an item must be under THE TABLE of its row, before the next lane, table or "
-      "group heading; ")
-KNOWN = {            # (token, with_inputs) -> the exact reason a misfit makes the assertion fail
-    ("s2t", True): "Strat2Task's `strategy` row of built_from is a folder of 12 members with the hash Strat2Task computes over the records it derives "
-                   "from the strategy folder (S-01.json ...). Revision 5.1 (E4) reads a folder as EVERY regular file under it (here 6: chain/*.toml, "
-                   "records/confirm.toml, roles.toml; a file that is not a family record is hashed by its bytes and is no fault), so HUB's check with "
-                   "inputs says `the input strategy has no row in built_from` and `built_from names strategy, which is no input handed in` "
-                   "(REPORT.md, misfit 4). It depends only on Strat2Task adopting the same rule: name and hash the files under the folder.",
-    ("goals", True): "GOALS (cycles 2 and 3) is handed LEARN's document, which holds nothing for `goals`; revision 5 (E1 (e), 17.4) asks ONE `read` row "
-                     "(`kind: lesson`, the document's data hash, the document's name as `id`, effect `none-for-this-module`) and GOALS writes none "
-                     "(REPORT.md, misfit 9). The fix is GOALS's.",
-    ("plans", False): A4 + "plans-2 prints the line of STEP-0004 (first table) under the table of the later lane `Already done by record` (REPORT.md, misfit 5).",
-    ("plans", True): A4 + "plans-2 prints the line of STEP-0004 (first table) under the table of the later lane `Already done by record` (REPORT.md, misfit 5).",
-    ("eval", False): A4 + "EVAL prints the lines of the 9 rows that have a `beside` row at the end of the group, after other tables (REPORT.md, misfit 5).",
-    ("eval", True): A4 + "EVAL prints the lines of the 9 rows that have a `beside` row at the end of the group, after other tables (REPORT.md, misfit 5).",
-    ("learn", False): A4 + "LEARN prints the line of LED-0002 at the end of the group, and prints PRP-0001, a proposed item grouped under LED-0002, as a "
-                      "table row of its own, not as `Proposals: PRP-0001` on its parent's line (A5) (REPORT.md, misfit 5).",
-    ("learn", True): A4 + "LEARN prints the line of LED-0002 at the end of the group, and prints PRP-0001, a proposed item grouped under LED-0002, as a "
-                     "table row of its own, not as `Proposals: PRP-0001` on its parent's line (A5) (REPORT.md, misfit 5).",
+ASKS = ("patch 5.2, H1 (`asks`): LEARN (5.1) writes no `asks` on the items it addresses to a module, so the HUB checkers read every one of them as asking "
+        "for attention only, and ")
+KNOWN = {            # (token, with_inputs) -> the exact reason a misfit makes the assertion fail; it goes the day the library takes patch 5.2
+    ("s2t", True): ASKS + "s2t-2 (handed LEARN's document with 6 leads for `s2t`) reads each as a lesson that waits for a decision (a `proposed` row and the read effect "
+                   "`proposed`) and has no assumption saying it read an item with no `asks` as attention: 13 problems in each checker, every one about `asks`. "
+                   "Strat2Task must read `asks: attention` as `noted` (REPORT.md, section (b), 1).",
+    ("plans", True): ASKS + "plans-2 and plans-3 (handed LEARN's document with 10 leads and looks and 2 proposals for `plans`) read every one as a `proposed` row "
+                     "awaiting a decision (the ten `Take or leave` rows) and has no assumption for an item with no `asks`: 25 and 24 problems in each checker, "
+                     "every one about `asks`. PLANS must read `asks: attention` as `noted` (REPORT.md, section (b), 1).",
+    ("learn", False): "LEARN's cycle-2 document (learn-2) gives the lead LED-0001 (`Rows left unknown`) an EMPTY `beside` list once every row has an outcome; 17.3 says "
+                      "`beside` is present only with at least one row (both checkers: `item LED-0001: beside is present only with at least one row`). LEARN must "
+                      "leave the key out (REPORT.md, section (b), 3).",
+    ("learn", True): "The same as alone: learn-2 holds `\"beside\": []` on LED-0001; both checkers refuse it (REPORT.md, section (b), 3).",
 }
 
 
@@ -260,7 +314,7 @@ def _checker_test(token, with_inputs):
                 mine, theirs = self.judge(label, with_inputs)
                 self.assertEqual(mine[0], [], "phasedoc.check")
                 self.assertEqual(theirs[0], [], "lint")
-                self.assertEqual([n for n in mine[1] + theirs[1] if SCREEN_NOTE not in n], [])        # the length is only reported
+                self.assertEqual([n for n in mine[1] + theirs[1] if SCREEN_NOTE not in n and OPAQUE_NOTE not in n], [])        # the length is only reported
     word = "with_their_inputs" if with_inputs else "alone"
     test.__name__ = f"test_the_{token}_documents_pass_both_checkers_{word}"
     test.__doc__ = f"Every {token} document of the walk, judged by phasedoc.check and hublib.lint {'with the inputs it was made from' if with_inputs else 'from the file alone'}."
