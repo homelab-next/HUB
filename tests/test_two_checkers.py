@@ -502,6 +502,24 @@ class Patch1(unittest.TestCase):
         mine, theirs = agree(self, path, [*sc["inputs"]], label="supersede")
         self.assertEqual((mine[0], theirs[0]), ([], []))
 
+    def test_the_page_names_each_other_row_by_its_id_once_and_the_gap_reads_as_two_sentences(self):
+        """6.1, as corrected: the line a person reads is `Also about this item: <ID>: <text>` once per other row; the gap is `<text>. To close it: ...`."""
+        work = tmp(self)
+        lessons, first, second = dc.same_item_scene(work)
+        text = second.read_text(encoding="utf-8")
+        data = phasedoc.parse(second)[0]
+        rows = [r for r in data["proposed"] if r["cause"]["kind"] == "lesson"]
+        legend = next(i for i in data["items"] if i["id"] == dc.LEGEND_ID)
+        line = next(l for l in text.splitlines() if l.startswith(dc.LEGEND_ID + ": "))
+        for row in rows:
+            self.assertEqual(line.count(f"Also about this item: {row['id']}: {row['text'][:30]}"), 1, line)
+        self.assertEqual(line.count("Also about this item:"), len(rows))
+        self.assertEqual(phasedoc.beside_line(legend).count("Also about this item: PRP"), 0)
+        [gap] = [r for r in data["for_a_person"] if r["kind"] == "gap" and "same item" in r["text"]]
+        self.assertIn("wanted. To close it: ", gap["text"])
+        self.assertIn("wanted. To close it: ", text)
+        self.assertEqual(agree(self, second, [lessons, first])[1], ([], []))
+
     def test_p3_the_also_about_this_item_rows_name_rows_of_this_document(self):
         work = tmp(self)
         lessons, first, second = dc.same_item_scene(work)

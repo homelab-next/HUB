@@ -698,10 +698,16 @@ def _beside_shown(text):
     return text if len(text) <= BESIDE_CUT else f"{text[:BESIDE_CUT]} [{len(text) - BESIDE_CUT} more characters]"
 
 
+def _beside_part(b):
+    """One `beside` row as printed: `<label>: <text>`, and `<label>: <ID>: <text>` for an `Also about this item` row (6.1)."""
+    shown = _beside_shown(str(b.get("text")))
+    return f"{b.get('label')}: {b['id']}: {shown}" if b.get("label") == SAME_ITEM_LABEL and _isstr(b.get("id")) else f"{b.get('label')}: {shown}"
+
+
 def _beside_line(it):
     """The line printed under the tables of a group for an item with `beside` rows (C1): `<ID>: <label>: <text>; <label>: <text>`."""
     rows = [r for r in it.get("beside") or [] if isinstance(r, dict)]
-    return f"{it.get('id')}: " + "; ".join(f"{r.get('label')}: {_beside_shown(str(r.get('text')))}" for r in rows)
+    return f"{it.get('id')}: " + "; ".join(_beside_part(r) for r in rows)
 
 
 SAME_ITEM_LABEL = "Also about this item"
@@ -1291,7 +1297,7 @@ def _item_line_checks(it, work, rep, kids=()):
     if it.get("recommended") is True and _isstr(it.get("because")):
         tail.append("Why: " + it["because"])
     if isinstance(it.get("beside"), list) and all(isinstance(b, dict) for b in it["beside"]):
-        tail += [f"{b.get('label')}: {_beside_shown(str(b.get('text')))}" for b in it["beside"]]
+        tail += [_beside_part(b) for b in it["beside"]]
     base = list(tail)
     if kids:
         tail.append("Proposals: " + ", ".join(f"{k['id']}: {_beside_shown(str(k.get('text')))}" for k in kids))
