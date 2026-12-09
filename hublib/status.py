@@ -1,14 +1,242 @@
 """`hub case status`: one page about a case. It reads the case and changes nothing. A case with nothing in it, and a case with a damaged file,
-are served all the same: what could not be read is counted and named in a note, and the exit code is still 0."""
+are served all the same: what could not be read is counted and named in a note, and the exit code is still 0.
 
-from . import owed as owed_module, registry as registry_module
-from .text import shown
+The page is about the CASE, not about each document (docs/slice-2.md, section 2): only the newest document of each module speaks, a decided row
+is not open, decisions and attention are different lists, and what was asked, done and left is counted once for each item of the plans."""
 
-ROWS_CAP, DOCS_CAP = 40, 40
+import re
+
+from . import danger, inputs, owed as owed_module, records, registry as registry_module
+from .text import one_line, shown
+
+COMMAND = "[a command: see the document]"
+_TICKED = re.compile(r"`[^`]*`")
+CLOSING = ("applied", "rejected", "nothing-to-change")       # what the receiving document says of a decided row: it is taken or turned down
+DONE = ("done", "done-differently")
+NOT_COUNTED = "a decision was handed in and did not count"
 
 
 def _s(value, cap=200):
     return shown(value if isinstance(value, str) else "", cap)[0]
+
+
+def reading(value, document, cap=200):
+    """(the text as this page shows it, whether a command was taken out of it). The one-line reading and the danger screen are the usual ones.
+    Where the screen would withhold a text only because it names a command between backticks, the words are shown and each backticked command
+    is `[a command: see the document]`; where it would still withhold, the marker is followed by the name of the document. Nothing else of the
+    screen is changed."""
+    text = value if isinstance(value, str) else ""
+    first = shown(text, cap)[0]
+    if not first.startswith("[withheld:"):
+        return first, False
+    line = one_line(text, 10 ** 9)[0]
+    softer = _TICKED.sub(COMMAND, line)
+    if softer != line:
+        second = shown(softer, cap)[0]
+        if not second.startswith("[withheld:"):
+            return second, True
+    return f"{first} (see {_s(document, 80)})", False
+
+
+def _list(value):
+    return value if isinstance(value, list) else []
+
+
+def _dicts(value):
+    return [r for r in _list(value) if isinstance(r, dict)]
+
+
+def _plural(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def _decisions(case, reg):
+    """{(module token, item id): [(record id, counts)]} for the decision records of the case."""
+    found = {}
+    for _, rec in inputs.read_all([case.root / "records" / "decisions"], reg).records(records.DECISION):
+        about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
+        module = reg.find(about.get("library"))
+        for key in ("item", "proposal"):
+            if module is not None and isinstance(about.get(key), str):
+                found.setdefault((module["token"], about[key]), []).append((rec.get("id"), records.counts(rec)[0]))
+    return found
+
+
+def _outcomes(case, reg):
+    """{(module token, item id): set of results} of the outcome records of the case."""
+    found = {}
+    for _, rec in inputs.read_all([case.root / "records" / "outcomes"], reg).records(records.OUTCOME):
+        ref = rec.get("item") if isinstance(rec.get("item"), dict) else {}
+        module = reg.find(ref.get("library"))
+        if module is not None and isinstance(ref.get("id"), str) and isinstance(rec.get("result"), str):
+            found.setdefault((module["token"], ref["id"]), set()).add(rec["result"])
+    return found
+
+
+def _sources(doc, ident):
+    """The IDs a proposed row of `doc` stands on: its own, what it rests on, and the causes of the `proposed` row that made it."""
+    found = {ident}
+    for item in _dicts(doc.data.get("items")):
+        if item.get("id") == ident:
+            found |= {r.get("id") for r in _dicts(item.get("rests_on")) if isinstance(r.get("id"), str)}
+    for row in _dicts(doc.data.get("proposed")):
+        if row.get("id") == ident:
+            for cause in [row.get("cause"), *_list(row.get("also"))]:
+                if isinstance(cause, dict) and cause.get("kind") in ("lesson", "proposal", "decision") and isinstance(cause.get("id"), str):
+                    found.add(cause["id"])
+    return found
+
+
+def _waiting(live, decisions, order):
+    """([rows waiting for a decision], [rows withdrawn by their sender]) of the live documents. See docs/slice-2.md, section 2."""
+    waiting, withdrawn, seen = [], [], set()
+    for doc in order:
+        candidates = {}
+        for item in _dicts(doc.data.get("items")):
+            if item.get("state") == "proposed" and item.get("legend") is not True and isinstance(item.get("id"), str):
+                candidates[item["id"]] = item.get("text")
+        for row in _dicts(doc.data.get("for_a_person")):
+            if row.get("kind") in ("proposal", "decision") and isinstance(row.get("id"), str):
+                candidates.setdefault(row["id"], row.get("text"))
+        for ident, text in candidates.items():
+            item = next((i for i in _dicts(doc.data.get("items")) if i.get("id") == ident), {})
+            sent_to = item.get("for")
+            if sent_to in live and sent_to != doc.token and any(r.get("id") == ident for r in _dicts(live[sent_to].data.get("read"))):
+                continue                                       # the receiving module lists it, once
+            sources = _sources(doc, ident)
+            named = [d for key, found in decisions.items() for d in found if key[1] in sources and (key[0] == doc.token or key[1] != ident)]
+            ids = {n[0] for n in named}
+            closed = any(r.get("effect") in CLOSING and r.get("id") in sources | ids for r in _dicts(doc.data.get("read")))
+            if named and closed:
+                continue                                       # decided, and taken or turned down: not open
+            row = {"document": doc.name, "id": ident, "text": _s(text, 200), "decision": None}
+            if named:
+                counted = any(n[1] for n in named)
+                effects = {r.get("effect") for r in _dicts(doc.data.get("read")) if r.get("id") in ids}
+                row["decision"] = NOT_COUNTED if not counted or "counts-for-nothing" in effects else \
+                    f"decided, and {doc.token} has not yet marked it applied or rejected"
+            else:
+                sender = next((d for t, d in live.items() if t != doc.token and any(
+                    i.get("id") in sources - {ident} and i.get("state") == "retired" for i in _dicts(d.data.get("items")))), None)
+                if sender is not None:
+                    row["sender"] = sender.name
+                    if (doc.name, ident) not in seen:
+                        seen.add((doc.name, ident))
+                        withdrawn.append(row)
+                    continue
+            waiting.append(row)
+    return waiting, withdrawn
+
+
+def _gaps(order):
+    """The gaps of the live documents that are for a person, each once, newest document first."""
+    found, seen = [], set()
+    for doc in order:
+        for gap in _dicts(doc.data.get("gaps")):
+            if gap.get("for") != "person" or not isinstance(gap.get("id"), str):
+                continue
+            text, a = reading(gap.get("text"), doc.name)
+            close, b = reading(gap.get("closes"), doc.name)
+            if (gap["id"], text, close) in seen:
+                continue
+            seen.add((gap["id"], text, close))
+            found.append({"document": doc.name, "id": _s(gap["id"], 60), "text": text, "to_close": close, "command_replaced": a or b,
+                          "items": [_s(i, 60) for i in _list(gap.get("items")) if isinstance(i, str)]})
+    return found
+
+
+def _attention(docs, order):
+    """The rows read as `noted` by the live documents, one group for each (sending module, receiving document). A row two live documents both
+    note is listed once, under the document of the module it was sent to."""
+    sent = {}
+    for doc in order:
+        for row in _dicts(doc.data.get("read")):
+            if row.get("effect") == "noted" and isinstance(row.get("id"), str):
+                sent.setdefault((row.get("from"), row["id"]), []).append((doc, row))
+    groups = {}
+    for (module, ident), places in sent.items():
+        target = next((i.get("for") for d in reversed(docs) if d.token == module for i in _dicts(d.data.get("items")) if i.get("id") == ident), None)
+        doc, row = next((p for p in places if p[0].token == target), places[0])
+        groups.setdefault((module, doc.name), []).append({"id": _s(ident, 60), "text": reading(row.get("text"), doc.name)[0]})
+    return [{"from": _s(m, 30), "document": d, "count": len(rows), "rows": rows}
+            for (m, d), rows in sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0]), reverse=True)]
+
+
+def _plan_work(case, reg, docs, live, outcomes):
+    """The case's plans: every `acts` item ever current in a plan counts once by its ID. {document, asked, done, no_work_owed, left, dropped, ...}."""
+    plans = [d for d in docs if d.token == "plans"]
+    if not plans:
+        return None
+    mine = live["plans"]
+    ever = {}
+    for doc in plans:
+        for item in _dicts(doc.data.get("items")):
+            if item.get("state") == "current" and item.get("legend") is not True and reg.acts("plans", item.get("kind")) is True \
+                    and isinstance(item.get("id"), str):
+                ever[item["id"]] = item.get("text")
+    now = {i["id"]: i for i in _dicts(mine.data.get("items")) if isinstance(i.get("id"), str)}
+    why = {r.get("item"): r.get("why") for r in _dicts(mine.data.get("not_carried"))}
+    work = {"module": "plans", "document": mine.name, "asked": len(ever), "done": 0, "no_work_owed": 0, "left": 0, "dropped": 0,
+            "done_and_dropped": [], "rows": [], "dropped_rows": []}
+    for ident, text in ever.items():
+        results = outcomes.get(("plans", ident), set())
+        in_live = ident in now and now[ident].get("state") == "current"
+        if results & set(DONE):
+            work["done"] += 1
+            if not in_live and why.get(ident) != "done-by-record":
+                work["done_and_dropped"].append({"id": _s(ident, 60), "why": _s(why.get(ident) or "not in the live plan", 60)})
+        elif "not-applicable" in results:
+            work["no_work_owed"] += 1
+        elif in_live:
+            work["left"] += 1
+            work["rows"].append({"id": _s(ident, 60), "text": _s(now[ident].get("text"), 120)})
+        else:
+            reason = why.get(ident) or ("retired by a later plan" if ident in now and now[ident].get("state") == "retired" else "not in the live plan")
+            work["dropped"] += 1
+            work["dropped_rows"].append({"id": _s(ident, 60), "text": _s(text, 120), "why": _s(reason, 60)})
+    return work
+
+
+def _carried(live):
+    """The IDs the current steps of the live plan stand on: in `rests_on` (the ID) or in `concerns` (`token:ID`, or a bare word)."""
+    found = set()
+    if "plans" not in live:
+        return found
+    for item in _dicts(live["plans"].data.get("items")):
+        if item.get("state") != "current":
+            continue
+        found |= {r.get("id") for r in _dicts(item.get("rests_on"))}
+        found |= {c.split(":", 1)[1] if ":" in c else c for c in _list(item.get("concerns")) if isinstance(c, str)}
+    return found
+
+
+def _other_work(reg, live, outcomes):
+    """For each live document of a module other than plans that asks work of someone: asked, done, left. Work a plan step carries is counted, and
+    not listed."""
+    carried = _carried(live)
+    found = []
+    for token in sorted(live):
+        if token == "plans":
+            continue
+        doc = live[token]
+        asked = [i for i in _dicts(doc.data.get("items")) if i.get("state") == "current" and i.get("legend") is not True
+                 and reg.acts(token, i.get("kind")) is True and isinstance(i.get("id"), str)]
+        if not asked:
+            continue
+        row = {"module": token, "document": doc.name, "kind": _s(asked[0].get("kind"), 30), "asked": len(asked), "done": 0, "no_work_owed": 0,
+               "left": 0, "carried_by_plan_steps": [], "rows": []}
+        for item in asked:
+            results = outcomes.get((token, item["id"]), set())
+            if results & set(DONE):
+                row["done"] += 1
+            elif "not-applicable" in results:
+                row["no_work_owed"] += 1
+            else:
+                row["left"] += 1
+                (row["carried_by_plan_steps"] if item["id"] in carried else row["rows"]).append(
+                    {"id": _s(item["id"], 60), "text": _s(item.get("text"), 120)})
+        found.append(row)
+    return found
 
 
 def build(case, loop, commands=None):
@@ -22,7 +250,8 @@ def build(case, loop, commands=None):
     if damaged_runs:
         notes.append(f"{len(damaged_runs)} file(s) in runs/ could not be read as run records: " + ", ".join(_s(n, 60) for n in damaged_runs[:5]))
     data = {"case": {"id": case.id, "name": _s(case.meta.get("name")), "opened_at": case.meta.get("opened_at")},
-            "loop": None, "standing": None, "moved_on": None, "documents": [], "work": [], "needs_a_person": [],
+            "loop": None, "standing": None, "moved_on": None, "documents": [], "left_out": [], "waiting": [], "withdrawn": [], "gaps": [],
+            "attention": [], "work": {"plans": None, "others": []},
             "damaged": {"documents": [_s(n, 100) for n in damaged_docs], "runs": [_s(n, 100) for n in damaged_runs]},
             "runs": len(runs)}
     if loop is not None:
@@ -40,31 +269,33 @@ def build(case, loop, commands=None):
                                 "owed": [{"what": _s(o.get("what"), 30), "items": [_s(i, 60) for i in o.get("items", [])[:10]]}
                                          for o in run.get("owed", []) if isinstance(o, dict)][:5]}
             break
-    newest = {}
+    # only the newest document of each module speaks: nothing is newer of its module, so nothing newer revises or supersedes it
+    live = {}
     for doc in docs:
-        newest[doc.token] = doc
-    for token in sorted(newest):
-        doc = newest[token]
-        data["documents"].append({"module": token, "name": doc.name, "made_at": doc.made_at, "items": len(doc.data.get("items", []))})
-        asked = [i for i in doc.data.get("items", []) if i.get("state") == "current" and i.get("legend") is not True
-                 and reg.acts(token, i.get("kind")) is True]
-        if asked:
-            left = owed_module.missing(doc.data, [case.root / "records" / "outcomes"], reg)
-            data["work"].append({"document": doc.name, "asked": len(asked), "done": len(asked) - len(left), "left": len(left),
-                                 "left_items": [{"id": i["id"], "text": _s(i["text"], 120)} for i in left[:10]]})
-    for doc in reversed(docs):
-        for row in doc.data.get("for_a_person", []):
-            if len(data["needs_a_person"]) >= ROWS_CAP:
-                break
-            if isinstance(row, dict):
-                data["needs_a_person"].append({"document": doc.name, "id": _s(row.get("id"), 60), "kind": _s(row.get("kind"), 30),
-                                               "text": _s(row.get("text"), 200)})
+        live[doc.token] = doc
+    order = sorted(live.values(), key=lambda d: (d.made_at, d.name), reverse=True)
+    data["left_out"] = [d.name for d in docs if live[d.token] is not d]
+    for token in sorted(live):
+        doc = live[token]
+        data["documents"].append({"module": token, "name": doc.name, "made_at": doc.made_at, "items": len(_list(doc.data.get("items")))})
+    decisions, outcomes = _decisions(case, reg), _outcomes(case, reg)
+    data["waiting"], data["withdrawn"] = _waiting(live, decisions, order)
+    data["gaps"] = _gaps(order)
+    data["attention"] = _attention(docs, order)
+    data["work"] = {"plans": _plan_work(case, reg, docs, live, outcomes), "others": _other_work(reg, live, outcomes)}
     return data, notes
 
 
+def _figures(row):
+    parts = [f"asked {row['asked']}", f"done {row['done']}", f"no work owed {row['no_work_owed']}", f"left {row['left']}"]
+    if row.get("dropped"):
+        parts.append(f"dropped by a later plan {row['dropped']}")
+    return ", ".join(parts)
+
+
 def text_of(data):
-    """The page, in this order: the loop and where it stands; what is owed and by whom; the last time work owed was moved on from; rows that
-    need a person (newest document first); the newest document of each module; asked, done, left."""
+    """The page, in this order: the loop and where it stands; what is owed and by whom; the last time work owed was moved on from; rows waiting for
+    a decision; gaps a person can close; rows for attention (counts); the newest document of each module; asked, done, left for the case."""
     lines = [f"case {data['case']['id']}: {data['case']['name']} (opened {data['case']['opened_at']})"]
     loop = data["loop"]
     standing = data["standing"]
@@ -80,6 +311,8 @@ def text_of(data):
             lines.append("next: done")
         else:
             lines.append("next: nothing may run yet")
+    if data["left_out"]:
+        lines.append(f"{_plural(len(data['left_out']), 'earlier document')} {'is' if len(data['left_out']) == 1 else 'are'} left out: only the latest of each module is listed")
     lines.append("")
     lines.append("what is owed and by whom:")
     if standing and standing["owed"]:
@@ -98,10 +331,26 @@ def text_of(data):
         lines.append(f"  reason: {moved['reason']}")
         lines += [f"  owed then: {o['what']}: {', '.join(o['items'])}" for o in moved["owed"]]
     lines.append("")
-    lines.append("open rows that need a person, newest document first:")
-    if data["needs_a_person"]:
-        lines += [f"  {r['document']}  {r['id']}  {r['text']}" for r in data["needs_a_person"]]
-    else:
+    lines.append("waiting for a decision:")
+    for r in data["waiting"]:
+        lines.append(f"  {r['document']}  {r['id']}  {r['text']}" + (f"  ({r['decision']})" if r["decision"] else ""))
+    if not data["waiting"]:
+        lines.append("  none")
+    if data["withdrawn"]:
+        lines.append("  withdrawn by its sender, so not waiting:")
+        lines += [f"    {r['document']}  {r['id']}  {r['text']}  (retired in {r['sender']})" for r in data["withdrawn"]]
+    lines.append("")
+    lines.append("gaps a person can close:")
+    for g in data["gaps"]:
+        lines.append(f"  {g['document']}  {g['id']}  {g['text']}" + (f" To close it: {g['to_close']}" if g["to_close"] else ""))
+    if not data["gaps"]:
+        lines.append("  none")
+    lines.append("")
+    lines.append("for attention (no decision asked):")
+    for g in data["attention"]:
+        lines.append(f"  {g['count']} from {g['from']}, read by {g['document']}; the first three:")
+        lines += [f"    {r['id']}  {r['text']}" for r in g["rows"][:3]]
+    if not data["attention"]:
         lines.append("  none")
     lines.append("")
     lines.append("newest document of each module:")
@@ -110,11 +359,22 @@ def text_of(data):
     else:
         lines.append("  none yet")
     lines.append("")
-    lines.append("asked, done, left (from the newest document and the outcomes):")
-    if data["work"]:
-        for row in data["work"]:
-            lines.append(f"  {row['document']}: asked {row['asked']}, done {row['done']}, left {row['left']}")
-            lines += [f"    left  {i['id']}  {i['text']}" for i in row["left_items"]]
-    else:
+    lines.append("asked, done, left (for the case, each item counted once):")
+    plans, others = data["work"]["plans"], data["work"]["others"]
+    if plans:
+        lines.append(f"  plans: {_figures(plans)}")
+        lines += [f"    left  {r['id']}  {r['text']}" for r in plans["rows"]]
+        if plans["dropped"]:
+            lines.append("    dropped by a later plan: " + "; ".join(f"{r['id']} ({r['why']})" for r in plans["dropped_rows"]))
+        if plans["done_and_dropped"]:
+            lines.append(f"    {_plural(len(plans['done_and_dropped']), 'done item')} also dropped by the live plan, so not counted as dropped: "
+                         + "; ".join(f"{r['id']} ({r['why']})" for r in plans["done_and_dropped"]))
+    for row in others:
+        lines.append(f"  {row['module']} ({row['document']}): {_figures(row)}")
+        if row["carried_by_plan_steps"]:
+            n = len(row["carried_by_plan_steps"])
+            lines.append(f"    {_plural(n, row['kind'])} {'is' if n == 1 else 'are'} carried by plan steps, so not listed here")
+        lines += [f"    left  {r['id']}  {r['text']}" for r in row["rows"]]
+    if not (plans or others):
         lines.append("  nothing is asked of anyone yet")
     return "\n".join(lines) + "\n"

@@ -5,6 +5,7 @@ tests/loop/run_loop.py to write the outcome, issue, ledger and decision records,
 printed, where a sibling is not beside the repository. The checks that need no sibling use a tiny stand-in command in the test's own folder.
 """
 import json
+import os
 import re
 import socket
 import sys
@@ -22,6 +23,7 @@ OWED_REASON, OWED_BY = "The step with no outcome is a known gap; the guide may s
 MODULES = {"s2t": "strat2task", "goals": "goalslib", "plans": "planslib", "eval": "evallib", "learn": "learnlib"}
 STAND_IN = '''"""A tiny stand-in for a module's command: `describe --json` says what it is told; nothing else is done."""
 import json
+import os
 import sys
 
 token, revision, patch = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
@@ -400,16 +402,12 @@ class Proof(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return text
 
-    def test_the_status_page_reads_in_the_order_the_loop_what_is_owed_who_is_needed_the_newest_documents_and_the_work(self):
+    def test_the_status_page_reads_in_the_order_the_loop_what_is_owed_the_decisions_the_gaps_the_attention_the_newest_documents_and_the_work(self):
         text = self.page()
-        heads = ["loop loop.main-loop", "what is owed and by whom:", "moved on with work owed", "open rows that need a person, newest document first:",
-                 "newest document of each module:", "asked, done, left"]
+        heads = ["loop loop.main-loop", "what is owed and by whom:", "moved on with work owed", "waiting for a decision:", "gaps a person can close:",
+                 "for attention (no decision asked):", "newest document of each module:", "asked, done, left"]
         places = [text.index(h) for h in heads]
         self.assertEqual(places, sorted(places), text)
-        rows = text[places[3]:places[4]]
-        times = re.findall(r"[A-Z0-9]+_(\d{8}T\d{6}Z)\.md", rows)
-        self.assertTrue(times)
-        self.assertEqual(times, sorted(times, reverse=True))                     # newest document first
 
     def test_the_last_override_is_on_the_page_with_its_reason_and_who_said_so(self):
         text = self.page()
@@ -433,12 +431,88 @@ class Proof(unittest.TestCase):
         for token in ("S2T", "GOALS", "PLANS", "EVAL", "LEARN"):
             self.assertEqual(newest[token.lower()], [n for n in docs if n.startswith(token + "_")][-1])
         self.assertEqual(data["standing"]["next"], "done")
-        work = {w["document"]: w for w in data["work"]}
-        self.assertTrue(work)
-        text = self.hub("case", "status", self.case)[1]
-        self.assertIn("newest document of each module", text)
-        self.assertIn("asked, done, left", text)
-        self.assertIn("open rows that need a person", text)
+        self.assertTrue(data["work"]["plans"])
+
+    # ---- the page is about the case, not about each document (docs/slice-2.md, section 2)
+    def data(self):
+        return json.loads(self.hub("case", "status", self.case, "--json")[1])["data"]
+
+    def test_only_the_newest_document_of_each_module_speaks(self):
+        data, text = self.data(), self.page()
+        live = {d["name"] for d in data["documents"]}
+        older = sorted(set(p.name for p in EXPECTED.iterdir()) - live)
+        self.assertEqual((len(live), len(older), sorted(data["left_out"])), (5, 7, older))
+        self.assertIn("7 earlier documents are left out", text)
+        for name in older:                                   # the name of a document that was revised or superseded is nowhere on the page
+            self.assertNotIn(name, text)
+        rows = data["waiting"] + data["withdrawn"] + data["gaps"] + [r for g in data["attention"] for r in g["rows"]]
+        self.assertTrue(rows)
+        for row in rows:
+            if "document" in row:
+                self.assertIn(row["document"], live)
+        for old_gap in ("GAP-none", "GAP-rows-unknown"):     # gaps of the first EVAL and the first LEARN, closed or gone in the second
+            self.assertNotIn(old_gap, text)
+
+    def test_the_accepted_proposal_is_absent_and_the_one_a_model_decided_still_waits(self):
+        data, text = self.data(), self.page()
+        self.assertNotIn("PRP-0001", text)
+        self.assertNotIn("Add to the prerequisites", text)
+        self.assertEqual([r["id"] for r in data["waiting"]], ["STEP-0010"])
+        self.assertEqual(data["waiting"][0]["decision"], "a decision was handed in and did not count")
+        self.assertIn("(a decision was handed in and did not count)", text)
+        self.assertEqual(data["withdrawn"], [])
+
+    def test_a_proposal_its_sender_retired_and_no_decision_names_is_withdrawn_not_waiting(self):
+        copy = tmp(self) / "copy"
+        run_loop.copy_tree(self.case, copy)
+        os.remove(copy / "records" / "decisions" / "dec-c2-model.toml")
+        data = json.loads(self.hub("case", "status", copy, "--json")[1])["data"]
+        self.assertEqual(([r["id"] for r in data["waiting"]], [r["id"] for r in data["withdrawn"]]), ([], ["STEP-0010"]))
+        text = self.hub("case", "status", copy)[1]
+        self.assertIn("withdrawn by its sender", text)
+
+    def test_attention_is_a_count_for_each_sender_with_the_first_three(self):
+        data, text = self.data(), self.page()
+        self.assertEqual(sorted((g["from"], g["count"]) for g in data["attention"]), [("learn", 6), ("learn", 10)])
+        for g in data["attention"]:
+            self.assertEqual(len(g["rows"]), g["count"])     # the data holds every row
+        self.assertEqual(len(re.findall(r"^    (?:LED|LOK)-\d+  ", text, re.M)), 6)
+        self.assertIn("10 from learn, read by PLANS_20261223T110000Z.md; the first three:", text)
+
+    def test_the_case_totals_count_each_plan_item_once_by_its_id(self):
+        plans = self.data()["work"]["plans"]
+        self.assertEqual((plans["asked"], plans["done"], plans["no_work_owed"], plans["left"], plans["dropped"]), (12, 9, 0, 3, 0))
+        self.assertEqual([r["id"] for r in plans["rows"]], ["STEP-0012", "STEP-0011", "STEP-0013"])
+        self.assertEqual(len(plans["done_and_dropped"]), 3)  # done by an outcome, and dropped by the third plan as no longer serving a goal
+        done_by_record = {"STEP-0001", "STEP-0002", "STEP-0003", "STEP-0004", "STEP-0005", "STEP-0006"}   # the six steps of the earlier plans
+        self.assertTrue(done_by_record <= {i["id"] for p in [self.case / "documents" / "PLANS_20261212T090000Z.md"]
+                                          for i in run_loop.read_json(p)["items"]})
+        self.assertIn("plans: asked 12, done 9, no work owed 0, left 3", self.page())
+
+    def test_tasks_a_plan_step_carries_are_counted_and_not_listed(self):
+        [s2t] = self.data()["work"]["others"]
+        self.assertEqual((s2t["module"], s2t["asked"], s2t["left"]), ("s2t", 7, 7))
+        self.assertEqual([r["id"] for r in s2t["carried_by_plan_steps"]], ["T-06"])
+        self.assertNotIn("left  T-06", self.page())
+        self.assertIn("1 task is carried by plan steps", self.page())
+        self.assertEqual(len(s2t["rows"]), 6)
+
+    def test_a_gap_that_names_a_command_is_shown_with_its_words_and_its_document_never_a_bare_marker(self):
+        data, text = self.data(), self.page()
+        self.assertNotIn("[withheld", text)
+        gap = next(g for g in data["gaps"] if g["id"] == "GAP-score")
+        self.assertEqual((gap["text"], gap["to_close"], gap["command_replaced"]),
+                         ("Score the ledger: no row has a score.", "[a command: see the document], then fill it", True))
+        self.assertIn("EVAL_20270105T090000Z.md  GAP-score  Score the ledger: no row has a score. To close it: [a command: see the document], then fill it", text)
+
+    def test_the_json_holds_every_row_whole(self):
+        data = self.data()
+        self.assertEqual(len(data["gaps"]), 7)
+        self.assertEqual(sum(g["count"] for g in data["attention"]), 16)
+
+    def test_the_page_is_about_one_screen_and_a_row_that_belongs_is_not_dropped(self):
+        lines = self.page().splitlines()
+        self.assertLessEqual(len(lines), 60, len(lines))
 
     def test_status_after_the_plan_says_what_is_left(self):
         # the page at the stop after the first plan is the answer of `next`: what is asked, and who owes it

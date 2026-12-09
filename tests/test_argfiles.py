@@ -306,7 +306,7 @@ class OwedAnyway(unittest.TestCase):
         case, tab = self.three()
         self.assertEqual(self.step(case, tab, "--owed-anyway", "go on")[0], 0)
         text = inproc(["case", "status", case])[1]
-        heads = ["loop loop.", "what is owed and by whom", "moved on with work owed", "open rows that need a person", "newest document of each module",
+        heads = ["loop loop.", "what is owed and by whom", "moved on with work owed", "waiting for a decision", "gaps a person can close", "for attention", "newest document of each module",
                  "asked, done, left"]
         places = [text.index(h) for h in heads]
         self.assertEqual(places, sorted(places))
