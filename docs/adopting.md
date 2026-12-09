@@ -598,3 +598,21 @@ A short list. The libraries' notes of the second walk (`tests/loop/REPORT.md`) a
 6. **A catalogue with no `content_sha256`** (H5) is read with a note and is no fault.
 7. **EVAL and a second module's work** (H6): `--rows-from TOKEN`; without it say in an assumption which modules gave rows and that work may be counted twice.
 8. **Clarifications** (H7, 17.12.45 to 17.12.50).
+
+## 10. What a library pins, and what it does not (2026-12-08)
+
+A library keeps a tested copy of HUB's spine. Three times in one day an addition in HUB turned every library's
+equality test red although nothing a library uses had changed. The rule is therefore:
+
+| A library's copy of | Must be | Why |
+|---|---|---|
+| the spine code (`phasedoc.py`, `records.py`, `inputs.py`, `registry.py`) | byte-equal to HUB's, import lines apart | it computes the hashes and renders the text; two versions do not agree on a document |
+| `registry.toml` | a consistent part of HUB's: every entry the copy holds equals HUB's entry | HUB may hold MORE (a new schema, a new module); an entry that differs, or one HUB no longer holds, is a failure |
+| `contract-17.md` | equal to HUB's while the two report the same `part17_revision` and `part17_patch` | the patch number is what says the text changed |
+| any other HUB document (`contract.md`, this file) | not copied | it grows with HUB's own slices |
+
+And for HUB: adding a registry entry needs no patch. Changing or removing an entry, or changing the spine code or
+part 17, takes a new patch (or revision), and that number is what a loop's version check compares.
+
+A library's equality tests say this in their own words and are skipped, with the reason printed, where HUB is not
+beside the library.
