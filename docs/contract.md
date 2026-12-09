@@ -310,3 +310,51 @@ lines `RUN` and `MCP` differ. It asks the library to describe itself and holds i
 | `test_refusal` | an unknown ID: exit 2, an answer with `ok: false`, a known `error.code`, no traceback |
 | `test_shapes_only_grow` | no key path of `tests/contract_shapes.json` is gone or has changed type |
 | `test_mcp` | tool names match `describe`, start with the token and are read-only; `_describe` returns the same document |
+
+## Appendix to part 17: the records of a HUB case (slice 2)
+
+These three schemas are HUB's own. They are in the registry under the module `hub`, and `hub describe --json` lists them. A case is a folder
+`<store>/cases/<id>/` (docs/slice-2.md, section 2): `case.toml`, `loop.toml`, `documents/`, `inputs/`, `catalogues/`, `records/<kind>/`
+(`outcomes`, `issues`, `decisions`, `proposals`, `notices`, `ledgers`), `runs/` and `index.json`. Every text read from a case is hostile data:
+one printable line where it is shown, no path leaves the case folder, a link is never followed.
+
+### `hub-case/1` (`case.toml`, TOML)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-case/1` |
+| `id` | the case's name: one plain token of at most 100 characters; it is the `--case` every module is given |
+| `name` | one line of at most 200 characters |
+| `opened_at` | a real UTC time `YYYY-MM-DDTHH:MM:SSZ`, given by the caller |
+| `part17_revision`, `part17_patch` | the revision and patch of part 17 the hub that opened the case followed |
+| `loop` | a table `{id, hash}`: the loop record's own `id` and the SHA-256 of its canonical JSON. The loop file is kept in the case as `loop.toml` and is refused when its hash is not this one |
+
+### `hub-run/1` (`runs/<seq>_<time>.json`, JSON, one per call of a step)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-run/1` |
+| `case` | the case's `id` |
+| `seq` | the call's number in the case, from 1; the order of the runs is the order of `seq` (the times of the steps need not rise) |
+| `step` | the loop step's id |
+| `phase` | the module token |
+| `made_at` | the time given for this call |
+| `command` | `{module, arguments}`: the module's token and the arguments after its command, as run, every case path relative to the case; the command itself, a path outside the case and `--context` are never recorded |
+| `exit` | the phase command's exit code; `-1` when it could not be started, ran too long or printed too much (`problem` then says which) |
+| `asked` | `["path"]` when the hub supplied PATH's planner with `--ask`, else `[]`; a replay hands in the answers the phase saved |
+| `inputs` | one row per input handed in: `name`, `path` (relative to the case), `kind`, `sha256` (the reader's own hash of 17.4) and, for a folder, `members`: `[relative name, file hash]` for every file, so that a replay lays out exactly what the step was handed |
+| `outputs` | one row per file the call made: `name`, `path`, `sha256` (the document's data hash, or the file's hash) |
+| `modules` | per module the call checked: `{version, part17_revision, part17_patch}` as its `describe --json` said |
+| `doer` | the step's doer as a table of `role` and `shape`, or null |
+| `owed` | what the loop still owed when the step was run because a person named it with `--step`: rows of `what` (outcomes, ledger or decisions) and `items` (their IDs); `[]` when nothing was |
+| `notes` | at most five lines the command printed on standard error, one line each, with no place on this machine |
+| `problem` | present only when the call failed: why, in one line |
+
+### `hub-index/1` (`index.json`, JSON, derived: deleting it loses nothing)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-index/1` |
+| `case` | the case's `id` |
+| `files` | every file of the case but the index, sorted by `path`: `path`, `kind` (`case`, `loop`, `document`, `answer`, `input`, `catalogue`, `record:<kind>`, `run`, `other`), `sha256` (the reader's own hash of 17.4) and, for a file a run made, `run` (its `seq`) |
+| `cut` | true when there were more than 5000 files and the list stops |
