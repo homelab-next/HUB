@@ -1,4 +1,37 @@
-# The loop, end to end, on the five real libraries (third walk)
+# The loop, end to end, on the five real libraries (fourth walk)
+
+## Fourth walk: delegated decisions (part 17, revision 6 patch 1, 2026-12-09)
+
+All five libraries are at revision 6 patch 1 (`docs/revision-6.md`). The walk: 44 commands, each exit 0 or 3; 12 documents, 1,616 lines; both checkers pass every document, alone and with its inputs; the replay is 12 of 12 byte for byte. Everything below this section is the report of the THIRD walk (revision 5.2) and is kept as it was: its story, tables and line counts are that walk's and were not measured again; where the two differ, this section is the newer.
+
+### What the walk shows
+The second cycle hands PLANS and Strat2Task a list of authorized actions (`ACTIONS-0001`, issued by the owner), a level (`routine`) and six decisions on LEARN's three proposals for PLANS: `PRP-0001` "Look at retiring STEP-0001" (change `other`), `PRP-0002` "Add to the prerequisites of STEP-0001" (`add-prerequisite`), `PRP-0003` "Plan first, before STEP-0007" (`plan-first`).
+
+- **A delegate's decision that counts.** `dec-c2-delegate` (`model:helper` as `loop-manager`, about `PRP-0003`) under `ACT-01` at `routine`. PLANS reads it `applied` with `under {entry: ACT-01, level: routine}`, makes `STEP-0011` and changes `STEP-0007`; each `changes` row names `ACT-01` in `also`. The step reads: "Why: do it next, if no outcome beside it says done: model:helper, as loop-manager, took the lesson PRP-0003 of LEARN_20261218T090000Z.md under ACT-01 at level routine, which asks for it before STEP-0007; Decided by: model:helper, as loop-manager, under ACT-01 at level routine". `ACT-01` says tell now, so a notice is written at once. The status page, as printed:
+
+      decided under delegation (newest first):
+        2026-12-21T10:30:00Z  model:helper as loop-manager: dec-c2-delegate about PRP-0003 of learn, under ACT-01 at level routine  (told at once)
+
+- **Below the level.** `dec-c2-below` (`PRP-0002` under `ACT-02`, which needs `raised`): "counts for nothing: the level in force, routine, is below raised, the lowest level the entry ACT-02 allows". Not listed as decided.
+- **Stopped by a restraint.** `dec-c2-restrained` (`PRP-0001` under `ACT-03`, which allows change `other`): "counts for nothing: the restraint RST-01 applies: never". `STEP-0010` stays proposed, and the page says "(a decision was handed in and did not count)".
+- **A model with no entry.** `dec-c2-model` (`PRP-0002`, no `under`): "counts for nothing: the decision names no list among the inputs: it has no `under`, or the list's id or hash is not one handed in".
+- **The owner's.** `dec-c2-owner` (`PRP-0002`) is applied whatever the list says; `LIM-0005` is added with the lesson in `also`.
+- **Two rows about one item.** `LIM-0005` and `STEP-0010` both concern `STEP-0001`. PLANS says so on the step and on each row ("Also about this item: STEP-0010: Look at retiring STEP-0001: its intent was met without it; Also about this item: LIM-0005: STEP-0001 waits for: There is no runbook for removing a scheduled task.") and raises ONE gap, `GAP-same-item`: "these concern the same item and may not all be wanted. To close it: decide which of them is wanted, if more than one: deciding one does not decide the other: LIM-0005, STEP-0010".
+- **What stops the runner.** With the list in the case, `hub loop next` splits what is owed. Rows only the owner may decide stop the loop ("owed decisions by the owner"). In a copy where the owner decided those two, the row a delegate may decide does not: "run s2t-2", then "(not stopping) owed decisions by loop-manager (may decide under ACT-01), or the owner: 1 item(s)".
+- **Repairs the walk needed in the hub.** The verdict on a decision about a lesson was read against LEARN and not the module the lesson is for (the delegate counted for nothing and "decided under delegation" never printed); a decision that counts for nothing took a row off the owed list; the shipped loop did not hand in `authority:actions` and `authority:level`. And one in PLANS: a delegate's step said "a person took the lesson".
+
+### What still reads wrong, to a person going through the documents
+1. **Fixed since the third walk:** the retire proposal and the accepted prerequisite on one step are named beside each other; `Intent` (EVAL, the wanted text) and `Intent grade` (LEARN) are two labels; an undecided proposal a delegate may decide no longer stops the runner.
+2. **The same-item gap does not name the item.** It lists `LIM-0005, STEP-0010` and never says `STEP-0001`; its closing sentence carries two colons.
+3. **A proposal its sender retired still waits.** LEARN's cycle-2 document retires `PRP-0001` to `PRP-0003` ("0 proposals wait for a person"), and the superseded plan, made from the earlier LEARN, still shows `STEP-0010` waiting. Because a decision that did not count names it, the status page says waiting and never "withdrawn by its sender".
+4. **EVAL's cycle-2 guide carries words from cycle 1.** "ROW-plans-STEP-0003: Outcome: done; Evidence: report:c2-2; Last time: unknown; intent cannot tell: no outcome was handed in" (last time's words, not marked as such beside a row now done); `STEP-0001` lists "Outcome: not-done" and "Outcome: done" with no dates; "Plan's record: done; Plan's record: done" on six rows. In PLANS: "Scored: done; Scored: not-met" (a step and its measure under one label).
+5. **One fact, five places.** The step with no outcome in cycle 1 is told by two EVAL gaps, two LEARN gaps and a lead. Three steps share the title "Record count at the weekly check".
+6. **Length.** EVAL's guide is 197 lines, 220 in cycle 2; a row's `beside` line runs to about 400 characters. PLANS's section 2 in cycle 2 is 2 rows, then 12 lines for attention. Only reported.
+7. **Two tasks read "not planned"** (`T-05`, `T-07`) on the status page, and `GAP-parent-effect` stays after `T-07` is confirmed.
+8. **Small ones in LEARN's cycle-2 document:** "1 issues"; `LED-0016` listed before `LED-0010`; one gap row naming nine measures.
+9. **A known limit of the rule** (`docs/revision-6.md`, P4): a lesson accepted in one cycle and a proposal about the same item in a later one are not named beside each other.
+
+## The third walk (revision 5.2), as reported then
 
 One invented story walked through Strat2Task, GOALS, PLANS, EVAL and LEARN, twice round, with the four real catalogues (HUNT, HARDEN, ASSESS, CLEAR). Every command is a fresh process of the real library, with `--case C-LOOP` and a fixed `--made-at`. Nothing in the siblings was written or patched. The walk is `tests/loop/run_loop.py` (`python3 tests/loop/run_loop.py --out DIR`), the test is `tests/test_loop.py`, the committed result is `tests/loop/expected/`. This is the report of the THIRD walk, brought up to date with EVAL's INTENT GRADE and LEARN's reading of it (the stand-in scorer now fills `intent` and `intent_why` by a stated rule, see the story below): all five libraries are now at patch 5.2 of part 17 (`docs/decisions.md`, "Revision 5.2 of part 17, 2026-12-08"); the second walk had them at 5.1 and five tests were expected failures. The earlier reports are in this file's history (`git log -- tests/loop/REPORT.md`) and the first walk is compared with this one in (g). A length or a screen count is only reported.
 
