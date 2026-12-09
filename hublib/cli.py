@@ -16,7 +16,7 @@ from .canon import dumps
 from .contract import TOKEN
 from .text import safe_id, shown
 
-COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop", "decide", "progress", "orient")
+COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop", "decide", "progress", "orient", "doer")
 
 
 class Unreadable(Exception):
@@ -264,7 +264,7 @@ def _run(args, as_json):
         from . import progress
         text = progress.form(data.get("library", ""), item["id"], item.get("sha256", ""))
         return _done(full, {"schema": progress.PROGRESS, "text": text}, text, as_json)
-    if command in ("case", "loop", "decide", "orient"):
+    if command in ("case", "loop", "decide", "orient", "doer"):
         from . import casecli
         return casecli.run(args, as_json, _fail, _done)
     raise Unreadable(command)

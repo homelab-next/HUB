@@ -464,7 +464,7 @@ class Loops(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("rule: Nothing leaves the case  [advisory: checked by nothing]", out)
         self.assertIn("rule: Weighed by rank  [checked by hub orient]", out)
-        self.assertIn("doer.role: advisory: checked by nothing", out)
+        self.assertIn("doer.role: checked by hub doer back (a claim, compared with the records' makers)", out)
         self.assertIn("doer.shape: advisory: checked by nothing", out)
         self.assertIn("needs_back", inproc(["loop", "rules", REPO / "examples" / "loops" / "main-loop.toml"])[1])
 

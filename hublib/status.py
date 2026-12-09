@@ -316,6 +316,8 @@ def build(case, loop, commands=None):
     decisions, outcomes = _decisions(case, reg), _outcomes(case, reg)
     data["waiting"], data["withdrawn"] = _waiting(live, decisions, order)
     data["delegated"] = authority_module.delegated(case, reg)
+    from .doers import brief as brief_module
+    data["handed_out"] = brief_module.handed_out(case, loop)
     data["direction"] = orient_module.direction(case)
     data["gaps"] = _gaps(order)
     data["attention"] = _attention(docs, order)
@@ -365,6 +367,15 @@ def text_of(data):
                 lines.append(f"    ... and {row['count'] - min(len(row['items']), 10)} more")
     else:
         lines.append("  nothing")
+    if data.get("handed_out"):
+        lines.append("")
+        lines.append("handed out (a brief the loop has not moved past, not yet answered in full):")
+        for h in data["handed_out"]:
+            lines.append(f"  {h['brief']}  step {h['step']}, for {h['role']} ({h['shape']})")
+            lines += [f"    still owed: {r['what']}: {r['count']} item(s): {', '.join(r['items'])}" + (" ..." if r["count"] > len(r["items"]) else "") for r in h["still_owed"]]
+            back = h["last_back"]
+            lines.append("    last take-back: " + (f"{back['made_at']}: {back['filed']} filed, {back['refused']} refused, {back['kept']} kept, {back['set_aside']} set aside"
+                                                  if back else "none yet"))
     moved = data["moved_on"]
     if moved:
         lines.append("")

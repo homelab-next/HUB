@@ -143,6 +143,13 @@ COMMANDS = (
              ["orient", "no-such-case", "--made-at", "2026-12-09T09:00:00Z", "--json"]),
     _command("progress new", ANSWER, ["document", "item", "json"], ["progress", "new", DOC, "NOTE-001", "--json"],
              ["progress", "new", DOC, "NOTE-999", "--json"]),
+    # handing a step to a doer and taking the work back (docs/doers.md): files in, files out; nothing is launched
+    _command("doer brief", ANSWER, ["case", "step", "made-at", "out", "dry-run", "json"],
+             ["doer", "brief", DEMO_CASE, "--made-at", "2026-12-09T09:00:00Z", "--dry-run", "--json"],
+             ["doer", "brief", "no-such-case", "--made-at", "2026-12-09T09:00:00Z", "--json"]),
+    _command("doer back", ANSWER, ["case", "folder", "step", "made-at", "dry-run", "json"],
+             ["doer", "back", DEMO_CASE, "examples/loops", "--made-at", "2026-12-09T09:00:00Z", "--dry-run", "--json"],
+             ["doer", "back", "no-such-case", "x", "--made-at", "2026-12-09T09:00:00Z", "--json"]),
     _command("loop rules", ANSWER, ["loop", "json"], ["loop", "rules", CASE_LOOP, "--json"], ["loop", "rules", "no-such-loop.toml", "--json"]),
 )
 
@@ -159,6 +166,8 @@ def build():
             case_module.CASE: {"private": True, "form": "toml", "maps": [], "hash": None},
             case_module.RUN: {"private": True, "form": "json", "maps": [], "hash": None},
             case_module.INDEX: {"private": True, "form": "json", "maps": [], "hash": None},
+            "hub-brief/1": {"private": True, "form": "json", "maps": [], "hash": None},
+            "hub-back/1": {"private": True, "form": "json", "maps": [], "hash": None},
         },
         "commands": [dict(c) for c in COMMANDS],
         "tools": [],

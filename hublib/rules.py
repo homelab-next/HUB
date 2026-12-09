@@ -7,13 +7,13 @@ from . import loop as loop_module, records
 from .text import shown
 
 # the names of the checks this hub has, and nothing else
-CHECKS = ("hub orient", "hub decide check", "hub loop next", "hub loop run", "hub loop step", "hub loop reader", "hub case replay", "hub record check")
+CHECKS = ("hub orient", "hub decide check", "hub loop next", "hub loop run", "hub loop step", "hub loop reader", "hub case replay", "hub record check", "hub doer back")
 NOTHING = "nothing"
 
 # what enforces each key of a loop step today
 STEP = {"id": "hub loop reader", "phase": "hub loop reader", "hand_in": "hub loop reader", "arguments": "hub loop reader",
         "argument_files": "hub loop reader", "needs_back": "hub loop next", "ask": "hub loop reader", "next": "hub loop next",
-        "doer.role": NOTHING, "doer.shape": NOTHING,
+        "doer.role": "hub doer back", "doer.shape": NOTHING,
         **{k: NOTHING for k in loop_module.LOADOUT_STEP}}
 
 
@@ -48,7 +48,8 @@ def text_of(data):
     lines = [f"loop {data['loop']}"]
     for step in data["steps"]:
         lines.append(f"step {step['id']}")
-        lines += [f"  {k['key']}: " + (f"checked by {k['checked_by']}" if k["checked_by"] != NOTHING else "advisory: checked by nothing") for k in step["keys"]]
+        lines += [f"  {k['key']}: " + (f"checked by {k['checked_by']}" if k["checked_by"] != NOTHING else "advisory: checked by nothing")
+                  + (" (a claim, compared with the records' makers)" if k["key"] == "doer.role" else "") for k in step["keys"]]
     if data["orient"]:
         lines.append("orient: " + ", ".join(f"{k} = {v}" for k, v in sorted(data["orient"].items())) + "  (weighs findings: checked by hub orient)")
     for r in data["rules"]:

@@ -52,6 +52,18 @@ def add_parsers(sub, common, Parser):
     replay = group.add_parser("replay", parents=[common, commands, dry], help="run every recorded phase command again into DIR and compare")
     replay.add_argument("case")
     replay.add_argument("--out", required=True)
+    doer = sub.add_parser("doer", parents=[common], help="hand a step to a doer as files, and take what comes back: nothing is launched").add_subparsers(
+        dest="verb", parser_class=Parser, required=True)
+    brief = doer.add_parser("brief", parents=[common, dry], help="write the brief folder for the step where the loop stands")
+    brief.add_argument("case")
+    brief.add_argument("--step")
+    brief.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
+    brief.add_argument("--out", help="a folder that exists: a copy of the brief folder is written there too, to hand over whole")
+    back = doer.add_parser("back", parents=[common, dry], help="take a folder of what came back, file by file")
+    back.add_argument("case")
+    back.add_argument("folder")
+    back.add_argument("--step")
+    back.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
     loop = sub.add_parser("loop", parents=[common], help="run a loop over a case").add_subparsers(dest="verb", parser_class=Parser,
                                                                                                   required=True)
     loop.add_parser("rules", parents=[common], help="what enforces each key of each step of a loop record").add_argument("loop")
@@ -130,6 +142,9 @@ def run(args, as_json, fail, done):
             word = "would write" if args.dry_run else "wrote"
             text = orient_module.text_of(record) + f"{word} {path}\n" + "".join(f"{word} {n}\n" for n in notices)
             return done(full, {"record": record, "wrote": path, "notices": notices, "dry_run": args.dry_run}, text, as_json, incomplete=False)
+        if args.command == "doer":
+            from .doers import cli as doer_cli
+            return doer_cli.run(case, args, full, as_json, done)
         if full == "case add":
             made = case_module.add(case, args.kind, args.files, dry=args.dry_run)
             told = [] if args.dry_run or args.kind != "decisions" else tell_now(case, made)
@@ -159,7 +174,9 @@ def run(args, as_json, fail, done):
         loop = case.loop()
         if full == "loop next":
             answer = runner.next_of(case, loop, commands)
-            return done(full, answer, owed_module.text_of(answer), as_json)
+            from .doers import cli as doer_cli
+            hint = doer_cli.next_hint(case, answer)
+            return done(full, {**answer, "brief": hint[0]}, owed_module.text_of(answer) + hint[1], as_json)
         if full == "loop step":
             if not args.made_at or len(args.made_at) != 1:
                 raise runner.Stop(2, "--made-at is needed once: a file name needs a time, and nothing here reads a clock")

@@ -370,7 +370,7 @@ def kind_of(relative):
         return "answer" if relative.endswith(".json") else "document"
     if parts[0] == "records" and len(parts) > 2:
         return "record:" + parts[1]
-    return {"inputs": "input", "catalogues": "catalogue", "runs": "run"}.get(parts[0], "other")
+    return {"inputs": "input", "catalogues": "catalogue", "runs": "run", "briefs": "brief", "backs": "back"}.get(parts[0], "other")
 
 
 def index_data(case):
