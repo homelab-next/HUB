@@ -16,7 +16,7 @@ from .canon import dumps
 from .contract import TOKEN
 from .text import safe_id, shown
 
-COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe")
+COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing")
 
 
 class Unreadable(Exception):
@@ -40,6 +40,9 @@ def parser():
     one.add_argument("file")
     one.add_argument("inputs", nargs="*", help="what it was built from, for the checks that need it")
     sub.add_parser("show", parents=[common], help="print the text of a document, screened").add_argument("file")
+    miss = sub.add_parser("missing", parents=[common], help="the items of a document an operator can act on that no outcome names (exit 3 when there are some)")
+    miss.add_argument("document")
+    miss.add_argument("records", nargs="*", help="outcomes: files or folders")
     for name, args in (("outcome", ("document", "item")), ("issue", ("document?", "item?")), ("decision", ("document", "item"))):
         group = sub.add_parser(name, parents=[common], help=f"the {name} form").add_subparsers(dest="verb", parser_class=Parser,
                                                                                                 required=True)
@@ -126,7 +129,8 @@ def _run(args, as_json):
                              as_json, nearest=reg.tokens())
             text = "".join(f"{key}: {module[key]}\n" for key in ("token", "name", "package", "command", "language", "status", "title")) \
                 + f"aliases: {', '.join(module['aliases']) or '-'}\nschemas: {', '.join(module['schemas']) or '-'}\n" \
-                + "".join(f"kind {kind}: {shape or '(shape not known)'}\n" for kind, shape in module["kinds"].items())
+                + "".join(f"kind {kind}: {shape or '(shape not known)'}; acts: {str(module.get('acts', {}).get(kind)).lower()}\n"
+                          for kind, shape in module["kinds"].items())
             return _done("registry", {"module": registry_module.listed(module)}, text, as_json)
         rows = [reg.modules[t] for t in reg.tokens()]
         text = "".join(f"{m['token']:9}{m['name']:12}{m['language']:11}{m['status']:10}{m['command'] or '-'}\n" for m in rows)
@@ -156,6 +160,26 @@ def _run(args, as_json):
         body = text.split("## 9. Data")[0].rstrip("\n")
         out = "\n".join(_screen_line(line) for line in body.split("\n")) + "\n"
         return _done("show", {"text": out, "screens": phasedoc.screens(text)}, out, as_json, notes=notes)
+    if command == "missing":
+        full = "missing"
+        data, stop = _document(full, args.document, as_json)
+        if stop is not None:
+            return stop
+        gone = inputs.missing(args.records)
+        if gone:
+            return _fail(full, "bad-input", f"there is no input {safe_id(Path(gone[0]).name)}", as_json)
+        reg = registry_module.default()
+        lib = (reg.find(data.get("library")) or {}).get("token", data.get("library"))
+        named = set()
+        for _, rec in inputs.read_all(args.records, reg).records(records.OUTCOME):
+            ref = rec.get("item") if isinstance(rec.get("item"), dict) else {}
+            named.add(((reg.find(ref.get("library")) or {}).get("token", ref.get("library")), ref.get("id")))
+        rows = [{"id": i["id"], "text": i.get("text", "")} for i in data.get("items", [])
+                if i.get("state") == "current" and i.get("legend") is not True and reg.acts(lib, i.get("kind")) is True
+                and (lib, i["id"]) not in named]
+        text = "".join(f"{row['id']}  {row['text']}\n" for row in rows)
+        notes = [f"{len(rows)} item(s) have no outcome"] if rows else []
+        return _done(full, {"library": lib, "count": len(rows), "missing": rows}, text, as_json, notes=notes)
     if command in ("outcome", "issue", "decision"):
         full = f"{command} new"
         ident = getattr(args, "item", None)
@@ -173,6 +197,8 @@ def _run(args, as_json):
                 return _fail(full, "unknown-id", f"the document has no item {safe_id(ident)}", as_json,
                              nearest=[i["id"] for i in data.get("items", []) if isinstance(i.get("id"), str)][:20])
         kw = {"library": data.get("library", ""), "id": item["id"], "sha256": item.get("sha256", "")} if item else {}
+        if item and registry_module.default().acts(data.get("library"), item.get("kind")) is False:
+            kw["acts"] = False                                  # E2, E9: an outcome is not written against this kind of item
         if data is not None:
             kw.update(document=data["sha256"], phase=data.get("library", ""))
         text = records.form(command, **kw)

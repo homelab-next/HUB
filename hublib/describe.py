@@ -12,6 +12,7 @@ RECORD = EXAMPLE + "/hub/outcome-1.toml"
 PHASE_KEYS = {
     "inputs": "the input kinds it understands (of the kinds of 17.4)",
     "item_kinds": "its item kinds",
+    "kinds": "per item kind, `{kind, acts}`: whether an operator can do an item of that kind and write an outcome against it (17.9, revision 5 E2)",
     "id_shape": "per item kind, the shape of its IDs (a regular expression)",
     "same_thing": "per item kind, what makes two items the same",
     "catalogues": "the catalogues of other libraries it draws on",
@@ -44,6 +45,13 @@ def phase_problems(said):
             found.append(f"phase.{key} is a table of texts, one per item kind")
     if "complete_input" in phase and not (isinstance(phase["complete_input"], str) and phase["complete_input"]):
         found.append("phase.complete_input is a text")
+    if "kinds" in phase:
+        rows = phase["kinds"]
+        if not (isinstance(rows, list) and all(isinstance(r, dict) and set(r) == {"kind", "acts"} and isinstance(r["kind"], str)
+                                               and isinstance(r["acts"], bool) for r in rows)):
+            found.append("phase.kinds is a list of {kind, acts}: acts is true or false")
+        elif isinstance(phase.get("item_kinds"), list) and sorted(r["kind"] for r in rows) != sorted(phase["item_kinds"]):
+            found.append("phase.kinds has a row for each item kind and no other")
     if isinstance(phase.get("item_kinds"), list):
         for key in ("id_shape", "same_thing"):
             if isinstance(phase.get(key), dict) and set(phase["item_kinds"]) != set(phase[key]):
@@ -89,6 +97,8 @@ COMMANDS = (
              ["outcome", "new", DOC, "NOTE-999", "--json"]),
     _command("issue new", ANSWER, ["document", "item", "json"], ["issue", "new", DOC, "NOTE-001", "--json"],
              ["issue", "new", DOC, "NOTE-999", "--json"]),
+    _command("missing", ANSWER, ["document", "records", "json"], ["missing", DOC, EXAMPLE + "/hub", "--json"],
+             ["missing", "no-such-file.md", "--json"]),
     _command("proposal new", ANSWER, ["file", "line", "library", "json"], ["proposal", "new", OWNER, "2", "--json"],
              ["proposal", "new", OWNER, "999", "--json"]),
     _command("decision new", ANSWER, ["document", "item", "json"], ["decision", "new", DOC, "NOTE-001", "--json"],

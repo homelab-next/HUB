@@ -63,7 +63,12 @@ SHOWN_LABEL_CAP = 40
 INPUT_KINDS = ("phase-document", "record", "folder", "catalogue", "answer", "text", "unusable")
 NEEDS = ("gap", "proposal", "decision")
 READ_KINDS = ("decision", "lesson")
-EFFECTS = ("applied", "nothing-to-change", "stale", "counts-for-nothing")
+EFFECTS = ("applied", "nothing-to-change", "stale", "counts-for-nothing", "proposed", "rejected", "none-for-this-module")     # revision 5, E1
+LESSON_ONLY = ("proposed", "rejected", "none-for-this-module")        # effects that only a row of kind `lesson` may have
+LESSON_MODULE = "learn"                                              # E1 (e): the module whose documents hold lessons
+NAMES_SHOWN = 5                                                      # E5 (a): an `unused` row for several inputs names the first five
+MAX_DEPTH_TREE = 4                                                   # E4: a folder is read to this many levels
+SAME_CASE = "a document of this module is handed in for another case"
 STALE = "a decision no longer matches what it was made about"
 HEADINGS = ("## 2. Needs a person", "## 3. What to do", "## 4. Assumptions", "## 5. Gaps",
             "## 6. What changed since the last one", "## 7. Asked of other modules", "## 8. What it was built from", "## 9. Data")
@@ -112,8 +117,8 @@ SPECS = {
                 "target_in_words": ((str, _N), 1)},
     "target": {"op": (str, 1), "value": (int, 1)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
-    "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "carried": (bool, 0)},
-    "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "carried": (bool, 0)},
+    "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "items": (list, 0), "carried": (bool, 0)},
+    "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "items": (list, 0), "carried": (bool, 0)},
     "changes": {"item": (str, 1), "change": (str, 1), "cause": (dict, 1), "also": (list, 0)},
     "proposed": {"id": (str, 1), "item": ((str, _N), 1), "change": (str, 1), "text": (str, 1), "cause": (dict, 1),
                  "also": (list, 0), "carried": (bool, 0)},
@@ -121,7 +126,7 @@ SPECS = {
     "asked": {"id": (str, 1), "module": (str, 1), "question": (str, 1)},
     "answers": {"asked": (str, 1), "input": (str, 1)},
     "read": {"kind": (str, 1), "input": (str, 1), "id": (str, 1), "effect": (str, 1)},
-    "unused": {"name": (str, 1), "why": (str, 1), "fault": (bool, 1), "role": (str, 0)},
+    "unused": {"name": (str, 1), "why": (str, 1), "fault": (bool, 1), "role": (str, 0), "count": (int, 0), "names": (list, 0)},
     "suggested_timing": {"text": (str, 1), "label": (str, 1), "carried": (bool, 0)},
 }
 
@@ -961,7 +966,26 @@ def _check_gaps_assumptions(data, reg, rep):
             _module_check(rep, reg, g.get("for"), f"{where} `for`: it is `person`, `hub` or a module token; ")
         if "question" in g and g["question"] not in asked:
             rep.hard(r, f"{where} names a question that was not asked")
+        if "items" in g and not _ids_list(g["items"]):
+            rep.hard(r, f"{where} `items` is a list of plain-token IDs, none twice, at least one")
     return gaps
+
+
+def _ids_list(value):
+    return isinstance(value, list) and bool(value) and all(_token(x) for x in value) and len(set(value)) == len(value)
+
+
+def _with_items(text, items):
+    """A row's text with the IDs it is about after it (E5): `<text>: M-01, M-02`."""
+    return f"{text}: {', '.join(items)}" if isinstance(items, list) and items else text
+
+
+def _unused_name(row):
+    """The name of an `unused` row as the text prints it (E5)."""
+    name = str(row.get("name")) + (" (earlier)" if row.get("role") == "earlier" else "")
+    if isinstance(row.get("count"), int) and isinstance(row.get("names"), list):
+        name += f" ({row['count']} inputs: {', '.join(map(str, row['names']))}{', ...' if row['count'] > len(row['names']) else ''})"
+    return name
 
 
 def _derived_section_2(data, gaps):
@@ -1067,6 +1091,8 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
     for i, row in enumerate(_rows(rep, r, data, "for_a_person")):
         where = f"for_a_person[{i}]"
         key = (row.get("kind"), row.get("id"))
+        if "items" in row and not _ids_list(row["items"]):
+            rep.hard(r, f"{where} `items` is a list of plain-token IDs, none twice, at least one")
         if row.get("kind") not in NEEDS:
             rep.hard(r, f"{where} must point at a gap, a proposal or a decision")
         elif key not in want:
@@ -1081,6 +1107,10 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
     for key in want:
         if key not in have:
             rep.hard("17.8", f"section 2 (`for_a_person`) does not list {key[0]} {key[1]!r}")
+    for gid, g in gaps.items():            # E5: the row of a gap for a person lists the gap's items
+        row = have.get(("gap", gid))
+        if g.get("for") == "person" and row is not None and row.get("items") != g.get("items"):
+            rep.hard(r, f"the row of section 2 for gap {gid!r} lists the same items as the gap")
     for gid, g in gaps.items():            # C5: the row of a gap for a person holds the gap and what closes it
         row = have.get(("gap", gid))
         if g.get("for") == "person" and row is not None and _isstr(row.get("text")) and \
@@ -1113,9 +1143,18 @@ def _check_rows(data, items, gaps, built, folders, reg, rep):
     for i, x in enumerate(_rows(rep, r, data, "read")):
         if x.get("kind") not in READ_KINDS or x.get("effect") not in EFFECTS or not _hex(x.get("input")) or not _line(x.get("id")):
             rep.hard(r, f"read[{i}] is {{kind: decision|lesson, input: a hash, id, effect: {', '.join(EFFECTS)}}}")
+        elif x["kind"] == "decision" and x["effect"] in LESSON_ONLY:
+            rep.hard(r, f"read[{i}] is a decision with the effect {x['effect']!r}, which only a lesson has")
     for i, x in enumerate(_rows(rep, r, data, "unused")):
         if not _line(x.get("name")) or not _line(x.get("why")):
             rep.hard(r, f"unused[{i}] needs a name and a why")
+        if ("count" in x) != ("names" in x):
+            rep.hard(r, f"unused[{i}] has count and names together or neither")
+        elif "count" in x:
+            nm = x["names"]
+            if not (isinstance(nm, list) and nm and all(_line(y) for y in nm) and _isint(x["count"]) and x["count"] >= len(nm)
+                    and len(nm) == min(x["count"], NAMES_SHOWN)):
+                rep.hard(r, f"unused[{i}] `names` is the first {NAMES_SHOWN} names (all when fewer) and `count` the total")
         if x.get("role", "earlier") != "earlier":
             rep.hard(r, f"unused[{i}] role is `earlier` or absent")
     for i, x in enumerate(_rows(rep, r, data, "suggested_timing")):
@@ -1311,8 +1350,8 @@ def _text_checks(data, text, rep, skip=None):
     # section 2
     for row in data.get("for_a_person") or []:
         if isinstance(row, dict) and _isstr(row.get("text")) and 0 in body:
-            if not _has(body[0], row["text"]) or not _has_id(body[0], row.get("id")):
-                rep.hard(r, f"for_a_person row {row.get('id')!r} is not in `Needs a person`")
+            if not _has(body[0], _with_items(row["text"], row.get("items"))) or not _has_id(body[0], row.get("id")):
+                rep.hard(r, f"for_a_person row {row.get('id')!r} is not in `Needs a person`" + (" with its items after its text" if row.get("items") else ""))
     # section 3
     items = [i for i in data.get("items") or [] if isinstance(i, dict) and _isstr(i.get("id"))]
     sec3 = body.get(1, "")
@@ -1375,6 +1414,8 @@ def _text_checks(data, text, rep, skip=None):
                 for k in ("closes", "text"):
                     if _isstr(g.get(k)) and not _has(body[3], g[k]):
                         rep.hard(r, f"the {k} of gap {g['id']!r} is not in `Gaps`")
+                if _isstr(g.get("text")) and _ids_list(g.get("items")) and not _has(body[3], _with_items(g["text"], g["items"])):
+                    rep.hard(r, f"the items of gap {g['id']!r} are not printed after its text in `Gaps`")
     # sections 6 to 8: what the data holds, shown
     if 4 in body:
         for c in data.get("changes") or []:
@@ -1408,6 +1449,8 @@ def _text_checks(data, text, rep, skip=None):
                     rep.hard(r, f"the unused input {x['name']!r} is not in `What it was built from`")
                 elif _isstr(x.get("why")) and not _has(body[6], x["why"]):
                     rep.hard(r, f"why {x['name']!r} was not used is not in `What it was built from`")
+                elif "count" in x and not _has(body[6], _unused_name(x)):
+                    rep.hard(r, f"the count and the names of the unused row {x['name']!r} are not in `What it was built from`")
         for row in data.get("suggested_timing") or []:
             if isinstance(row, dict) and _isstr(row.get("text")):
                 if not _has(body[6], row["text"]):
@@ -1669,10 +1712,11 @@ class _Input:
 
     def __init__(self, name, path=None):
         self.name, self.path = name, path
+        self.rel = name         # E4: a member of a folder is named by its path relative to the folder, `/` between the parts
         self.kind, self.hash = "unusable", None
         self.value = None       # the record, the catalogue, the answer or the data of a document
         self.lines = []         # the lines of a text
-        self.members = []       # the readable records of a folder, one level deep
+        self.members = []       # the readable records of a folder: its whole tree, to depth 4 (E4)
         self.edited = False     # a document whose text was changed by hand
         self.fault = False      # a folder cut at a limit or holding a record that cannot be read
         self.missing = False
@@ -1827,28 +1871,50 @@ def _shape_bad(data):
     return bool(rep.p)
 
 
+def _tree(path):
+    """E4: ([relative names with `/`, sorted], the number of record-like files deeper than the limit) of the regular files under a folder.
+    A link is neither read nor entered; a file directly in the folder is at level 1."""
+    names, deep = [], 0
+    todo = [(path, "", 1)]
+    while todo:
+        here, prefix, level = todo.pop()
+        try:
+            listing = sorted(os.listdir(here))
+        except OSError:
+            continue
+        for entry in listing:
+            full = os.path.join(here, entry)
+            if os.path.islink(full):
+                continue
+            if os.path.isdir(full):
+                if level < MAX_DEPTH_TREE:
+                    todo.append((full, prefix + entry + "/", level + 1))
+                else:
+                    deep += sum(1 for _, _, fs in os.walk(full) for f in fs if f.lower().endswith((".json", ".toml", ".md")))
+            elif os.path.isfile(full):
+                names.append(prefix + entry)
+    return sorted(names), deep
+
+
 def _load_input(path, reg):
     if os.path.isdir(path):
         inp = _Input(os.path.basename(os.path.normpath(path)), path)
-        try:
-            names = sorted(os.listdir(path))
-        except OSError:
+        if not os.access(path, os.R_OK | os.X_OK):
             inp.missing = True
             return inp
-        if len(names) > MAX_MEMBERS:
+        names, deep = _tree(path)
+        if len(names) > MAX_MEMBERS or deep:
             inp.fault = True
         listing = []
         for member in names[:MAX_MEMBERS]:
-            full = os.path.join(path, member)
-            if os.path.islink(full) or not os.path.isfile(full):
-                continue
-            child = _load_file(full, reg)
+            child = _load_file(os.path.join(path, member), reg)
+            child.rel = member
             if child.kind in ("phase-document", "record", "catalogue", "answer"):
                 inp.members.append(child)
-                listing.append([child.name, child.hash])
+                listing.append([member, child.hash])
             elif child.kind == "unusable" and member.lower().endswith((".json", ".toml", ".md")):
                 inp.fault = True
-        inp.kind, inp.hash = "folder", _sha(canonical(listing))
+        inp.kind, inp.hash = "folder", _sha(canonical(sorted(listing)))
         return inp
     return _load_file(path, reg)
 
@@ -1908,6 +1974,29 @@ def _about(rec):
     return a if isinstance(a, dict) else {}
 
 
+def _token_of(reg, word):
+    mod = reg.find(word) if reg is not None and isinstance(word, str) else None
+    return mod["token"] if mod else word
+
+
+def _lessons_for(token, leaves, reg):
+    """E1 (a): [(input, item, the document's library token)]: every item, whatever its state, of a handed-in phase document of ANOTHER module that
+    carries `for` = this module's token (or an alias)."""
+    out = []
+    for i in leaves:
+        if i.kind == "phase-document" and isinstance(i.value, dict):
+            lib = _token_of(reg, i.value.get("library"))
+            if lib != token:
+                out += [(i, it, lib) for it in i.value.get("items") or []
+                        if isinstance(it, dict) and _isstr(it.get("for")) and _token_of(reg, it["for"]) == token]
+    return out
+
+
+def _lesson_hit(lessons, about):
+    """E1 (c): a decision's `about` names a lesson item addressed to this module: the lesson's library and the item's ID."""
+    return any(about.get("library") == lib and about.get("item") == it.get("id") for _, it, lib in lessons)
+
+
 def check_with_inputs(path, input_paths, registry=None):
     """17.8 given the inputs. Includes everything check_file says. Returns (problems, notes)."""
     try:
@@ -1934,6 +2023,33 @@ def check_with_inputs(path, input_paths, registry=None):
         return rep.out()
     except Exception as e:  # never raises
         return [f"UNREADABLE the file could not be checked against its inputs: {e.__class__.__name__}"], []
+
+
+def _lesson_reads(data, token, reg, lessons, leaves, rep):
+    """E1 (e): every lesson addressed to this module has a `read` row (kind lesson, the document's hash, the item's ID); a LEARN document handed
+    in that holds nothing for it has ONE row `none-for-this-module`; no other read row names a handed-in document."""
+    if "view_of" in data:
+        return
+    held = {}
+    for x in data.get("read") or []:
+        if isinstance(x, dict) and x.get("kind") == "lesson":
+            held.setdefault((x.get("input"), x.get("id")), []).append(x)
+    for inp, it, _ in lessons:
+        if (inp.hash, it.get("id")) not in held:
+            rep.hard("17.4", f"the lesson {it.get('id')!r} of {inp.name!r} is addressed to this module and is not under read")
+    addressed = {(i.hash, it.get("id")) for i, it, _ in lessons}
+    addressed_docs = {i.hash for i, _, _ in lessons}
+    docs = {i.hash: i for i in leaves if i.kind == "phase-document" and isinstance(i.value, dict) and i.hash}
+    for h, inp in sorted(docs.items()):
+        none = [x for (k, _), rows in held.items() if k == h for x in rows if x.get("effect") == "none-for-this-module"]
+        if _token_of(reg, inp.value.get("library")) == LESSON_MODULE != token and h not in addressed_docs:
+            if len(none) != 1:
+                rep.hard("17.4", f"{inp.name!r} holds nothing for this module: ONE read row with the effect none-for-this-module says so")
+        elif none:
+            rep.hard("17.4", f"{inp.name!r} has a read row none-for-this-module, and is not a document of {LESSON_MODULE} that holds nothing for this module")
+    for (k, ident), rows in held.items():
+        if k in docs and (k, ident) not in addressed and any(x.get("effect") != "none-for-this-module" for x in rows):
+            rep.hard("17.4", f"the read row {ident!r} names an item of {docs[k].name!r} that is not addressed to this module")
 
 
 def _with_inputs(data, inputs, reg, rep):
@@ -1990,44 +2106,56 @@ def _with_inputs(data, inputs, reg, rep):
             old = docs[0].value
     elif rev is not None:
         rep.hard("17.4", "revised_from is not a document of this module among the inputs")
+    for earlier in [x for x in (old, superseded.value if superseded is not None else None) if x is not None]:        # E10: a document of another case
+        if _isstr(data.get("case")) and _isstr(earlier.get("case")) and data["case"] != earlier["case"] \
+                and not any(isinstance(g, dict) and g.get("for") == "hub" for g in data.get("gaps") or []):
+            rep.note("17.4", SAME_CASE + ", and no gap for the hub says so")
     named = {}
     for u in data.get("unused") or []:
         if isinstance(u, dict):
             named.setdefault(u.get("name"), []).append(u)
 
+    several = [u for u in data.get("unused") or [] if isinstance(u, dict) and isinstance(u.get("names"), list) and _isint(u.get("count"))]
+    lessons = _lessons_for(token, leaves, reg)
+
     def listed(name, fault, why, role=None):
-        if not any(bool(u.get("fault")) == fault and (role is None or u.get("role") == role) for u in named.get(name, [])):
+        if not any(bool(u.get("fault")) == fault and (role is None or u.get("role") == role) for u in named.get(name, [])) and \
+                not any(bool(u.get("fault")) == fault and (role is None or u.get("role") == role) and (name in u["names"] or u["count"] > len(u["names"]))
+                        for u in several):                 # E5 (a): one row may stand for several inputs
             rep.hard("17.4", f"{name!r} ({why}) is not listed under unused with fault: {str(fault).lower()}")
 
     beside_inputs = {b.get("input") for it in data.get("items") or [] if isinstance(it, dict) and isinstance(it.get("beside"), list)
                      for b in it["beside"] if isinstance(b, dict)}
     for d in others:
-        listed(d.name, False, "an earlier document of this module", "earlier")
+        listed(d.rel, False, "an earlier document of this module", "earlier")
     for i in leaves:
         if i.kind == "unusable" or i.edited or (i.kind == "folder" and i.fault):
-            listed(i.name, True, "it could not be used, was cut at a limit or had its text changed by hand")
+            listed(i.rel, True, "it could not be used, was cut at a limit or had its text changed by hand")
         if i.kind == "record":
             schema = i.value.get("schema")
             if schema == OUTCOME and token != "eval" and i.hash not in beside_inputs and not view:
-                listed(i.name, False, "an outcome goes to EVAL")
-            if schema == DECISION and _about(i.value).get("library") == token and _principal(i.value.get("by")) != "person":
-                listed(i.name, False, "a decision that counts for nothing")
+                listed(i.rel, False, "an outcome goes to EVAL")
+            if schema == DECISION and (_about(i.value).get("library") == token or _lesson_hit(lessons, _about(i.value))) \
+                    and _principal(i.value.get("by")) != "person":
+                listed(i.rel, False, "a decision that counts for nothing")
     twice = {}
     for i in leaves:
         if i.kind == "record" and i.value.get("schema") in (PROPOSAL, DECISION):
             if not _token(i.value.get("id")):
-                listed(i.name, True, "its id is empty or not a plain token: it is reported and not used")
+                listed(i.rel, True, "its id is empty or not a plain token: it is reported and not used")
             else:
                 twice.setdefault(i.value["id"], []).append(i)
     for ident, holders in twice.items():
         if len(holders) > 1:
             for i in holders:
-                listed(i.name, False, "its id is also another record's: neither is used")
+                listed(i.rel, False, "its id is also another record's: neither is used")
     reads = {(x.get("kind"), x.get("id")) for x in data.get("read") or [] if isinstance(x, dict)}
     for i in leaves:
         if i.kind == "record" and i.value.get("schema") == DECISION and _token(i.value.get("id")) and \
-                _about(i.value).get("library") == token and len(twice.get(i.value["id"], [])) == 1 and ("decision", i.value["id"]) not in reads:
+                (_about(i.value).get("library") == token or _lesson_hit(lessons, _about(i.value))) and len(twice.get(i.value["id"], [])) == 1 \
+                and ("decision", i.value["id"]) not in reads:
             rep.hard("17.4", f"the decision {i.value['id']!r} is not under read")
+    _lesson_reads(data, token, reg, lessons, leaves, rep)                      # E1 (e): a read row for each lesson addressed to this module
     # rests_on
     held = {}
     for i in leaves:
@@ -2061,7 +2189,8 @@ def _with_inputs(data, inputs, reg, rep):
     if superseded is not None:                          # C8: not_carried is exactly the current items of the old document nothing rests on
         rested = {x.get("id") for it in new_items.values() for x in it.get("rests_on") or [] if isinstance(x, dict) and x.get("input") == sup.get("sha256")}
         want = {i["id"]: i for i in superseded.value.get("items") or [] if isinstance(i, dict) and _isstr(i.get("id"))
-                and i.get("state") == "current" and i.get("legend") is not True and i["id"] not in rested}
+                and i.get("state") == "current" and i.get("legend") is not True and i["id"] not in rested
+                and i["id"] not in new_items}                 # E7: an item that appears again under the same ID is carried, whatever its hash
         have = {x.get("item"): x for x in data.get("not_carried") or [] if isinstance(x, dict)}
         for iid in sorted(want):
             if iid not in have:
@@ -2070,7 +2199,8 @@ def _with_inputs(data, inputs, reg, rep):
                 rep.hard("17.8", f"the text of not_carried {iid!r} is the old item's text")
         for iid in sorted(i for i in have if _isstr(i)):
             if iid not in want:
-                rep.hard("17.8", f"not_carried holds {iid!r}, which is not a current item of the superseded document that nothing rests on")
+                rep.hard("17.8", f"not_carried holds {iid!r}, which is not a current item of the superseded document that nothing rests on"
+                         + (" and does not appear again under the same ID" if iid in new_items else ""))
         every_id = set().union(*held.values()) if held else set()
         for x in have.values():
             if x.get("why") in ("done-by-record", "superseded-by-decision") and x.get("by") not in every_id:
@@ -2148,6 +2278,8 @@ def _with_inputs(data, inputs, reg, rep):
     # causes
     accepts = {_about(a.value).get("item") for a in leaves if a.kind == "record" and a.value.get("schema") == DECISION
                and a.value.get("decision") == "accept" and _principal(a.value.get("by")) == "person"}
+    decided = {_about(a.value).get("item") for a in leaves if a.kind == "record" and a.value.get("schema") == DECISION
+               and a.value.get("decision") in DECISIONS and _principal(a.value.get("by")) == "person"}      # E1 (c): accept or reject
     old_proposed = [p for p in (old or {}).get("proposed") or []]
     for table in ("changes", "proposed"):
         for row in [] if (view and table == "changes") else data.get(table) or []:
@@ -2164,10 +2296,10 @@ def _with_inputs(data, inputs, reg, rep):
                     if not (table == "proposed" and old is not None and row in old_proposed):
                         rep.hard("17.5", f"the cause of {iid!r} is not among the inputs")
                     continue
-                _cause_with_inputs(iid, row, cause, table == "changes", holders, token, old_items, accepts, asked, rep, reg, new_items)
+                _cause_with_inputs(iid, row, cause, table == "changes", holders, token, old_items, accepts, asked, rep, reg, new_items, lessons, decided)
 
 
-def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, accepts, asked, rep, reg=None, new_items=None):
+def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, accepts, asked, rep, reg=None, new_items=None, lessons=(), decided=()):
     r = "17.5"
     kind, ref, change = cause.get("kind"), cause.get("id"), row.get("change")
     docs = [h for h in holders if h.kind == "phase-document"]
@@ -2190,7 +2322,7 @@ def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, acce
         if not recs:
             rep.hard(r, f"the cause of {iid!r} is a decision its input does not hold")
         else:
-            if _about(recs[0]).get("item") != iid or _about(recs[0]).get("library") != token:
+            if (_about(recs[0]).get("item") != iid or _about(recs[0]).get("library") != token) and not _lesson_hit(lessons, _about(recs[0])):
                 rep.hard(r, f"the decision cited for {iid!r} is about another item")
             if applied and _principal(recs[0].get("by")) != "person":
                 rep.hard(r, f"{iid!r} follows a decision that is not a person's: it counts for nothing")
@@ -2207,9 +2339,10 @@ def _cause_with_inputs(iid, row, cause, applied, holders, token, old_items, acce
             if becomes.get("library") != token or (becomes.get("id") and becomes["id"] != iid and applied):
                 rep.hard(r, f"the proposal cited for {iid!r} is for another item")
     elif kind == "lesson":
-        if not any(ref in _held_ids(h, reg) for h in holders if h.kind == "record"):
+        if not any(ref in _held_ids(h, reg) for h in holders if h.kind == "record") and not any(
+                h.hash == inp.hash and ref == it.get("id") for h in holders for inp, it, _ in lessons):
             rep.hard(r, f"the lesson {ref!r} cited for {iid!r} is not in its input")
-        if applied and iid not in accepts:
+        if applied and iid not in accepts and not (ref in decided and any(h.kind == "phase-document" for h in holders)):   # E1 (c): a person's accept of the lesson
             rep.hard(r, f"{iid!r} changed on a lesson with no `person:` decision among the inputs: a judgement is only proposed")
     elif kind == "owner-line":
         texts = [h for h in holders if h.kind == "text"]

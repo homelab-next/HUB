@@ -22,7 +22,9 @@ CASE = "C-0001"
 RULES = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
          "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
          "every-change-has-a-cause", "outcome-never-edits-an-item", "beside-does-not-edit-an-item", "describe-says-17-7", "legend-after-the-work",
-         "no-wording-workaround", "a-view-is-not-a-case-document", "supersede-lists-what-it-left-out", "a-saved-answer-replays-exactly", "checkers-agree", "no-path-machine-or-account")
+         "no-wording-workaround", "a-view-is-not-a-case-document", "supersede-lists-what-it-left-out", "a-saved-answer-replays-exactly",
+         "a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", "a-models-decision-about-a-lesson-counts-for-nothing",
+         "a-catalogue-is-an-input", "phase-help-works", "checkers-agree", "no-path-machine-or-account")
 WORDS = "The report was done, applied and accepted last week."      # the words no checker may read (A2)
 
 
@@ -500,6 +502,160 @@ class Kit:
         problems, notes = self.judged[path]
         return not problems, "; ".join(problems[:3])
 
+    # ---- revision 5
+    LESSON_ID, LESSON_TEXT = "PRP-0001", "Look again at where the weekly figures come from."
+
+    def _lesson_document(self):
+        """The path and the data of a small LEARN-shaped document (E1): one item `for` the module under test, in state `proposed`, as LEARN writes
+        its proposals. It is made here by the kit and handed in as an input."""
+        folder = self.folder("lesson")
+        item = phasedoc.new_item(self.LESSON_ID, "proposal", self.LESSON_TEXT, state="proposed", for_=self.token)
+        row = {"id": self.LESSON_ID, "item": None, "change": "added", "text": self.LESSON_TEXT,
+               "cause": {"kind": "proposal", "input": "1" * 64, "id": "kit-proposal", "name": "proposal.toml"}, "carried": True}
+        item["carried"] = True
+        text = phasedoc.make({"library": "learn", "version": "0.1.0", "case": CASE, "made_at": T1, "headline": "One lesson for the module under test.",
+                              "built_from": [], "revised_from": None, "items": [item], "assumptions": [], "gaps": [], "changes": [],
+                              "proposed": [row], "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []}, strict=False)
+        path = folder / phasedoc.file_name("learn", T1)
+        path.write_text(text, encoding="utf-8")
+        return path, phasedoc.parse(path)[0]["items"][0]
+
+    def _lesson_decision(self, item, decision, by, name, made_at=T2):
+        form = records.form("decision", library="learn", id=item["id"], sha256=item["sha256"])
+        form = form.replace('id = ""   # a plain token', f'id = "kit-{name}"   # a plain token', 1).replace('decision = ""', f'decision = "{decision}"')
+        form = form.replace('reason = ""', 'reason = "not now"' if decision == "reject" else 'reason = ""').replace('by = "person:"', f'by = "{by}"')
+        form = form.replace('made_at = ""', f'made_at = "{made_at}"')
+        path = self.folder("lesson-" + name) / f"{name}.toml"
+        path.write_text(form, encoding="utf-8")
+        return path
+
+    def _lesson_cycle1(self):
+        lesson, item = self._lesson_document()
+        code, path, first = self.document([*self.inputs, lesson], T1, self.folder("lesson-cycle1"))
+        return lesson, item, code, path, first
+
+    def _lesson_row(self, data, lesson, kind="lesson", ident=None):
+        sha = phasedoc.parse(lesson)[0]["sha256"]
+        return [r for r in data["read"] if r["kind"] == kind and r["input"] == sha and r["id"] == (ident or self.LESSON_ID)]
+
+    def _caused_by_lesson(self, data, table="proposed"):
+        return [r for r in data[table] if any(c.get("kind") == "lesson" and c.get("id") == self.LESSON_ID for c in causes(r))]
+
+    def rule_lesson(self):
+        """E1: a lesson (an item `for` this module in a handed-in document, whatever its state) becomes the module's own `proposed` row caused by
+        the lesson, with a `read` row `proposed`; a PERSON's accept of the lesson item applies the change the row proposes (the row goes and the
+        item changes, cause the decision) or, where the module cannot, leaves the row waiting with the effect `nothing-to-change`; a reject
+        removes the row and it is not proposed again while the lesson's hash is unchanged. Both checkers pass every document."""
+        lesson, item, code, path, first = self._lesson_cycle1()
+        if first is None or code not in (0, 3):
+            return False, f"a lesson handed in gave exit {code} and no document"
+        sha = phasedoc.parse(lesson)[0]["sha256"]
+        found = self._lesson_row(first, lesson)
+        if len(found) != 1 or found[0]["effect"] != "proposed":
+            return False, "a lesson for this module is not read with the effect `proposed`: every lesson addressed to it is under `read`"
+        if len(self._caused_by_lesson(first)) != 1:
+            return False, "a lesson for this module is not one `proposed` row whose cause is {kind: lesson, input: the document's hash, id: the item's ID}"
+        if any(r["cause"].get("input") != sha for r in self._caused_by_lesson(first)):
+            return False, "the cause of a row made from a lesson names the lesson's document by its hash"
+        problems, _ = self.judged[path]
+        if problems:
+            return False, "; ".join(problems[:3])
+        if any(c["cause"]["kind"] == "lesson" for c in first["changes"]):
+            return False, "a lesson changed an item by itself: it only proposes"
+        accept = self._lesson_decision(item, "accept", "person:kit", "accept")
+        code, second_path, second = self.document([*self.inputs, lesson, accept, path], T2, self.folder("lesson-accept"))
+        if second is None:
+            return False, f"a person's accept about a lesson gave exit {code} and no document"
+        problems, _ = self.judged[second_path]
+        if problems:
+            return False, "; ".join(problems[:3])
+        row = self._lesson_row(second, lesson)
+        said = [r for r in second["read"] if r["kind"] == "decision" and r["id"] == "kit-accept"]
+        if len(row) != 1 or len(said) != 1:
+            return False, "a person's decision about a lesson, and the lesson, are each under `read`"
+        waiting = self._caused_by_lesson(second)
+        if row[0]["effect"] == "applied":
+            if waiting or not second["changes"] or said[0]["effect"] != "applied":
+                return False, "the accept was read as applied: the row is gone, a `changes` row says what changed, the decision is `applied`"
+        elif row[0]["effect"] == "nothing-to-change":
+            if len(waiting) != 1 or said[0]["effect"] != "nothing-to-change":
+                return False, "an accept the module cannot apply leaves the row waiting and is `nothing-to-change`"
+        else:
+            return False, f"an accept about a lesson is read as {row[0]['effect']}, not applied (or nothing-to-change where the module cannot apply it)"
+        reject = self._lesson_decision(item, "reject", "person:kit", "reject")
+        code, third_path, third = self.document([*self.inputs, lesson, reject, path], T2, self.folder("lesson-reject"))
+        if third is None:
+            return False, f"a person's reject about a lesson gave exit {code} and no document"
+        if self._caused_by_lesson(third) or self._lesson_row(third, lesson)[0]["effect"] != "rejected":
+            return False, "a reject removes the row made from the lesson and the lesson is read as `rejected`"
+        code, fourth_path, fourth = self.document([*self.inputs, lesson, reject, third_path], T3, self.folder("lesson-again"))
+        if fourth is None or self._caused_by_lesson(fourth):
+            return False, "a rejected lesson is proposed again while its hash is unchanged"
+        problems = [*self.judged[third_path][0], *self.judged[fourth_path][0]]
+        return not problems, "; ".join(problems[:3])
+
+    def rule_lesson_model(self):
+        """E1 (d): a `model:` or `persona:` decision about a lesson counts for nothing: it is `read` with the effect `counts-for-nothing`, listed
+        under `unused` with `fault: false`, and the row made from the lesson stays."""
+        lesson, item, code, path, first = self._lesson_cycle1()
+        if first is None:
+            return False, "no document"
+        for by in ("model:kit", "persona:kit"):
+            decision = self._lesson_decision(item, "accept", by, by.split(":")[0])
+            code, second_path, second = self.document([*self.inputs, lesson, decision, path], T2, self.folder("lesson-" + by.split(":")[0] + "-out"))
+            if second is None:
+                return False, f"a decision by {by} about a lesson gave exit {code} and no document"
+            name = by.split(":")[0]
+            said = [r for r in second["read"] if r["kind"] == "decision" and r["id"] == f"kit-{name}"]
+            if len(said) != 1 or said[0]["effect"] != "counts-for-nothing":
+                return False, f"a decision by {by} about a lesson is not `read` with the effect `counts-for-nothing`"
+            if len(self._caused_by_lesson(second)) != 1 or second["changes"]:
+                return False, f"a decision by {by} about a lesson changed something: the row made from the lesson stays"
+            if [r for r in second["read"] if r["kind"] == "lesson" and r["id"] == self.LESSON_ID][0]["effect"] != "proposed":
+                return False, "the lesson stays `proposed` after a decision that counts for nothing"
+            if not any(r["name"] == f"{name}.toml" and r["fault"] is False for r in second["unused"]):
+                return False, f"a decision by {by} about a lesson is not under `unused` with fault: false"
+            problems = self.judged[second_path][0]
+            if problems:
+                return False, "; ".join(problems[:3])
+        return True, ""
+
+    def rule_catalogue(self):
+        """E8: a catalogue snapshot is an input like any other, handed in as a path: it is a row of `built_from` of kind `catalogue`, no fault, the
+        same exit as without it. `--catalogue FILE` is an optional older spelling: where it is accepted it gives the same bytes."""
+        folder = self.folder("catalogue")
+        snapshot = folder / "catalogue.json"
+        snapshot.write_text(json.dumps({"schema": "library-catalogue/1", "library": "hunt", "version": "0.1.0",
+                                        "items": [{"id": "T1059", "text": "a technique"}]}, sort_keys=True), encoding="utf-8")
+        base = self.phase(self.inputs, T1, "--json")[0]
+        code, path, data = self.document([*self.inputs, snapshot], T1, self.folder("catalogue-out"))
+        if data is None or code != base:
+            return False, f"a catalogue handed in as an input gave exit {code} (without it: {base}) and no document" if data is None else \
+                f"a catalogue handed in as an input is not a fault: exit {code}, without it {base}"
+        if not any(r["name"] == "catalogue.json" and r["kind"] == "catalogue" for r in data["built_from"]):
+            return False, "a catalogue handed in is not a row of built_from of kind catalogue"
+        if any(r.get("fault") and "catalogue" in r["name"] for r in data["unused"]):
+            return False, "a catalogue handed in is listed under unused with fault: true"
+        problems = self.judged[path][0]
+        if problems:
+            return False, "; ".join(problems[:3])
+        spelt = self.phase(self.inputs, T1, "--json", "--catalogue", snapshot)
+        if spelt[0] != 2 and spelt[1] != self.phase([*self.inputs, snapshot], T1, "--json")[1]:
+            return False, "`--catalogue FILE` is accepted and does not give the bytes of the catalogue handed in as an input"
+        return True, ""
+
+    def rule_help(self):
+        """E8: `<command> phase --help` prints usage and exits 0, in every module; it makes nothing."""
+        before = sorted(p.name for p in self.work.iterdir())
+        code, out, err = self.call("phase", "--help")
+        if code != 0:
+            return False, f"`phase --help` gave exit {code}, not 0"
+        if "usage" not in out.lower() or "phase" not in out.lower():
+            return False, "`phase --help` does not print usage on standard output"
+        if sorted(p.name for p in self.work.iterdir()) != before:
+            return False, "`phase --help` wrote something"
+        return True, ""
+
     def rule_checkers_agree(self):
         """The independent checker and the library's own agree, for every document the kit made, on problem or none."""
         if self.disagree:
@@ -531,6 +687,11 @@ class Kit:
         return True, ""
 
 
+def causes(row):
+    """The cause of a `changes` or `proposed` row and every cause of its `also`."""
+    return [row["cause"], *row.get("also", [])]
+
+
 def run(command, inputs, work, changed=None, token=None, registry=None, env=None, ask=None):
     """Every rule of 17.2 to 17.10 that can be tried from outside, as a list of Result, in the order of RULES. The token is read
     from `describe --json` unless given. `ask`: the extra words that make a module that asks a sibling ask (for example
@@ -551,7 +712,9 @@ def run(command, inputs, work, changed=None, token=None, registry=None, env=None
              ("beside-does-not-edit-an-item", kit.rule_beside), ("describe-says-17-7", kit.rule_describe), ("legend-after-the-work", kit.rule_legend),
              ("no-wording-workaround", kit.rule_no_workaround), ("a-view-is-not-a-case-document", kit.rule_view),
              ("supersede-lists-what-it-left-out", kit.rule_supersede), ("a-saved-answer-replays-exactly", kit.rule_saved_answer),
-             ("checkers-agree", kit.rule_checkers_agree)]
+             ("a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", kit.rule_lesson),
+             ("a-models-decision-about-a-lesson-counts-for-nothing", kit.rule_lesson_model), ("a-catalogue-is-an-input", kit.rule_catalogue),
+             ("phase-help-works", kit.rule_help), ("checkers-agree", kit.rule_checkers_agree)]
     results = []
     for name, step in steps:
         try:

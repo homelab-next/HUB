@@ -31,6 +31,7 @@ class Input:
     def __init__(self, name, kind, sha=None, value=None, text=None, members=None, why=None, fault=False, children=(),
                  edited_text=False):
         self.name, self.kind, self.sha256, self.value, self.text = name, kind, sha, value, text
+        self.rel = name                    # E4: a member of a folder is named by its path relative to the folder, `/` between the parts
         self.members, self.why, self.fault, self.children, self.edited_text = members, why, fault, list(children), edited_text
 
     def row(self):
@@ -166,31 +167,57 @@ def read_file(path, registry=None):
     return Input(name, "text", sha256_bytes(raw), text=text)
 
 
+MAX_DEPTH = 4                                 # E4: a folder is read to this many levels (a file directly in it is level 1)
+
+
+def _walk(path):
+    """([relative names with `/`, sorted], the number of files deeper than MAX_DEPTH that look like records) of the regular files under a folder.
+    Links are not followed: a link is neither read nor entered."""
+    found, deep = [], 0
+    stack = [(path, "", 1)]
+    while stack:
+        here, prefix, level = stack.pop()
+        try:
+            names = sorted(os.listdir(here))
+        except OSError:
+            continue
+        for name in names:
+            full = here / name
+            if full.is_symlink():
+                continue
+            if full.is_dir():
+                if level < MAX_DEPTH:
+                    stack.append((full, prefix + name + "/", level + 1))
+                else:
+                    deep += sum(1 for _, _, files in os.walk(full) for f in files if f.lower().endswith((".json", ".toml", ".md")))
+            elif full.is_file():
+                found.append(prefix + name)
+    return sorted(found), deep
+
+
 def read_folder(path, registry=None):
+    """A folder is its whole tree (17.4, E4): every readable record under it to depth 4, at most 1000 files, links not followed, each member
+    named by its path relative to the folder with `/`. Its hash is that of the sorted list of [relative name, hash]."""
     path = Path(path)
-    try:
-        names = sorted(os.listdir(path))
-    except OSError:
+    if not os.access(path, os.R_OK | os.X_OK):
         return _unused(path.name, "cannot be read")
-    cut = len(names) > MAX_MEMBERS
+    names, deep = _walk(path)
+    cut = len(names) > MAX_MEMBERS or deep > 0
     children, other, bad = [], 0, 0
     for member in names[:MAX_MEMBERS]:
-        full = path / member
-        if full.is_symlink() or not full.is_file():
-            other += 1
-            continue
-        child = read_file(full, registry)
+        child = read_file(path / member, registry)
+        child.rel = member
         if child.kind in RECORD_KINDS:
             children.append(child)
-        elif child.kind == "unused" and full.suffix.lower() in (".json", ".toml", ".md"):
+        elif child.kind == "unused" and member.lower().endswith((".json", ".toml", ".md")):
             bad += 1
         else:
             other += 1
-    found = Input(path.name, "folder", sha256([[c.name, c.sha256] for c in children]), members=len(children),
+    found = Input(path.name, "folder", sha256(sorted([c.rel, c.sha256] for c in children)), members=len(children),
                   children=children)
     found.why = []
     if cut:
-        found.why.append(f"cut: only the first {MAX_MEMBERS} members were read")
+        found.why.append(f"cut: only the first {MAX_MEMBERS} members, to {MAX_DEPTH} levels deep, were read")
         found.fault = True
     if bad:
         found.why.append(f"{bad} members look like records but cannot be read")
@@ -285,12 +312,12 @@ class Loaded:
         rows = []
         for i in self._all():
             if i.kind == "unused":
-                rows.append({"name": i.name, "why": i.why, "fault": True})
+                rows.append({"name": i.rel, "why": i.why, "fault": True})
             elif i.kind == "folder":
                 rows += [{"name": i.name, "why": why, "fault": why.startswith("cut") or "look like records" in why}
                          for why in i.why]
             if i.edited_text:
-                rows.append({"name": i.name, "why": "its text was edited by hand: the data was used, the text was not",
+                rows.append({"name": i.rel, "why": "its text was edited by hand: the data was used, the text was not",
                              "fault": True})
         return rows
 
