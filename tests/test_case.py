@@ -220,7 +220,8 @@ class Steps(unittest.TestCase):
         code, doc, _ = inproc_json(["loop", "step", case, "--commands", tab, "--made-at", TIMES[2], "--step", "first"])
         self.assertEqual(code, 1)
         self.assertIn("does not allow", doc["error"]["message"])
-        code, doc, _ = inproc_json(["loop", "step", case, "--commands", tab, "--made-at", TIMES[2], "--step", "third"])
+        code, doc, _ = inproc_json(["loop", "step", case, "--commands", tab, "--made-at", TIMES[2], "--step", "third",
+                                        "--owed-anyway", "the notes are not needed here", "--by", "person:lead-1"])
         self.assertEqual(code, 0)
         self.assertEqual(doc["data"]["owed"][0]["what"], "outcomes")
         record = json.loads(sorted((case / "runs").glob("*.json"))[-1].read_text(encoding="utf-8"))
@@ -247,7 +248,7 @@ class Steps(unittest.TestCase):
         names = sorted(p.name for p in (case / "runs").iterdir())
         self.assertEqual(names, ["0001_20261210T090000Z.json", "0002_20261211T090000Z.json"])
         record = json.loads((case / "runs" / names[1]).read_text(encoding="utf-8"))
-        self.assertEqual(sorted(record), sorted(k for k in case_module.RUN_KEYS if k != "problem"))
+        self.assertEqual(sorted(record), sorted(k for k in case_module.RUN_KEYS if k not in ("problem", "owed_anyway")))
         self.assertEqual(record["command"]["arguments"][:2], ["phase", "documents/NOTES_20261210T090000Z.md"])
         self.assertEqual([r["name"] for r in record["inputs"]][:3], ["NOTES_20261210T090000Z.md", "owner.txt", "proposals"])
         self.assertEqual([r["name"] for r in record["outputs"]], ["NOTES_20261211T090000Z.md"])

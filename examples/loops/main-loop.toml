@@ -111,6 +111,6 @@ id = "plans-3"
 name = "make the plan document (plans-3)"
 phase = "plans"
 hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "earlier:learn", "records:decisions"]
-arguments = ["--supersede"]
+argument_files = { "--supersede" = "latest:plans" }
 doer = { role = "operations-role", shape = "person" }
 needs_back = []

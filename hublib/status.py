@@ -22,7 +22,7 @@ def build(case, loop, commands=None):
     if damaged_runs:
         notes.append(f"{len(damaged_runs)} file(s) in runs/ could not be read as run records: " + ", ".join(_s(n, 60) for n in damaged_runs[:5]))
     data = {"case": {"id": case.id, "name": _s(case.meta.get("name")), "opened_at": case.meta.get("opened_at")},
-            "loop": None, "standing": None, "documents": [], "work": [], "needs_a_person": [],
+            "loop": None, "standing": None, "moved_on": None, "documents": [], "work": [], "needs_a_person": [],
             "damaged": {"documents": [_s(n, 100) for n in damaged_docs], "runs": [_s(n, 100) for n in damaged_runs]},
             "runs": len(runs)}
     if loop is not None:
@@ -32,6 +32,14 @@ def build(case, loop, commands=None):
                             "owed": [{"what": r["what"], "by": r["by"], "items": r["items"], "count": r["count"]} for r in answer["owed"]]}
     else:
         notes.append("the loop of the case could not be read: where it stands is not known")
+    for run in reversed(runs):
+        said = run.get("owed_anyway")
+        if isinstance(said, dict):
+            data["moved_on"] = {"step": _s(run.get("step"), 60), "made_at": _s(run.get("made_at"), 30), "reason": _s(said.get("reason")),
+                                "by": _s(said.get("by"), 100) or None, "by_is": "a stated claim, not checked",
+                                "owed": [{"what": _s(o.get("what"), 30), "items": [_s(i, 60) for i in o.get("items", [])[:10]]}
+                                         for o in run.get("owed", []) if isinstance(o, dict)][:5]}
+            break
     newest = {}
     for doc in docs:
         newest[doc.token] = doc
@@ -55,6 +63,8 @@ def build(case, loop, commands=None):
 
 
 def text_of(data):
+    """The page, in this order: the loop and where it stands; what is owed and by whom; the last time work owed was moved on from; rows that
+    need a person (newest document first); the newest document of each module; asked, done, left."""
     lines = [f"case {data['case']['id']}: {data['case']['name']} (opened {data['case']['opened_at']})"]
     loop = data["loop"]
     standing = data["standing"]
@@ -70,8 +80,29 @@ def text_of(data):
             lines.append("next: done")
         else:
             lines.append("next: nothing may run yet")
-            for row in standing["owed"]:
-                lines.append("  " + owed_module.say(row) + f": {row['count']} item(s)")
+    lines.append("")
+    lines.append("what is owed and by whom:")
+    if standing and standing["owed"]:
+        for row in standing["owed"]:
+            lines.append("  " + owed_module.say(row) + f": {row['count']} item(s)")
+            lines += [f"    {i['id']}  {i['text']}" for i in row["items"][:10]]
+            if row["count"] > min(len(row["items"]), 10):
+                lines.append(f"    ... and {row['count'] - min(len(row['items']), 10)} more")
+    else:
+        lines.append("  nothing")
+    moved = data["moved_on"]
+    if moved:
+        lines.append("")
+        lines.append("moved on with work owed (the last time):")
+        lines.append(f"  step {moved['step']}, made at {moved['made_at']}, by {moved['by'] or 'nobody named'} (a stated claim, not checked)")
+        lines.append(f"  reason: {moved['reason']}")
+        lines += [f"  owed then: {o['what']}: {', '.join(o['items'])}" for o in moved["owed"]]
+    lines.append("")
+    lines.append("open rows that need a person, newest document first:")
+    if data["needs_a_person"]:
+        lines += [f"  {r['document']}  {r['id']}  {r['text']}" for r in data["needs_a_person"]]
+    else:
+        lines.append("  none")
     lines.append("")
     lines.append("newest document of each module:")
     if data["documents"]:
@@ -86,10 +117,4 @@ def text_of(data):
             lines += [f"    left  {i['id']}  {i['text']}" for i in row["left_items"]]
     else:
         lines.append("  nothing is asked of anyone yet")
-    lines.append("")
-    lines.append("open rows that need a person, newest document first:")
-    if data["needs_a_person"]:
-        lines += [f"  {r['document']}  {r['id']}  {r['text']}" for r in data["needs_a_person"]]
-    else:
-        lines.append("  none")
     return "\n".join(lines) + "\n"

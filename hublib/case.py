@@ -22,7 +22,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]{0,99}")
 DOCUMENT = re.compile(r"([A-Z0-9]{2,16})_([0-9]{8}T[0-9]{6}Z)\.md")
 # every key each schema holds (docs/contract.md says each one; a test holds the two together)
 CASE_KEYS = ("schema", "id", "name", "opened_at", "part17_revision", "part17_patch", "loop")
-RUN_KEYS = ("schema", "case", "seq", "step", "phase", "made_at", "command", "exit", "asked", "inputs", "outputs", "modules", "doer", "owed",
+RUN_KEYS = ("schema", "case", "seq", "step", "phase", "made_at", "command", "exit", "asked", "inputs", "outputs", "modules", "doer", "owed", "owed_anyway",
             "notes", "problem")
 INDEX_KEYS = ("schema", "case", "files", "cut")
 RECORD_FOLDERS = ("outcomes", "issues", "decisions", "proposals", "notices", "ledgers")

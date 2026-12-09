@@ -347,6 +347,7 @@ one printable line where it is shown, no path leaves the case folder, a link is 
 | `modules` | per module the call checked: `{version, part17_revision, part17_patch}` as its `describe --json` said |
 | `doer` | the step's doer as a table of `role` and `shape`, or null |
 | `owed` | what the loop still owed when the step was run because a person named it with `--step`: rows of `what` (outcomes, ledger or decisions) and `items` (their IDs); `[]` when nothing was |
+| `owed_anyway` | present only when `owed` is not empty: `{reason, by, by_is}`: the reason given with `--owed-anyway` (one line, 1 to 200 characters), who says so (`--by`, a `person:`, `model:` or `persona:` principal, or null) and `by_is`, which says that this is a stated claim and is not checked |
 | `notes` | at most five lines the command printed on standard error, one line each, with no place on this machine |
 | `problem` | present only when the call failed: why, in one line |
 

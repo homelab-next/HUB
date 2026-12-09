@@ -1,7 +1,7 @@
 """The loop record (docs/slice-2.md, section 3): a `loadout-record/1` of kind `loop`, read as hostile data.
 
 LOADOUT defines the record; this reads it and no second format. A step carries LOADOUT's own keys (name, action, sop, item, inputs, outputs,
-waits_for, stop_condition, gate) and, for HUB, `id`, `phase`, `hand_in`, `arguments`, `doer`, `needs_back`, `ask` and `next`. A loop file
+waits_for, stop_condition, gate) and, for HUB, `id`, `phase`, `hand_in`, `arguments`, `argument_files`, `doer`, `needs_back`, `ask` and `next`. A loop file
 never names a command: a key that looks like one, and any key this does not know, is a refusal (unknown is read as the most cautious).
 """
 
@@ -16,14 +16,15 @@ SCHEMA, KIND = "loadout-record/1", "loop"
 TOP_KEYS = {"schema", "id", "kind", "title", "version", "replaces", "tags", "defaults", "gap_notes", "created", "content_hash", "review_date",
             "reference_checks", "trigger", "automation_mode", "steps"}
 LOADOUT_STEP = ("name", "action", "sop", "item", "inputs", "outputs", "waits_for", "stop_condition", "gate")
-HUB_STEP = ("id", "phase", "hand_in", "arguments", "doer", "needs_back", "ask", "next")
+HUB_STEP = ("id", "phase", "hand_in", "arguments", "argument_files", "doer", "needs_back", "ask", "next")
 COMMANDISH = {"command", "cmd", "exec", "execute", "run", "shell", "argv", "executable", "script", "program", "args", "env"}
 SHAPES = ("person", "single-agent", "curated-swarm", "graph")
 NEEDS = ("outcomes", "ledger", "decisions")
 STEP_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,59}")
 SLOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]{0,99}")
 RUNNER_OWNED = {"--case", "--made-at", "--out", "--context", "--json", "--ask", "--help", "-h"}
-STEPS_CAP, RULES_CAP, ARGS_CAP = 50, 40, 40
+STEPS_CAP, RULES_CAP, ARGS_CAP, FILES_CAP = 50, 40, 40, 10
+OPTION = re.compile(r"--[A-Za-z0-9][A-Za-z0-9-]{0,39}")
 RULES = ("own-latest", "latest", "inputs", "catalogues", "records", "ledger", "earlier")
 
 
@@ -34,8 +35,9 @@ class LoopError(Exception):
 
 
 class Step:
-    def __init__(self, ident, phase, hand_in, arguments, doer, needs_back, ask, follow):
+    def __init__(self, ident, phase, hand_in, arguments, doer, needs_back, ask, follow, argument_files=None):
         self.id, self.phase, self.hand_in, self.arguments = ident, phase, hand_in, arguments
+        self.argument_files = argument_files or {}          # {option: (rule text, parsed rule)}
         self.doer, self.needs_back, self.ask, self.next = doer, needs_back, ask, follow
 
 
@@ -117,6 +119,24 @@ def _step(raw, number, problems):
         for argument in arguments:
             if not _text(argument) or "/" in argument or "\\" in argument or argument.startswith("~") or argument.split("=")[0] in RUNNER_OWNED:
                 problems.append(f"{where}: an argument is one line, holds no path, and is not one the runner gives itself ({safe_id(argument)})")
+    files = {}
+    given = raw.get("argument_files", {})
+    if not (isinstance(given, dict) and len(given) <= FILES_CAP):
+        problems.append(f"{where}: argument_files is a table of at most {FILES_CAP} options, each with one hand_in rule")
+    else:
+        fixed = {a.split("=")[0] for a in arguments if isinstance(a, str)}
+        for option, rule in given.items():
+            parsed = parse_rule(rule)
+            if not (isinstance(option, str) and OPTION.fullmatch(option) and option not in RUNNER_OWNED):
+                problems.append(f"{where}: {safe_id(option)} is not an option name for argument_files: `--` and a plain token, not one the runner gives itself")
+            elif option in fixed:
+                problems.append(f"{where}: {option} is in arguments and in argument_files")
+            elif parsed is None:
+                problems.append(f"{where}: {option}: {safe_id(rule)} is not a hand_in rule")
+            elif parsed[0] == "records" or parsed in (("catalogues", "*"), ("ledger", "blank")):
+                problems.append(f"{where}: {option}: {rule} cannot resolve to one file; name a document, an input, a catalogue or ledger:latest")
+            else:
+                files[option] = (rule, parsed)
     doer = raw.get("doer")
     if doer is not None:
         if not (isinstance(doer, dict) and set(doer) == {"role", "shape"} and _text(doer["role"], 100) and doer["shape"] in SHAPES):
@@ -138,7 +158,7 @@ def _step(raw, number, problems):
         problems.append(f"{where}: next is a list of step ids")
         follow = None
     return Step(ident, module["token"] if module else None, rules, list(arguments) if isinstance(arguments, list) else [], doer, list(needs),
-                dict(ask), follow)
+                dict(ask), follow, files)
 
 
 def read(source):

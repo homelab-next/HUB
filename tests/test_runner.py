@@ -18,6 +18,7 @@ LOOP = REPO / "examples" / "loops" / "main-loop.toml"
 EXPECTED = REPO / "tests" / "loop" / "expected" / "case"
 OPENED = "2026-12-09T09:00:00Z"
 ORDER = ("s2t1", "goals1", "plans1", "eval1", "learn1", "s2t2", "goals2", "plans2", "eval2", "learn2", "goals3", "plans3")
+OWED_REASON, OWED_BY = "The step with no outcome is a known gap; the guide may still be made.", "person:lead-1"
 MODULES = {"s2t": "strat2task", "goals": "goalslib", "plans": "planslib", "eval": "evallib", "learn": "learnlib"}
 STAND_IN = '''"""A tiny stand-in for a module's command: `describe --json` says what it is told; nothing else is done."""
 import json
@@ -107,6 +108,8 @@ class StandInTests(unittest.TestCase):
             "an absolute path": base.replace('"inputs:strategy"', '"inputs:/etc"', 1),
             "a path in an argument": base.replace('"--rows-from", "plans"', '"--rows-from", "../plans"', 1),
             "an argument the runner owns": base.replace('"--rows-from", "plans"', '"--out", "x"', 1),
+            "an option for a file that is not one": base.replace('{ "--supersede" = "latest:plans" }', '{ "supersede" = "latest:plans" }', 1),
+            "a file rule that is a folder": base.replace('{ "--supersede" = "latest:plans" }', '{ "--supersede" = "records:outcomes" }', 1),
             "an unknown phase": base.replace('phase = "s2t"', 'phase = "nosuch"', 1),
             "an unknown key": base.replace('phase = "s2t"', 'phase = "s2t"\nrun_this = "x"', 1),
             "an unknown rule": base.replace('"inputs:strategy"', '"files:strategy"', 1),
@@ -133,7 +136,7 @@ class StandInTests(unittest.TestCase):
         self.assertEqual((record["schema"], record["kind"], len(record["steps"])), ("loadout-record/1", "loop", 12))
         self.assertIsNone(re.search(r"^(command|shell|run|exec)\b", text, re.M))
         for step in record["steps"]:
-            self.assertEqual(set(step) - {"id", "name", "phase", "hand_in", "arguments", "doer", "needs_back", "waits_for"}, set())
+            self.assertEqual(set(step) - {"id", "name", "phase", "hand_in", "arguments", "argument_files", "doer", "needs_back", "waits_for"}, set())
 
 
 @unittest.skipIf(run_loop.beside(), run_loop.beside() or "")
@@ -226,7 +229,8 @@ class Proof(unittest.TestCase):
         cls.say["after-outcomes-1"] = cls.next("after-outcomes-1")
         cls.refused_without_step = cls.hub("loop", "step", cls.case, "--commands", cls.table, "--made-at", T["eval1"])
         # a person names the next step although one outcome is still owed: the run record says what was owed
-        cls.ok("loop", "step", cls.case, "--commands", cls.table, "--made-at", T["eval1"], "--step", "eval-1")
+        cls.ok("loop", "step", cls.case, "--commands", cls.table, "--made-at", T["eval1"], "--step", "eval-1",
+              "--owed-anyway", OWED_REASON, "--by", OWED_BY)
         cls.made = [d.name for d in sorted((cls.case / "documents").glob("*.md"))]
         cls.say["after-guide"] = cls.next("after-guide")
         eval1 = cls.case / "documents" / next(n for n in cls.made if n.startswith("EVAL_20261217"))
@@ -340,10 +344,11 @@ class Proof(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.case / "documents").iterdir()), sorted(p.name for p in EXPECTED.iterdir()))
 
     # Nine of the twelve documents are byte-identical to tests/loop/expected/case/. Three are not, and each for one reason that is the
-    # runner doing what the spec says (docs/slice-2.md, section 3) and not the script's quirk: the script hands EVAL 2 and PLANS 3 the outcomes
-    # of cycle 1 and of cycle 2 as TWO folders (`outcomes`, `outcomes-2`) and PLANS 3 the ledger and the lessons of cycle 1, while the case keeps
-    # every record of one kind in ONE folder and `ledger:latest` is the newest ledger. LEARN 2 rests on EVAL 2. The names of the inputs that
-    # differ are asserted, so that nothing else can hide behind the three.
+    # runner doing what the spec says (docs/slice-2.md, section 3, and "Differences from the script's walk") and not the script's quirk: the
+    # script hands EVAL 2 and PLANS 3 the outcomes of cycle 1 and of cycle 2 as TWO folders (`outcomes`, `outcomes-2`) and PLANS 3 the ledger of
+    # cycle 1, while the case keeps every record of one kind in ONE folder and `ledger:latest` is the newest ledger. LEARN 2 rests on EVAL 2.
+    # The names of the inputs that differ are asserted, so that nothing else can hide behind the three. The supersede argument of PLANS 3
+    # (`--supersede` with the file) is NOT one of the reasons: it is the script's, and a test below says so.
     IDENTICAL = 9
     DIFFER = {"EVAL_20270105T090000Z.md": {"outcomes", "outcomes-2"},
               "LEARN_20270106T090000Z.md": {"EVAL_20270105T090000Z.md", "ledger-2.toml"},      # the ledger is filled against EVAL 2 of the case
@@ -381,7 +386,40 @@ class Proof(unittest.TestCase):
         self.assertIn("documents/PLANS_20261212T090000Z.md", err)
         self.assertNotIn("Traceback", err)
 
+    def test_the_supersede_option_of_the_third_plan_names_the_same_file_as_the_script(self):
+        mine = run_loop.read_json(self.case / "documents" / "PLANS_20261223T110000Z.md")["arguments"]
+        theirs = run_loop.read_json(EXPECTED / "PLANS_20261223T110000Z.md")["arguments"]
+        self.assertEqual(mine, theirs)
+        self.assertEqual(mine["supersede"], "PLANS_20261222T110000Z.md")
+        run = next(r for r in self.records() if r["step"] == "plans-3")
+        self.assertEqual(run["command"]["arguments"][-2:], ["--supersede", "documents/PLANS_20261222T110000Z.md"])
+
     # ---- status
+    def page(self):
+        code, text, err = self.hub("case", "status", self.case)
+        self.assertEqual(code, 0, err)
+        return text
+
+    def test_the_status_page_reads_in_the_order_the_loop_what_is_owed_who_is_needed_the_newest_documents_and_the_work(self):
+        text = self.page()
+        heads = ["loop loop.main-loop", "what is owed and by whom:", "moved on with work owed", "open rows that need a person, newest document first:",
+                 "newest document of each module:", "asked, done, left"]
+        places = [text.index(h) for h in heads]
+        self.assertEqual(places, sorted(places), text)
+        rows = text[places[3]:places[4]]
+        times = re.findall(r"[A-Z0-9]+_(\d{8}T\d{6}Z)\.md", rows)
+        self.assertTrue(times)
+        self.assertEqual(times, sorted(times, reverse=True))                     # newest document first
+
+    def test_the_last_override_is_on_the_page_with_its_reason_and_who_said_so(self):
+        text = self.page()
+        self.assertIn(f"reason: {OWED_REASON}", text)
+        self.assertIn(OWED_BY, text)
+        self.assertIn("a stated claim, not checked", text)
+        moved = json.loads(self.hub("case", "status", self.case, "--json")[1])["data"]["moved_on"]
+        self.assertEqual((moved["step"], moved["reason"], moved["by"]), ("eval-1", OWED_REASON, OWED_BY))
+        self.assertEqual(moved["owed"], [{"what": "outcomes", "items": [self.steps1[run_loop.NO_OUTCOME]]}])
+
     def test_status_shows_the_newest_document_of_each_module_and_what_is_left(self):
         code, out, err = self.hub("case", "status", self.case, "--json")
         self.assertEqual(code, 0, err)

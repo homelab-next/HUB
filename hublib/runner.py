@@ -13,7 +13,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from . import case as case_module, handin, owed as owed_module, phasedoc, registry as registry_module
+from . import case as case_module, handin, owed as owed_module, phasedoc, records, registry as registry_module
 from .canon import dumps
 from .text import is_one_line, is_time, one_line, shown, safe_id
 
@@ -149,6 +149,40 @@ def check_versions(commands, tokens, root):
     return found, problems
 
 
+def phase_options(commands, token, root):
+    """The set of option names (`--x`) the module's `describe --json` lists for its `phase` verb, or None when it lists none or says nothing."""
+    res = run_limited(need(commands, token) + ["describe", "--json"], root, environment(root), 60, DESCRIBE_OUT)
+    try:
+        said = phasedoc.loads(res.out.decode("utf-8")) if not res.problem and res.code in (0, 3) else None
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        said = None
+    verbs = said.get("commands") if isinstance(said, dict) and isinstance(said.get("commands"), list) else []
+    for verb in verbs:
+        if isinstance(verb, dict) and verb.get("name") == "phase" and isinstance(verb.get("arguments"), list):
+            names = {"--" + a for a in verb["arguments"] if isinstance(a, str)}
+            return names or None
+    return None
+
+
+def argument_files(case, step, docs, commands):
+    """([option, relative path] pairs, [notes]) for the `argument_files` of a step. Raises Stop(1) when a rule resolves to nothing or to
+    several files, or names an option the module's describe does not list for its phase verb."""
+    if not step.argument_files:
+        return [], []
+    pairs, notes = [], []
+    listed = phase_options(commands, step.phase, case.root)
+    for option, rule, paths in handin.resolve_files(case, step, docs):
+        if len(paths) != 1:
+            raise Stop(1, f"step {step.id}: {option} is given by the rule {rule}, which resolves to " +
+                       ("no file" if not paths else f"{len(paths)} files") + ": one file is needed, so the step was not run")
+        if listed is None:
+            notes.append(f"{option} is not checked: {step.phase} lists no options for its phase verb")
+        elif option not in listed:
+            raise Stop(1, f"step {step.id}: {step.phase} does not list {option} for its phase verb: the step was not run")
+        pairs.append((option, paths[0]))
+    return pairs, notes
+
+
 def version_stop(problems):
     return Stop(1, "the modules are not on the same part 17 revision and patch: nothing was run", *problems)
 
@@ -203,10 +237,14 @@ def _outputs(case, step, made_at, res, before):
     return doc, extra, None
 
 
-def do_step(case, loop, commands, made_at, want=None, ask=None, context=None, modules=None):
+def do_step(case, loop, commands, made_at, want=None, ask=None, context=None, modules=None, owed_anyway=None, by=None):
     """Run one step. Returns the result {step, document, exit, run, notes, owed}. Raises Stop for a refusal (1) or a bad argument (2)."""
     if not is_time(made_at):
         raise Stop(2, "--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller: nothing here reads a clock")
+    if owed_anyway is not None and not (is_one_line(owed_anyway, 200) and owed_anyway):
+        raise Stop(2, "--owed-anyway REASON: the reason is one printable line of 1 to 200 characters")
+    if by is not None and not (owed_anyway is not None and isinstance(by, str) and records.PRINCIPAL.fullmatch(by)):
+        raise Stop(2, "--by PRINCIPAL goes with --owed-anyway and is person:, model: or persona: and a name")
     answer = next_of(case, loop, commands)
     if want is None:
         if answer["answer"] != "run":
@@ -221,6 +259,9 @@ def do_step(case, loop, commands, made_at, want=None, ask=None, context=None, mo
                        (("the allowed steps are " + ", ".join(answer["allowed"])) if answer["allowed"] else "the loop is done"))
         step = loop.by_id[want]
         bypassed = [{"what": r["what"], "items": [i["id"] for i in r["items"]]} for r in answer["owed"]]
+        if bypassed and owed_anyway is None:
+            raise Stop(1, f"{step.id} was not run: work is still owed; do it, or move on with --owed-anyway REASON",
+                       *owed_module.text_of(answer).splitlines())
     if ask is not None and not step.ask.get("path"):
         raise Stop(1, f"step {step.id} does not ask path: the loop does not allow --ask here")
     if ask is not None and not (isinstance(ask, str) and ask and is_one_line(ask, 500)):
@@ -232,7 +273,9 @@ def do_step(case, loop, commands, made_at, want=None, ask=None, context=None, mo
             raise version_stop(problems)
     docs, _ = case.documents()
     inputs = handin.resolve(case, step, docs)
-    arguments = ["phase", *inputs, "--case", case.id, "--made-at", made_at, "--out", "documents", *step.arguments]
+    given, option_notes = argument_files(case, step, docs, commands)
+    arguments = ["phase", *inputs, "--case", case.id, "--made-at", made_at, "--out", "documents", *step.arguments,
+                 *[word for option, path in given for word in (option, path)]]
     actual = [*arguments]
     if ask is not None:
         actual += ["--ask", "path=" + ask]
@@ -250,8 +293,10 @@ def do_step(case, loop, commands, made_at, want=None, ask=None, context=None, mo
     record = {"schema": case_module.RUN, "case": case.id, "seq": seq, "step": step.id, "phase": step.phase, "made_at": made_at,
               "command": {"module": step.phase, "arguments": arguments}, "exit": res.code, "asked": ["path"] if ask is not None else [],
               "inputs": [], "outputs": [], "modules": modules, "doer": step.doer, "owed": bypassed,
-              "notes": [_scrub(case, l) for l in res.err.decode("utf-8", "replace").splitlines() if l.strip()][:5]}
-    for relative in inputs:
+              "notes": (option_notes + [_scrub(case, l) for l in res.err.decode("utf-8", "replace").splitlines() if l.strip()])[:5]}
+    if bypassed:
+        record["owed_anyway"] = {"reason": owed_anyway, "by": by, "by_is": "a stated claim, not checked"}
+    for relative in dict.fromkeys([*inputs, *[path for _, path in given]]):
         kind, digest, members = case_module.hash_of(case.root / relative)
         row = {"name": Path(relative).name, "path": relative, "kind": kind, "sha256": digest}
         if kind == "folder":
@@ -455,6 +500,9 @@ def dry_run(case, verb, want, ask):
     given = handin.resolve(case, step, docs)
     lines = [f"would run {step.id}: {step.phase} phase, handed {len(given)} input(s)"] + [f"  {path}" for path in given]
     lines += [f"  argument {a}" for a in step.arguments]
+    for option, rule, paths in handin.resolve_files(case, step, docs):
+        lines.append(f"  argument {option} {paths[0]}" if len(paths) == 1 else
+                     f"  argument {option}: the rule {rule} resolves to " + ("no file" if not paths else f"{len(paths)} files") + ": the step would be refused")
     if want is not None and answer["owed"]:
         lines += [f"  owed and not yet there: {r['what']}" for r in answer["owed"]]
     return lines

@@ -3,6 +3,8 @@
 A rule that resolves to nothing hands in nothing: it is never an error (the phase states the gap). The order handed in is the order of the
 rules; inside a rule, name order. "Newest" is by `made_at`, then by file name. A path returned is relative to the case, `/` between the parts.
 A link in the case is never handed in.
+
+A step's `argument_files` name an option and a rule: the option is passed with the ONE file the rule resolves to (`resolve_files`).
 """
 
 from . import records
@@ -23,43 +25,54 @@ def ledgers(case):
     return sorted(found, key=lambda row: (row[0], row[1]))
 
 
+def resolve_rule(case, phase, kind, argument, docs):
+    """[relative path] one parsed rule resolves to, in name order: nothing, one path or several."""
+    out = []
+    if kind in ("own-latest", "latest"):
+        mine = newest(docs, phase if kind == "own-latest" else argument)
+        if mine:
+            out.append(f"documents/{mine[-1].name}")
+    elif kind == "earlier":
+        mine = newest(docs, argument)
+        if len(mine) >= 2:
+            out.append(f"documents/{mine[-2].name}")
+    elif kind == "inputs":
+        here = case.root / "inputs" / argument
+        if not here.is_symlink() and (here.is_file() or case.has_files(f"inputs/{argument}")):
+            out.append(f"inputs/{argument}")
+    elif kind == "catalogues":
+        for name, _ in case.plain_files("catalogues"):
+            if argument == "*" or name == argument or name.rsplit(".", 1)[0] == argument:
+                out.append(f"catalogues/{name}")
+    elif kind == "records":
+        if case.has_files(f"records/{argument}"):
+            out.append(f"records/{argument}")
+    elif kind == "ledger" and argument == "latest":
+        found = ledgers(case)
+        if found:
+            out.append(found[-1][2])
+    return out
+
+
 def resolve(case, step, docs):
     """[relative path] handed to a step, in the order of its rules, without a path twice."""
     out = []
-
-    def put(path):
-        if path not in out:
-            out.append(path)
-
     for _, (kind, argument) in step.hand_in:
-        if kind == "own-latest":
-            mine = newest(docs, step.phase)
-            if mine:
-                put(f"documents/{mine[-1].name}")
-        elif kind == "latest":
-            mine = newest(docs, argument)
-            if mine:
-                put(f"documents/{mine[-1].name}")
-        elif kind == "earlier":
-            mine = newest(docs, argument)
-            if len(mine) >= 2:
-                put(f"documents/{mine[-2].name}")
-        elif kind == "inputs":
-            here = case.root / "inputs" / argument
-            if not here.is_symlink() and (here.is_file() or case.has_files(f"inputs/{argument}")):
-                put(f"inputs/{argument}")
-        elif kind == "catalogues":
-            for name, _ in case.plain_files("catalogues"):
-                if argument == "*" or name == argument or name.rsplit(".", 1)[0] == argument:
-                    put(f"catalogues/{name}")
-        elif kind == "records":
-            if case.has_files(f"records/{argument}"):
-                put(f"records/{argument}")
-        elif kind == "ledger" and argument == "latest":
-            found = ledgers(case)
-            if found:
-                put(found[-1][2])
+        for path in resolve_rule(case, step.phase, kind, argument, docs):
+            if path not in out:
+                out.append(path)
     return out
+
+
+def resolve_files(case, step, docs):
+    """[(option, rule text, [relative path of each FILE it resolves to])] for the `argument_files` of a step, in the order of the table.
+    A folder is not a file: a rule that resolves to a folder resolves to no file."""
+    found = []
+    for option, (text, (kind, argument)) in step.argument_files.items():
+        paths = [p for p in resolve_rule(case, step.phase, kind, argument, docs)
+                 if (case.root / p).is_file() and not (case.root / p).is_symlink()]
+        found.append((option, text, paths))
+    return found
 
 
 def decisions_about(case, registry):

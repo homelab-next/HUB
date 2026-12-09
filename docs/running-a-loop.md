@@ -60,8 +60,10 @@ hub case add work/cases/C-DEMO issues issues/iss-1.toml
 hub loop next work/cases/C-DEMO
 ```
 
-When one step still has no outcome, `next` names exactly that step. The loop does not go on by itself. A person may decide to go on anyway and
-name the step: `hub loop step CASE --made-at TIME --step eval-1`. The run record then says what was owed when it was run.
+When one step still has no outcome, `next` names exactly that step. The loop does not go on by itself, and `hub loop step --step ID` refuses too
+(exit 1, listing what is owed). A person may decide to go on anyway, and must say why:
+`hub loop step CASE --made-at TIME --step eval-1 --owed-anyway "the reason, one line" --by person:NAME`. The run record then holds what was
+owed, the reason and who said so (a stated claim, not checked), and `hub case status` shows the last such choice. `hub loop run` never does this.
 
 After the guide of EVAL the ledger is owed: the scorer fills the blank ledger (`eval ledger new GUIDE --made-at TIME`), and it is handed in with
 `hub case add CASE ledgers ledger-1.toml`. After the lessons of LEARN a decision is owed on each proposal: `hub decision new LESSONS-DOCUMENT ITEM`,
@@ -74,8 +76,9 @@ hub case status work/cases/C-DEMO
 hub case replay work/cases/C-DEMO --commands commands.toml --out replay
 ```
 
-`status` is one page: where the loop stands, the newest document of each module, what was asked, done and left, what is owed and by whom, and the
-open rows that need a person. A case with nothing in it reads fine, and so does one with a damaged file (it is counted and noted; exit 0).
+`status` is one page, in this order: the loop and where it stands; what is owed and by whom; the last time a person moved on with work owed
+(only if there was one); the open rows that need a person, newest document first; the newest document of each module; and what was asked,
+done and left. A case with nothing in it reads fine, and so does one with a damaged file (it is counted and noted; exit 0).
 
 `replay` runs every recorded phase command again, in order, into a new folder, laying out for each step exactly the files it was handed (by the
 names and hashes in `runs/`), and compares bytes with the case. Exit 0 means every document is identical; exit 1 names each file that differs.

@@ -39,6 +39,8 @@ def add_parsers(sub, common, Parser):
     step.add_argument("--made-at", action="append")
     step.add_argument("--step")
     step.add_argument("--ask", help="path=COMMAND: the command that is PATH's planner (plans only)")
+    step.add_argument("--owed-anyway", metavar="REASON", help="with --step: run it although work is owed; the reason (one line, 1 to 200 characters) is recorded")
+    step.add_argument("--by", metavar="PRINCIPAL", help="with --owed-anyway: who says so (person:, model: or persona: and a name); recorded as a claim")
     run = loop.add_parser("run", parents=[common, commands, dry], help="repeat step while next says run")
     run.add_argument("case")
     run.add_argument("--made-at", action="append")
@@ -106,7 +108,7 @@ def run(args, as_json, fail, done):
         if full == "loop step":
             if not args.made_at or len(args.made_at) != 1:
                 raise runner.Stop(2, "--made-at is needed once: a file name needs a time, and nothing here reads a clock")
-            got = runner.do_step(case, loop, commands, args.made_at[0], args.step, _ask(args.ask), args.context)
+            got = runner.do_step(case, loop, commands, args.made_at[0], args.step, _ask(args.ask), args.context, None, args.owed_anyway, args.by)
             text = f"ran {got['step']}: {got['document']}\n" + "".join(f"owed when it was run: {o['what']}\n" for o in got["owed"])
             return done(full, got, text, as_json)
         if full == "loop run":

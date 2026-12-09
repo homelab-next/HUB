@@ -39,7 +39,7 @@ Commands:
 | `hub case new --store DIR --id ID --loop FILE [--name TEXT] [--opened-at TIME]` | makes the folder; refuses an ID that exists |
 | `hub case add CASE KIND FILE...` | copies a file or folder into `inputs/`, `catalogues/` or a `records/` folder, checked first where a checker exists; never overwrites |
 | `hub case index CASE` | rebuilds `index.json`: every file, its kind, its hash (the reader's own file hash of 17.4), the run that made it |
-| `hub case status CASE [--json]` | one page: the loop and where it stands; the newest document of each module; what was asked, what is done, what is left (from the newest plan and the outcomes: `hub missing`); what is owed and by whom; open rows that need a person, newest document first |
+| `hub case status CASE [--json]` | one page, in this order: the loop and where it stands; what is owed and by whom; the last time a person moved on with work owed (only if there was one); open rows that need a person, newest document first; the newest document of each module; what was asked, what is done, what is left (from the newest plan and the outcomes: `hub missing`) |
 | `hub case replay CASE --out DIR` | runs every recorded phase command again, in order, into DIR, and compares bytes with the case; exit 0 identical, 1 different (each difference named) |
 
 - `CASE` is a path to the case folder.
@@ -65,6 +65,7 @@ Per step:
 | `phase` | the module token in the registry (`s2t`, `goals`, `plans`, `eval`, `learn`) |
 | `hand_in` | list of rules, each resolved against the case at run time (below) |
 | `arguments` | list of fixed arguments passed through as given (`--rows-from`, `plans`; `--period`, words) |
+| `argument_files` | optional table `{"--supersede": "earlier:plans", "--incorporate": "latest:plans"}`: an option that must NAME a file of the case, and the `hand_in` rule that says which (below) |
 | `doer` | `{role, shape}`: who does the work the document describes; `shape` is `person`, `single-agent`, `curated-swarm` or `graph`. HUB records it and shows it under "owed by"; it starts nothing |
 | `needs_back` | list: what must be in the case before the NEXT step may run: `outcomes` (every `acts` item of this step's document has an outcome or `not-applicable`: `hub missing` is empty), `ledger` (a filled ledger that passes the form check), `decisions` (no row of this step's document still waits for a decision), or empty |
 | `ask` | `{token: true}`: sibling commands the hub may supply. Only `plans` asking `path` (17.10). The command itself comes from the hub's argument or the overlay, never from the loop file |
@@ -80,18 +81,36 @@ Per step:
 | `catalogues:<token>` or `catalogues:*` | the snapshot(s) under `catalogues/` |
 | `records:<kind>` | the folder `records/<kind>/` if it holds anything |
 | `ledger:latest`, `ledger:blank` | the newest filled ledger; nothing (the step makes a blank one) |
-| `earlier:<token>` | the document before the newest of that module (for supersede and incorporate, with the argument naming it) |
+| `earlier:<token>` | the document before the newest of that module (to be NAMED by an option, give it to `argument_files`) |
 
 - "Newest" is by `made_at`, then by file name. A rule that resolves to nothing hands in nothing; the phase states
   the gap. It is never an error.
 - The order handed in is the order of the rules; inside a rule, name order.
+
+`argument_files`:
+
+- The key is an option name: `--` and a plain token (letters, digits, `-`), not one the runner gives itself (`--case`, `--made-at`, `--out`,
+  `--context`, `--json`, `--ask`), and not also in `arguments`. The loop reader refuses anything else, naming the step.
+- The value is a `hand_in` rule that must resolve to exactly one FILE: the loop reader refuses `records:*`, `catalogues:*` and `ledger:blank`,
+  which cannot, and the runner refuses a rule that resolves to nothing, to several files, or to a folder. A refusal of the step is exit 1,
+  names the step, the option and the rule, and says what it resolved to; nothing is run and no run record is written (as with the version
+  check).
+- The runner passes `OPTION <file>`, after the fixed `arguments`, in the order of the table. The file is NOT added to the files handed in; it is
+  handed in positionally only if a `hand_in` rule says so. PLANS's supersede needs both (the plan is named twice: `tests/loop/run_loop.py` hands
+  the earlier plan in and gives `--supersede` the same plan), so the shipped loop's `plans-3` has `own-latest` and
+  `argument_files = { "--supersede" = "latest:plans" }`: at that point the newest plan is cycle 2's, which is what the script supersedes.
+- The option must be one the module's `describe --json` lists for its `phase` verb (`arguments`, without the `--`). If the module lists none for
+  that verb, the option is accepted and the run record's `notes` say it was not checked. If it lists some and this is not one, the step is
+  refused (exit 1) before it is run.
+- The run record holds the option and the file in `command.arguments` and the file among the `inputs` (once), so a replay lays it out.
+- A bare flag with no file (`arguments = ["--supersede"]`) is still an argument passed through as given.
 
 A loop for the five-module main loop is shipped as an example (`examples/loops/`), with invented content only.
 
 ## 4. The runner
 
     hub loop next CASE [--json]          what is owed next and by whom; changes nothing
-    hub loop step CASE --made-at TIME [--step ID] [--ask path=COMMAND] [--context DIR]
+    hub loop step CASE --made-at TIME [--step ID [--owed-anyway REASON [--by PRINCIPAL]]] [--ask path=COMMAND] [--context DIR]
     hub loop run CASE --made-at TIME... | --made-at-from FILE [--until ID]
 
 - `next` answers from the case alone: the last run, the loop, and what `needs_back` still lacks. Its answers:
@@ -99,7 +118,12 @@ A loop for the five-module main loop is shipped as an example (`examples/loops/`
 - `step` resolves `hand_in`, runs `<command> phase` for the step's module as a fresh process with `--case`,
   `--made-at`, `--out` the case's `documents/`, files the document, writes the run record, rebuilds the index. With
   `--step` it runs that step if the loop's `next` allows it from where the case stands; otherwise it refuses (exit 1)
-  and says what is allowed.
+  and says what is allowed. **Moving on with something owed is a stated choice.** If work is owed (`needs_back` of the last step) `--step`
+  refuses too (exit 1), listing what is owed, unless `--owed-anyway REASON` is given: one printable line of 1 to 200 characters (else exit 2).
+  `--by PRINCIPAL` (`person:`, `model:` or `persona:` and a name, as everywhere in the family; else exit 2; only with `--owed-anyway`) says who
+  chose. The run record keeps what was owed (`owed`) and `owed_anyway` = `{reason, by, by_is}`; `by` is a stated claim and is not checked, and
+  the record says so. `hub case status` shows the last such record under "moved on with work owed". `hub loop run` has no such option and never
+  overrides: it stops at what is owed.
 - `run` repeats `step` while `next` says `run`. It stops, exit 0, at the first thing owed, and prints it. It takes one
   time per step it may run (`--made-at` repeated, or a file of times); it never invents one.
 - How a module's command is found: the registry's token and, beside it, the hub's own table of commands
@@ -119,11 +143,33 @@ What an agent may choose among is the loop's `next` lists.
 ## 5. Proof
 
 `tests/loop/` today walks one story through the five real libraries with a script. The proof of this slice is the
-same story run through `hub case` and `hub loop` with a shipped loop file: the twelve documents are byte-identical
-to `tests/loop/expected/case/`, `hub case replay` reports identical, `hub loop next` says the right thing at each
+same story run through `hub case` and `hub loop` with a shipped loop file: the twelve documents are made, nine of them
+byte-identical to `tests/loop/expected/case/` and three differing for the reasons in the note below, `hub case replay` reports identical, `hub loop next` says the right thing at each
 stop (outcomes owed after the plan, naming the step with none; the ledger owed after the guide; a decision owed in
 cycle 2), and the version check stops a loop when a stand-in module reports another patch. Where the siblings are
 not beside the repository the test is skipped with its reason printed.
+
+### Differences from the script's walk
+
+Nine of the twelve documents are byte for byte those of `tests/loop/expected/case/`. Three are not: EVAL 2, PLANS 3 and LEARN 2. The proof
+test names, for each, exactly which inputs differ, and nothing else differs but what those inputs write into the document (their rows, and the
+data line that holds them). The `--supersede` argument of PLANS 3 is the script's (the same plan, by name); it is no part of the difference.
+
+- **One folder per record kind.** The script keeps the outcomes of cycle 1 and of cycle 2 in two folders (`outcomes`, `outcomes-2`) and hands
+  EVAL 2 and PLANS 3 both. The case keeps every record of a kind in one folder (`records/outcomes`, 11 files), and `records:outcomes` hands that
+  folder in. EVAL 2 and PLANS 3 therefore name one input folder where the script's name two (a different folder hash and member count).
+- **The newest ledger.** `ledger:latest` is the newest filled ledger, so PLANS 3 is handed the ledger of cycle 2; the script hands it the one of
+  cycle 1. No rule names an earlier ledger.
+- **LEARN's second document rests on EVAL's second.** The ledger of cycle 2 is filled against EVAL 2 of the case, and EVAL 2 differs from the
+  script's by its inputs, so LEARN 2 names another EVAL document and another ledger (different hashes; same words).
+
+Why the runner's reading stands: the case is the one source of truth, and a person, an agent and `hub case replay` all read the same
+folders. A split of the records by cycle is the doer's bookkeeping, which the loop does not know, and a case that keeps one folder cannot
+be wrong about where a record is. Each outcome and issue names the item it is about, by the library, the id and the item's hash, so a record of
+cycle 1 does not apply to an item of cycle 2's plan (PLANS 3 says so itself: "a folder none of whose records this module used"); handing the
+whole folder in loses nothing and says nothing false. The newest ledger is the latest scoring of the work, which is what a plan that starts
+afresh should rest on; asking for an older one is a choice a person can make by giving that ledger a rule of its own, and no rule for it is
+added here. The three differences are asserted by name in `tests/test_runner.py`, so none of them can hide another.
 
 ## 6. Later in this slice (each its own build, in this order)
 
