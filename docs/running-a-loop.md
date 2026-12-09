@@ -137,11 +137,11 @@ direction (orient check orient-20270111T090000Z):
   note  not-converging  STEP-0013  priority 3  the two newest progress records on this item both answer no
 
 gaps a person can close:
-  LEARN_20270106T090000Z.md  GAP-no-item-plans  1 issues for plans name no library item, so the lead names none. To close it: name the item in each issue
+  LEARN_20270106T090000Z.md  GAP-no-item-plans  1 issue for plans names no library item, so the lead names none. To close it: name the item in each issue
   LEARN_20270106T090000Z.md  GAP-why-no-value  no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
   LEARN_20270106T090000Z.md  GAP-why-plans-credential-store-reads  credential-store-reads of plans: not done, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
   EVAL_20270105T090000Z.md  GAP-issue-plans-1b228e90  Issue, no item (unclear): The weekly check has no agreed owner. To close it: read it
-  EVAL_20270105T090000Z.md  GAP-nointent  no intent was handed in for these rows To close it: hand in the goal, effect or objective document its plan item rests on, or a Strat2Task-style document that names the task's objective
+  EVAL_20270105T090000Z.md  GAP-nointent  no intent was handed in for these rows, which have an outcome To close it: hand in the goal, effect or objective document its plan item rests on, or a Strat2Task-style document that names the task's objective
   EVAL_20270105T090000Z.md  GAP-novalue  no value was recorded for these measures To close it: hand in an outcome or a Strat2Task-style outcome that records a value
   EVAL_20270105T090000Z.md  GAP-score  Score the ledger: no row has a score. To close it: [a command: see the document], then fill it
   S2T_20261222T090000Z.md  GAP-parent-effect  Records with no effect above them: nothing says what they serve To close it: link each to an effect
@@ -248,7 +248,7 @@ The loop waits for: Every step of the plan has an outcome, or a reason there is 
 
 ## The document to work from
 
-The document is `copies/PLANS_20261212T090000Z.md` (data hash 458c3416cd40); it is a copy, byte for byte. What it says of each item is below, so you need not open it.
+The document is `copies/PLANS_20261212T090000Z.md` (data hash c5af4e16dc37); it is a copy, byte for byte. What it says of each item is below, so you need not open it.
 
 ## What is owed
 
@@ -361,7 +361,7 @@ a name is shown as itself only when it is one plain token. In the story the fold
 an item the brief did not ask for, an outcome for the step with no outcome that carries a stale hash, a plain note, a link and a file with a hostile name. As printed:
 
 ```
-take-back for plans-1, brief brf-4a4c3fa87673
+take-back for plans-1, brief brf-b6f5daed55ff
   x-ce77e0c4784a7a2d  set aside: its name is not one plain token (a hidden name, a separator or `..` is never accepted)
   iss-c1-owner.toml  filed as an issue in records/issues  (by person:operations-role)
   iss-c1-owners.toml  filed as an issue in records/issues  (by person:operations-role)
