@@ -10,7 +10,6 @@ import os
 import re
 import socket
 import subprocess
-import sys
 import threading
 from pathlib import Path
 
@@ -121,27 +120,11 @@ def need(commands, token):
     return commands[token]
 
 
-TEST_ONLY = "HUB_TEST_ONLY_EXPECT_PART17"        # the ONE way a call can expect an older revision: set by the tests while the five libraries are behind
-TEST_ONLY_WORDS = {"5.2": (5, 2)}                # ... and only this word is read; anything else leaves the check as it is
-
-
-def expected_part17():
-    """(revision, patch) a module must report. This hub's own, always, unless the environment of a TEST names the one older pair `5.2` in
-    `HUB_TEST_ONLY_EXPECT_PART17`. The name is long and says what it is, the value must be exactly `5.2`, the hub then says so on standard
-    error at every check, and no command line option reaches it: there is no `--allow-mismatch` (docs/slice-2.md, section 4)."""
-    word = os.environ.get(TEST_ONLY)
-    if word in TEST_ONLY_WORDS:
-        print(f"hub: note: {TEST_ONLY} is set: modules are expected at part 17 {word}, not at this hub's {phasedoc.REVISION}.{phasedoc.PATCH}; "
-              "this is for the tests only", file=sys.stderr)
-        return TEST_ONLY_WORDS[word]
-    return (phasedoc.REVISION, phasedoc.PATCH)
-
-
-def check_versions(commands, tokens, root, expected=None):
-    """({token: {version, part17_revision, part17_patch}}, [problems]): `describe --json` of each module against this spine. `expected`: the
-    (revision, patch) to hold them to (a test passes one); else `expected_part17()`."""
+def check_versions(commands, tokens, root):
+    """({token: {version, part17_revision, part17_patch}}, [problems]): `describe --json` of each module against this spine, which they must equal in
+    revision and patch. Nothing a caller passes or sets changes what is expected."""
     found, problems = {}, []
-    expected = expected or expected_part17()
+    expected = (phasedoc.REVISION, phasedoc.PATCH)
     reg = registry_module.default()
     for token in sorted(tokens):
         argv = need(commands, token) + ["describe", "--json"]

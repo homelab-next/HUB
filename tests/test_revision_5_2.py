@@ -230,7 +230,7 @@ class Fixes(Both):
         self.assertIn("H7 the clarifications 17.12.45 to 17.12.50", CONTRACT)
 
     def test_the_patch_is_2_the_revision_stays_5_and_the_decision_and_the_contract_say_so(self):
-        self.assertEqual((phasedoc.REVISION, phasedoc.PATCH, describe.build()["part17_patch"]), (6, 0, 0))          # revision 6 has moved on; 5.2 stays written down
+        self.assertEqual((phasedoc.REVISION, phasedoc.PATCH, describe.build()["part17_patch"]), (6, 1, 1))          # revision 6 has moved on; 5.2 stays written down
         self.assertIn("## Revision 5.2 of part 17, 2026-12-08", DECISIONS)
         for n in range(1, 8):
             self.assertIn(f"**H{n}.", DECISIONS.split("## Revision 5.2 of part 17, 2026-12-08")[1])

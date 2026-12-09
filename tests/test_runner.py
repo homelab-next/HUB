@@ -12,7 +12,7 @@ import sys
 import tomllib
 import unittest
 
-from hublib import runner
+from hublib import phasedoc, runner
 
 from .loop import run_loop
 from .support import REPO, run, tmp, write
@@ -40,7 +40,7 @@ sys.exit(2)
 
 def env_with_siblings():
     folders = [str(REPO)] + [str(run_loop.BESIDE / folder) for folder, _ in {**run_loop.LIBRARIES}.values()]
-    return {"PYTHONPATH": ":".join(folders), **run_loop.hub_env()}
+    return {"PYTHONPATH": ":".join(folders)}
 
 
 def commands_file(folder):
@@ -59,7 +59,7 @@ def names(text):
 class StandInTests(unittest.TestCase):
     """The version check and the refusals, with no sibling beside the repository."""
 
-    def case(self, loop_text=None, token_patch=None, revision=6):
+    def case(self, loop_text=None, token_patch=None, revision=phasedoc.REVISION):
         work = tmp(self)
         loop = LOOP if loop_text is None else write(work, "loop.toml", loop_text)
         store = work / "store"
@@ -67,19 +67,20 @@ class StandInTests(unittest.TestCase):
         code, out, err = hub("case", "new", "--store", store, "--id", "C-1", "--loop", loop, "--opened-at", OPENED)
         self.assertEqual(code, 0, err)
         script = write(work, "standin.py", STAND_IN)
-        patches = {"s2t": 0, "goals": 0, "plans": 0, "eval": 0, "learn": 0, **(token_patch or {})}
+        patches = {t: phasedoc.PATCH for t in ("s2t", "goals", "plans", "eval", "learn")}
+        patches.update(token_patch or {})
         table = "\n".join(f'{t} = ["{sys.executable}", "{script}", "{t}", "{revision}", "{p}"]' for t, p in patches.items()) + "\n"
         return store / "cases" / "C-1", write(work, "commands.toml", table)
 
     def test_a_module_that_reports_another_patch_stops_the_loop_and_is_named(self):
-        case, table = self.case(token_patch={"learn": 3})
+        case, table = self.case(token_patch={"learn": phasedoc.PATCH + 2})
         for argv in (("loop", "run", case, "--commands", table, "--made-at", "2026-12-10T09:00:00Z"),
                      ("loop", "step", case, "--commands", table, "--made-at", "2026-12-10T09:00:00Z")):
             with self.subTest(argv[1]):
                 code, out, err = hub(*argv)
                 self.assertEqual(code, 1, err)
                 self.assertIn("learn", err)
-                self.assertIn("patch 3", err)
+                self.assertIn(f"patch {phasedoc.PATCH + 2}", err)
                 self.assertNotIn("Traceback", err)
         self.assertEqual(sorted(p.name for p in (case / "documents").iterdir()), [])
         self.assertEqual(sorted(p.name for p in (case / "runs").iterdir()), [])
@@ -90,20 +91,15 @@ class StandInTests(unittest.TestCase):
         self.assertEqual(code, 1, err)
         self.assertIn("revision 5", err)
 
-    def test_the_test_only_switch_expects_5_2_and_only_5_2_and_says_so(self):
+    def test_no_environment_value_or_option_changes_what_is_expected(self):
         case, table = self.case(revision=5, token_patch={t: 2 for t in ("s2t", "goals", "plans", "eval", "learn")})
-        env = {runner.TEST_ONLY: "5.2"}
-        code, out, err = hub("loop", "step", case, "--commands", table, "--made-at", "2026-12-10T09:00:00Z", env=env)
-        self.assertNotIn("reports part 17", err)
-        self.assertIn("for the tests only", err)
-        for word in ("5.1", "6.0", "yes", ""):                     # any other word leaves the check as it is
-            code, out, err = hub("loop", "step", case, "--commands", table, "--made-at", "2026-12-10T09:00:00Z", env={runner.TEST_ONLY: word})
-            self.assertEqual(code, 1, word)
+        for env in ({"HUB_TEST_ONLY_EXPECT_PART17": "5.2"}, {"HUB_EXPECT_PART17": "5.2"}):
+            code, out, err = hub("loop", "step", case, "--commands", table, "--made-at", "2026-12-10T09:00:00Z", env=env)
+            self.assertEqual(code, 1)
             self.assertIn("reports part 17", err)
-        self.assertNotIn(runner.TEST_ONLY, " ".join(run(["loop", "run", "--help"])[1:]))      # no option names it
 
     def test_the_version_check_names_every_module_that_differs(self):
-        case, table = self.case(token_patch={"learn": 3, "eval": 1})
+        case, table = self.case(token_patch={"learn": phasedoc.PATCH + 2, "eval": phasedoc.PATCH + 1})
         code, out, err = hub("loop", "run", case, "--commands", table, "--made-at", "2026-12-10T09:00:00Z", "--json")
         self.assertEqual(code, 1)
         problems = json.loads(out)["error"]["problems"]
@@ -598,7 +594,8 @@ class Proof(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}", i["sha256"]) for i in run["inputs"]))
         self.assertEqual([o["name"] for o in run["outputs"]], ["PLANS_20261212T090000Z.md"])
         self.assertEqual(sorted(run["modules"]), ["eval", "goals", "learn", "plans", "s2t"])
-        self.assertEqual({m["part17_patch"] for m in run["modules"].values()}, {2})
+        reported = {(m["part17_revision"], m["part17_patch"]) for m in run["modules"].values()}
+        self.assertEqual(reported, {(phasedoc.REVISION, phasedoc.PATCH)})          # the modules agree with each other and with this hub
 
     def test_the_index_lists_every_file_with_its_kind_hash_and_run(self):
         data = json.loads((self.case / "index.json").read_text(encoding="utf-8"))

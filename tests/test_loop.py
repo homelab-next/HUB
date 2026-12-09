@@ -198,7 +198,7 @@ class Loop(unittest.TestCase):
                 doc = data(self.d[label])
                 rows = [i for i in doc["items"] if i["kind"] == "row" and i["state"] == "current"]
                 [gap] = [g for g in doc["gaps"] if g["id"] == "GAP-nointent"]
-                bare = sorted(i["id"] for i in rows if "Intent" not in [b["label"] for b in i["beside"]])
+                bare = sorted(i["id"] for i in rows if "Intent grade" not in [b["label"] for b in i["beside"]])
                 self.assertEqual(sorted(gap["items"]), bare)
                 self.assertTrue(bare and len(bare) < len(rows))
                 self.assertIn(f"ROW-plans-{self.step_of[run_loop.NO_OUTCOME]}", bare)
@@ -233,7 +233,7 @@ class Loop(unittest.TestCase):
         missed, anyway = self.step_of[run_loop.INTENT_MISSED], self.step_of[run_loop.INTENT_MET_ANYWAY]
         [lead] = [i for i in learn if i["kind"] == "lead" and i["text"].startswith(f"{missed} of plans was done, and it did not serve the intent")]
         self.assertEqual((lead.get("for"), lead.get("asks"), lead["state"]), ("plans", "attention", "current"))
-        self.assertIn("Intent", [b["label"] for b in lead["beside"]])
+        self.assertIn("Intent grade", [b["label"] for b in lead["beside"]])
         [lead2] = [i for i in learn if i["kind"] == "lead" and i["text"].startswith(f"The intent of {anyway} of plans was met without this work")]
         self.assertEqual((lead2.get("for"), lead2.get("asks")), ("plans", "attention"))
         [prop] = [i for i in learn if i["kind"] == "proposal" and i["text"] == f"Look at retiring {anyway}: its intent was met without it"]
@@ -398,6 +398,13 @@ class Loop(unittest.TestCase):
         self.assertEqual(rows["dec-c2-below"]["effect"], "counts-for-nothing")
         self.assertEqual(rows["dec-c2-owner"]["effect"], "applied")
         self.assertNotIn("under", rows["dec-c2-owner"])
+
+    def test_revision_6_a_delegates_decision_a_never_restraint_stops_counts_for_nothing(self):
+        self.need_revision_6()
+        row = self.read_rows("plans-2")["dec-c2-restrained"]
+        self.assertEqual(row["effect"], "counts-for-nothing")
+        self.assertNotIn("under", row)
+        self.assertEqual(self.read_rows("plans-2")["dec-c2-owner"]["effect"], "applied")          # the owner's counts whatever the restraint says
 
     def test_revision_6_the_whole_walk_still_replays_byte_for_byte(self):
         self.need_revision_6()

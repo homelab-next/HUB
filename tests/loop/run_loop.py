@@ -60,11 +60,11 @@ INTENT_WHY = {INTENT_MISSED: "The hunt ran and its report is filed, but it did n
               INTENT_MET_ANYWAY: "The scheduled tasks the goal worried about were found and explained by the hunt, so none had to be removed."}
 
 
-# ---- the ONE switch between the walk as it is today (part 17 revision 5.2) and the walk of revision 6 --------------------------------------
-# `revision_6()` is true only when every one of the five libraries reports part 17 revision 6 in its own `describe --json`. While any reports
-# revision 5, the walk runs exactly as before, the hub is told (through the environment of the TEST, `HUB_TEST_ONLY_EXPECT_PART17=5.2`, which
-# no command line option reaches) to hold the libraries to 5.2, and every assertion of revision 6 is skipped with `pending_reason()`.
-TEST_ONLY = "HUB_TEST_ONLY_EXPECT_PART17"
+# ---- the ONE switch: the walk runs only against libraries at THIS hub's part 17 revision AND patch ----------------------------------------------
+# `behind()` names every library whose own `describe --json` does not report the revision and the patch of this hub (`phasedoc.REVISION`, `.PATCH`).
+# While any is behind, `beside()` says so and the walk, and every test that needs it, is skipped with that printed reason (the hub's version check
+# would refuse the loop anyway: nothing here bends it). When none is behind the walk is the walk of this revision, and `tests/loop/expected/`
+# (made with the walk of revision 5.2, never since) must be made again before the comparisons with it run: `revision_6()` is true then.
 _REPORTED = {}
 
 
@@ -83,32 +83,36 @@ def reported():
     return dict(_REPORTED)
 
 
-def still_at_5():
-    """The names of the libraries that do not yet report revision 6."""
-    return [LIBRARIES[t][0] for t, said in reported().items() if not said or said[0] != 6]
-
-
-def revision_6():
-    return not still_at_5()
+def behind():
+    """['NAME at R.P', ...]: the libraries that do not report this hub's part 17 revision and patch."""
+    from hublib import phasedoc
+    want = (phasedoc.REVISION, phasedoc.PATCH)
+    return [f"{LIBRARIES[t][0]} at {'?' if not said else f'{said[0]}.{said[1]}'}" for t, said in reported().items() if said != want]
 
 
 def pending_reason():
-    """The printed reason the revision-6 assertions are skipped, or "" when they run."""
-    behind = still_at_5()
-    return f"part 17 revision 6 walk skipped: still at revision 5: {', '.join(behind)}" if behind else ""
+    """The printed reason the walk is skipped, or "" when it runs."""
+    from hublib import phasedoc
+    late = behind()
+    return f"part 17 revision {phasedoc.REVISION} patch {phasedoc.PATCH} walk skipped: libraries behind this hub: {', '.join(late)}" if late else ""
 
 
-def hub_env():
-    """The environment the hub is given for the walk: the test-only expectation of 5.2 while any library is behind, else nothing added."""
-    return {} if revision_6() else {TEST_ONLY: "5.2"}
+def revision_6():
+    """True when no library is behind: the walk is this revision's, and the 5.2 comparisons with `tests/loop/expected/` wait for it to be made again."""
+    return not behind()
 
 
-# what revision 6 adds to the second cycle (docs/revision-6.md, section 8): a list, a level, a delegate's decision that counts, one below the level
+# what revision 6 adds to the second cycle (docs/revision-6.md, section 8): a list, a level, a delegate's decision that counts, one below the level,
+# one that a `never` restraint stops
 LIST = {"schema": "hub-actions/1", "id": "ACTIONS-0001", "issued_by": "person:owner", "made_at": "2026-12-09T09:00:00Z", "levels": ["routine", "raised"],
         "action": [{"id": "ACT-01", "what": "Accept a lesson that plans a step first", "decision": "accept", "library": "plans", "change": "plan-first",
                     "role": "loop-manager", "from_level": "routine", "tell": "now", "checked_by": "hub decide check"},
                    {"id": "ACT-02", "what": "Accept a lesson that adds a prerequisite", "decision": "accept", "library": "plans", "change": "add-prerequisite",
-                    "role": "loop-manager", "from_level": "raised", "tell": "after", "checked_by": "hub decide check"}]}
+                    "role": "loop-manager", "from_level": "raised", "tell": "after", "checked_by": "hub decide check"},
+                   {"id": "ACT-03", "what": "Accept a lesson that adds a prerequisite, at once", "decision": "accept", "library": "plans", "change": "add-prerequisite",
+                    "role": "loop-manager", "from_level": "routine", "tell": "now", "checked_by": "hub decide check"}],
+        "restraint": [{"id": "RST-01", "what": "No delegate adds a prerequisite to a plan", "library": "plans", "change": "add-prerequisite", "never": True,
+                       "checked_by": "hub decide check"}]}
 LEVEL = {"schema": "hub-level/1", "id": "LEVEL-0001", "level": "routine", "set_by": "person:owner", "made_at": "2026-12-09T10:00:00Z"}
 
 
@@ -121,7 +125,7 @@ def beside():
     for token, (folder, module) in {**LIBRARIES, **CATALOGUES}.items():
         if not (BESIDE / folder / module / "__main__.py").is_file():
             return f"{folder} is not beside the repository ({BESIDE / folder / module}): the loop is not run"
-    return None
+    return pending_reason() or None
 
 
 def read_json(path):
@@ -170,7 +174,7 @@ class Walk:
             folder, module = {**LIBRARIES, **CATALOGUES}[token]
             repo = BESIDE / folder
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(repo), "LC_ALL": "C",
-               "TZ": "UTC", "HOME": str(self.root), **(hub_env() if token == "hub" else {})}
+               "TZ": "UTC", "HOME": str(self.root)}
         command = [sys.executable, "-B", "-m", module, *map(str, argv)]
         began = time.monotonic()
         try:
@@ -391,6 +395,7 @@ def walk(root):
         # about the prerequisite is made under ACT-02, which needs the raised level: it counts for nothing (the owner's decision on it counts)
         w.record_check(w.decision(learn1, w.model_lesson, "dec-c2-delegate", "accept", MODEL, "2026-12-21T10:30:00Z", dec, under=under("ACT-01")))
         w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-below", "accept", MODEL, "2026-12-21T10:45:00Z", dec, under=under("ACT-02")))
+        w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-restrained", "accept", MODEL, "2026-12-21T10:50:00Z", dec, under=under("ACT-03")))
         os.remove(dec / "dec-c2-model.toml")                       # the old, unlisted model decision is replaced by the delegated one
         more = [auth]
     s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1, dec, *w.cats3, *more], T["s2t2"], cycle=2)
