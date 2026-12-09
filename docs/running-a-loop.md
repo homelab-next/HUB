@@ -231,7 +231,9 @@ The folder holds `brief.md` (one page), `forms/` (a blank form for every record 
 `hub-brief/1`, for a harness that lives outside the hub) and `copies/` (the document to work from, and the loadout for the role if the case holds one under
 `inputs/loadout/`, byte for byte). `--out DIR` writes a second copy of the folder to hand over whole. `hub loop next` names the brief once it is written, and says how to
 write one before. The status page lists a brief under `handed out` while the loop has not moved past its step and something is still owed for it. The page of the brief,
-as written for the plans step of the story (a person):
+as written for the plans step of the story (a person). It carries what the document says of each item (its goal, its why, its detail and its rows), the words a
+`result` may take, the case's name and, where the loop file states `waits_for` words, those words; it says that who the folder goes to is not the hub's to say, and that no time is
+set by the hub otherwise:
 
 ````markdown
 # Brief: plans-1, for operations-role (person)
@@ -240,38 +242,91 @@ This page is for a person at a desk. Nothing here starts you or asks anything of
 
 ## What is asked
 
-Step `plans-1`: make the plan document (plans-1). This brief is for the role `operations-role`.
-The role is a claim: nothing checks it until records come back, and then each record's maker is set beside it.
+Case `C-LOOP`, step `plans-1`: make the plan document (plans-1). This brief is for the role `operations-role`, which is a claim: nothing checks it until records come back, and then each record's maker is set beside it.
+Who this folder goes to is not the hub's to say.
 The loop waits for: Every step of the plan has an outcome, or a reason there is none.
 
 ## The document to work from
 
-Work from `copies/PLANS_20261212T090000Z.md` (data hash 458c3416cd40b56c73229fd68003f0a1d1927d698313130ff4b2765ddf8ecb08). It is a copy, byte for byte, of the document of the case.
+The document is `copies/PLANS_20261212T090000Z.md` (data hash 458c3416cd40); it is a copy, byte for byte. What it says of each item is below, so you need not open it.
 
 ## What is owed
 
-- `STEP-0005` (outcome): LSASS Memory (hunt:T1003.001)  [hash 74d479d06a0d32a4789ea37218845cc58c50ea69018487bf9ab9cedcd168bd8d]
-- `STEP-0004` (outcome): User Account Management (harden:M1018)  [hash a46a0b520dd5125e6fe50aca9452ebe24ebd1bbaa2554fd02c133b51ae0cd73c]
-- `STEP-0006` (outcome): Record count at the weekly check  [hash 6ebd2f3fe97494525098d1af84daffac2e9cafa86eef47538993e900bbfcf0af]
-- `STEP-0002` (outcome): Scheduled Task (hunt:T1053.005)  [hash 7188f5fe382c0f058fab764bf4114737d16cf5138d3b80664f6890f846226b17]
-- `STEP-0001` (outcome): Scheduled Task (clear:T1053.005)  [hash 3699bb14112f935f2b30b2982f01be702a34423ad9b17e3b0063f0dba05f09fc]
-- `STEP-0003` (outcome): Record count at the weekly check  [hash c008278f3e4b4606e1d3341cae4a296096c1e0705c288aa72ccf04d92e58aa1e]
-- `STEP-0008` (outcome): Local Account (hunt:T1136.001)  [hash cabe25cd43fc0e2dcb59b24ba870bd01dcdd07ab45393abb42cbf830f31231c0]
-- `STEP-0007` (outcome): Privileged Account Management (harden:M1026)  [hash 833a4cb2967f593872ba08b15b6700060bc2b47f5d7d246e2fa53639525a3d45]
-- `STEP-0009` (outcome): Record count at the weekly check  [hash bb9b5c50e5b72272e678484fa3d9099ad020b91a8f18780f90a050593f023454]
+- `STEP-0005` (outcome, hash 74d479d06a0d): LSASS Memory (hunt:T1003.001)
+  - Goal: By the end of the first quarter of 2027: A standard account cannot read the credential store on a workstation. [GOAL-LOE-0002-E-02]
+  - Why: hand it to HUNT next, if no outcome beside it says done: GOAL-LOE-0002-E-02 concerns hunt:T1003.001, and the hunt catalogue holds it
+  - Detail: hunt:T1003.001
+  - Module: HUNT
+  - Role: Infrastructure Support; Threat Analysis
+  - Order: 3×5 + 2×4 − 1×2 = 21; mini-loop 1 of 4
+- `STEP-0004` (outcome, hash a46a0b520dd5): User Account Management (harden:M1018)
+  - Goal: By the end of the first quarter of 2027: A standard account cannot read the credential store on a workstation. [GOAL-LOE-0002-E-02]
+  - Why: hand it to HARDEN next, if no outcome beside it says done: GOAL-LOE-0002-E-02 concerns harden:M1018, and the harden catalogue holds it
+  - Detail: harden:M1018
+  - Module: HARDEN
+  - Role: Infrastructure Support
+  - Order: 3×5 + 2×4 − 1×2 = 21; mini-loop 3 of 4; after STEP-0005
+- `STEP-0006` (outcome, hash 6ebd2f3fe974): Record count at the weekly check
+  - Goal: By the end of the first quarter of 2027: A standard account cannot read the credential store on a workstation. [GOAL-LOE-0002-E-02]
+  - Why: hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0002-E-02 has a measure to record
+  - Detail: measure:credential-store-reads
+  - Module: EVAL
+  - Order: 3×5 + 2×4 − 1×2 = 21; after the mini-loop
+- `STEP-0002` (outcome, hash 7188f5fe382c): Scheduled Task (hunt:T1053.005)
+  - Goal: By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]
+  - Why: hand it to HUNT next, if no outcome beside it says done: GOAL-LOE-0001-E-01 concerns hunt:T1053.005, and the hunt catalogue holds it
+  - Detail: hunt:T1053.005
+  - Module: HUNT
+  - Role: Threat Analysis
+  - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 1 of 4
+- `STEP-0001` (outcome, hash 3699bb14112f): Scheduled Task (clear:T1053.005)
+  - Goal: By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]
+  - Why: hand it to CLEAR next, if no outcome beside it says done: GOAL-LOE-0001-E-01 concerns clear:T1053.005, and the clear catalogue holds it
+  - Detail: clear:T1053.005
+  - Module: CLEAR
+  - Role: Incident Response
+  - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 2 of 4
+- `STEP-0003` (outcome, hash c008278f3e4b): Record count at the weekly check
+  - Goal: By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]
+  - Why: hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0001-E-01 has a measure to record
+  - Detail: measure:unexplained-scheduled-tasks
+  - Module: EVAL
+  - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); after the mini-loop
+- `STEP-0008` (outcome, hash cabe25cd43fc): Local Account (hunt:T1136.001)
+  - Goal: By the end of the first quarter of 2027: A new local account on a workstation is noticed within a day. [GOAL-LOE-0002-E-03]
+  - Why: hand it to HUNT next, if no outcome beside it says done: GOAL-LOE-0002-E-03 concerns hunt:T1136.001, and the hunt catalogue holds it
+  - Detail: hunt:T1136.001
+  - Module: HUNT
+  - Role: Threat Analysis
+  - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 1 of 4
+- `STEP-0007` (outcome, hash 833a4cb2967f): Privileged Account Management (harden:M1026)
+  - Goal: By the end of the first quarter of 2027: A new local account on a workstation is noticed within a day. [GOAL-LOE-0002-E-03]
+  - Why: hand it to HARDEN next, if no outcome beside it says done: GOAL-LOE-0002-E-03 concerns harden:M1026, and the harden catalogue holds it
+  - Detail: harden:M1026
+  - Module: HARDEN
+  - Role: no task names it
+  - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 3 of 4
+- `STEP-0009` (outcome, hash bb9b5c50e5b7): Record count at the weekly check
+  - Goal: By the end of the first quarter of 2027: A new local account on a workstation is noticed within a day. [GOAL-LOE-0002-E-03]
+  - Why: hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0002-E-03 has a measure to record
+  - Detail: measure:unnoticed-local-accounts
+  - Module: EVAL
+  - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); after the mini-loop
 
 ## What to hand back
 
-- `STEP-0005`: a `phase-outcome/1` on `forms/outcome-STEP-0005.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0005.toml`; a progress check on `forms/progress-STEP-0005.toml` as often as you like
-- `STEP-0004`: a `phase-outcome/1` on `forms/outcome-STEP-0004.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0004.toml`; a progress check on `forms/progress-STEP-0004.toml` as often as you like
-- `STEP-0006`: a `phase-outcome/1` on `forms/outcome-STEP-0006.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0006.toml`; a progress check on `forms/progress-STEP-0006.toml` as often as you like
-- `STEP-0002`: a `phase-outcome/1` on `forms/outcome-STEP-0002.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0002.toml`; a progress check on `forms/progress-STEP-0002.toml` as often as you like
-- `STEP-0001`: a `phase-outcome/1` on `forms/outcome-STEP-0001.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0001.toml`; a progress check on `forms/progress-STEP-0001.toml` as often as you like
-- `STEP-0003`: a `phase-outcome/1` on `forms/outcome-STEP-0003.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0003.toml`; a progress check on `forms/progress-STEP-0003.toml` as often as you like
-- `STEP-0008`: a `phase-outcome/1` on `forms/outcome-STEP-0008.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0008.toml`; a progress check on `forms/progress-STEP-0008.toml` as often as you like
-- `STEP-0007`: a `phase-outcome/1` on `forms/outcome-STEP-0007.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0007.toml`; a progress check on `forms/progress-STEP-0007.toml` as often as you like
-- `STEP-0009`: a `phase-outcome/1` on `forms/outcome-STEP-0009.toml`; if something got in the way, a `phase-issue/1` on `forms/issue-STEP-0009.toml`; a progress check on `forms/progress-STEP-0009.toml` as often as you like
-Every record is its own file. Fill the blanks; leave the item and its hash as they are.
+Fill the form for each item, one file per record, and leave the item and its hash as they are.
+Besides the outcome you may add an issue (`forms/issue-*`) when something got in the way and a progress check (`forms/progress-*`) as often as you like.
+A `result` is one of: done, done-differently, partly, not-done, not-applicable. `what` is one line and is required for done-differently and partly.
+- `STEP-0005`: `forms/outcome-STEP-0005.toml`
+- `STEP-0004`: `forms/outcome-STEP-0004.toml`
+- `STEP-0006`: `forms/outcome-STEP-0006.toml`
+- `STEP-0002`: `forms/outcome-STEP-0002.toml`
+- `STEP-0001`: `forms/outcome-STEP-0001.toml`
+- `STEP-0003`: `forms/outcome-STEP-0003.toml`
+- `STEP-0008`: `forms/outcome-STEP-0008.toml`
+- `STEP-0007`: `forms/outcome-STEP-0007.toml`
+- `STEP-0009`: `forms/outcome-STEP-0009.toml`
 
 ## What you may decide yourself
 
@@ -280,7 +335,7 @@ nothing: every decision is the owner's.
 ## Rules that apply
 
 - needs_back: nothing may run after this step while what it names is owed  [checked by hub loop next]
-- doer.role: the role this brief is for is a claim: nothing checks it until records come back, and then each record's maker is set beside it  [checked by hub doer back]
+- doer.role: the makers of the records that come back are set beside the role  [checked by hub doer back]
 - doer.shape: the shape of the doer is a request: nothing checks it  [advisory: checked by nothing]
 
 ## Your loadout

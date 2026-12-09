@@ -127,6 +127,34 @@ class Brief(unittest.TestCase):
         self.assertIn("make the plan", text)
         self.assertIn("Every step of the plan has an outcome.", text)
 
+    def test_the_page_is_enough_to_work_from_the_item_its_lines_the_words_of_a_result_and_the_case_and_no_time_but_the_loops(self):
+        s = Doing(self)
+        s.brief()
+        text = (s.case / "briefs" / "only_20261212T100000Z" / "brief.md").read_text(encoding="utf-8")
+        self.assertIn("Case `C-1`, step `only`: make the plan", text)
+        self.assertIn("Who this folder goes to is not the hub's to say.", text)
+        self.assertIn("The loop waits for: Every step of the plan has an outcome.", text)
+        self.assertNotIn("No time is set by the hub", text)
+        item = s.items["STEP-0001"]
+        self.assertIn(f"- `STEP-0001` (outcome, hash {item['sha256'][:12]}): {item['text']}", text)
+        self.assertIn(f"  - Why: {item['because']}", text)
+        self.assertNotRegex(text, "[0-9a-f]{20}")
+        self.assertIn(f"A `result` is one of: {', '.join(records.RESULTS)}. `what` is one line and is required for done-differently and partly.", text)
+        self.assertEqual(text.count("is a claim"), 1)
+        self.assertEqual(text.count("Fill the form for each item"), 1)
+        self.assertIn("- `STEP-0002`: `forms/outcome-STEP-0002.toml`", text)
+
+    def test_without_waits_for_words_the_page_says_no_time_is_set(self):
+        s = Doing(self)
+        loop = (s.case / "loop.toml").read_text(encoding="utf-8")
+        self.assertIn("waits_for", loop)
+        s2 = Doing(self)
+        s2.brief("2026-12-12T10:00:00Z", "--step", "only")
+        data = json.loads((s2.case / "briefs" / "only_20261212T100000Z" / "brief.json").read_text(encoding="utf-8"))
+        data["ask"]["waits_for"] = ""
+        from hublib.doers import page
+        self.assertIn("No time is set by the hub for this step.", "\n".join(page.asked(data)))
+
     def test_same_inputs_same_bytes_and_a_dry_run_and_an_out_copy(self):
         one, two = Doing(self), Doing(self)
         before = one.tree()

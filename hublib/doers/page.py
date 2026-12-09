@@ -1,6 +1,8 @@
 """The words of a brief, from its data alone (docs/doers.md, section 2). Every text that came from a document, a loop or a record has already
 been read as one printable line when the data was made; nothing here reads a file or a clock."""
 
+from .. import records
+
 HEAD = "# Brief"
 
 
@@ -10,38 +12,38 @@ def _bullets(rows):
 
 def asked(data):
     ask = data["ask"]
-    lines = [f"Step `{data['step']}`" + (f": {ask['name']}" if ask.get("name") else "") + f". This brief is for the role `{data['role']}`.",
-             "The role is a claim: nothing checks it until records come back, and then each record's maker is set beside it."]
-    if ask.get("waits_for"):
-        lines.append(f"The loop waits for: {ask['waits_for']}")
+    lines = [f"Case `{data['case']}`, step `{data['step']}`" + (f": {ask['name']}" if ask.get("name") else "") + f". This brief is for the role `{data['role']}`, "
+             "which is a claim: nothing checks it until records come back, and then each record's maker is set beside it.",
+             "Who this folder goes to is not the hub's to say.",
+             f"The loop waits for: {ask['waits_for']}" if ask.get("waits_for") else "No time is set by the hub for this step."]
     return lines
 
 
 def document(data):
     doc = data["document"]
-    return [f"Work from `copies/{doc['name']}` (data hash {doc['sha256']}). It is a copy, byte for byte, of the document of the case."]
+    return [f"The document is `copies/{doc['name']}` (data hash {doc['sha256'][:12]}); it is a copy, byte for byte. What it says of each item is below, so you need not open it."]
 
 
 def owed(data):
-    rows = [f"`{o['item']}` ({o['kind']}): {o['text']}  [hash {o['item_sha256']}]" for o in data["owed"]]
-    return _bullets(rows)
+    lines = []
+    for o in data["owed"]:
+        lines.append(f"- `{o['item']}` ({o['kind']}, hash {o['item_sha256'][:12]}): {o['text']}")
+        lines += [f"  - {line}" for line in o["about"]]
+        if o["who"]:
+            lines.append(f"  - Who may decide it: {o['who']}")
+    return lines or ["- none"]
 
 
 def hand_back(data):
-    rows = []
+    lines = ["Fill the form for each item, one file per record, and leave the item and its hash as they are."]
+    if any(o["kind"] == "outcome" for o in data["owed"]):
+        lines.append("Besides the outcome you may add an issue (`forms/issue-*`) when something got in the way and a progress check (`forms/progress-*`) as often as you like.")
+        lines.append(f"A `result` is one of: {', '.join(records.RESULTS)}. `what` is one line and is required for {' and '.join(records.NEEDS_WHAT)}.")
+    if any(o["kind"] == "decision" for o in data["owed"]):
+        lines.append(f"A `decision` is one of: {', '.join(records.DECISIONS)}; `reason` is one line and is required for reject.")
     for o in data["owed"]:
-        if o["kind"] == "ledger":
-            rows.append(f"the scored ledger of the guide: {o['form']}")
-        elif o["kind"] == "outcome":
-            rows.append(f"`{o['item']}`: a `phase-outcome/1` on `{o['form']}`; if something got in the way, a `phase-issue/1` on `forms/issue-{_tail(o['form'], 'outcome-')}`; "
-                        f"a progress check on `forms/progress-{_tail(o['form'], 'outcome-')}` as often as you like")
-        else:
-            rows.append(f"`{o['item']}`: a `phase-decision/1` on `{o['form']}`")
-    return _bullets(rows) + ["Every record is its own file. Fill the blanks; leave the item and its hash as they are."]
-
-
-def _tail(form, prefix):
-    return form.split(prefix, 1)[1] if prefix in form else form
+        lines.append(f"- `{o['item']}`: `{o['form']}`" if o["kind"] != "ledger" else f"- the scored ledger of the guide: {o['form']}")
+    return lines
 
 
 def decide(data):
@@ -65,7 +67,7 @@ def loadout(data):
     if data["loadout"] is None:
         return ["no loadout was handed in for this role."]
     held = data["loadout"]
-    return [f"`copies/{held['name']}` (hash {held['sha256']}): what the role carries. It describes; it grants nothing."]
+    return [f"`copies/{held['name']}` (hash {held['sha256'][:12]}): what the role carries. It describes; it grants nothing."]
 
 
 def progress(data):

@@ -16,14 +16,15 @@ from . import curated_swarm, graph, person, single_agent
 
 BRIEF = "hub-brief/1"
 KEYS = ("schema", "id", "case", "step", "role", "shape", "made_at", "ask", "document", "owed", "may_decide", "restraints", "rules", "loadout", "members", "files")
-OWED_KEYS = ("kind", "item", "item_sha256", "text", "form")
+OWED_KEYS = ("kind", "item", "item_sha256", "text", "about", "who", "form")
+ABOUT_CAP = 10
 FOLDER = "briefs"
 LOADOUT = "inputs/loadout"
 ADAPTERS = {"person": person, "single-agent": single_agent, "curated-swarm": curated_swarm, "graph": graph}
 FORM_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}")
 ITEMS_CAP, MEMBERS_CAP, RULES_CAP, RESTRAINTS_CAP = 50, 40, 40, 20
 STEP_WORDS = {"needs_back": "nothing may run after this step while what it names is owed",
-              "doer.role": "the role this brief is for is a claim: nothing checks it until records come back, and then each record's maker is set beside it",
+              "doer.role": "the makers of the records that come back are set beside the role",
               "doer.shape": "the shape of the doer is a request: nothing checks it"}
 
 
@@ -78,7 +79,7 @@ def readable(data):
     try:
         return (data.get("schema") == BRIEF and set(data) == set(KEYS) and isinstance(data["step"], str) and isinstance(data["id"], str)
                 and isinstance(data["owed"], list) and all(isinstance(o, dict) and set(o) == set(OWED_KEYS) for o in data["owed"])
-                and all(all(isinstance(o[k], str) for k in OWED_KEYS) for o in data["owed"])
+                and all(all(isinstance(o[k], str) for k in OWED_KEYS if k != "about") and isinstance(o["about"], list) for o in data["owed"])
                 and isinstance(data["document"], dict) and isinstance(data["role"], str) and isinstance(data["shape"], str))
     except (KeyError, TypeError):
         return False
@@ -105,19 +106,35 @@ def _form_name(prefix, item_id):
     return f"forms/{prefix}-{item_id if FORM_NAME.fullmatch(item_id) else 'x-' + sha256_bytes(item_id.encode('utf-8', 'surrogatepass'))[:16]}.toml"
 
 
+def _rows(value):
+    return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
+
+
+def _about(item, doc):
+    """What the document says of an item, one printable line each: its group (the goal), its `Why`, its detail, its `shown` and `beside` rows."""
+    lines = []
+    for label, key in (("Goal" if item.get("kind") == "step" else "Group", "group"), ("Why", "because"), ("Detail", "detail")):
+        if isinstance(item.get(key), str) and item[key].strip():
+            lines.append(f"{label}: {_s(item[key])}")
+    for row in [*_rows(item.get("shown")), *_rows(item.get("beside"))]:
+        if isinstance(row.get("label"), str) and isinstance(row.get("text"), str):
+            lines.append(f"{_s(row['label'], 40)}: {_s(row['text'])}")
+    return lines[:ABOUT_CAP]
+
+
 def _entries(case, loop, step, doc):
     """[{kind, item, item_sha256, text}] still owed for the step, from `owed`, with the item's own hash read from the document."""
     items = {i.get("id"): i for i in doc.data.get("items", []) if isinstance(i, dict)}
     found = []
     for row in owed_module.owed(case, loop, step, doc):
         if row["what"] == owed_module.LEDGER:
-            found.append({"kind": "ledger", "item": "ledger", "item_sha256": doc.sha256, "text": _s(row["items"][0]["text"])})
+            found.append({"kind": "ledger", "item": "ledger", "item_sha256": doc.sha256, "text": _s(row["items"][0]["text"]), "about": [], "who": ""})
             continue
         kind = "outcome" if row["what"] == owed_module.OUTCOMES else "decision"
         for item in row["items"]:
             held = items.get(item["id"], {})
             found.append({"kind": kind, "item": item["id"], "item_sha256": held.get("sha256") if isinstance(held.get("sha256"), str) else "0" * 64,
-                          "text": _s(item["text"])})
+                          "text": _s(item["text"]), "about": _about(held, doc), "who": ""})
     return found[:ITEMS_CAP + 1]
 
 
@@ -144,6 +161,15 @@ def _may(case, doc, role, ids):
             if isinstance(r, dict) and len(restraints) < RESTRAINTS_CAP:
                 restraints.append({"id": _s(r.get("id"), 60), "what": _s(r.get("what")), "never": _s(r.get("never"), 100) if "never" in r else None})
     return [rows[k] for k in sorted(rows)], restraints
+
+
+def _who(case, doc, ident):
+    """Who may decide a row that waits: the owner always, and each role an entry allows now (`hub decide who`)."""
+    reg = registry_module.default()
+    loaded, live = authority.case_inputs(case, reg)
+    live[doc.token] = doc
+    roles = authority.roles(authority.who(doc, ident, loaded, live, reg)["may"])
+    return "the owner" + (", or " + ", ".join(_s(r, 60) for r in roles) + " under an entry of the list" if roles else " only: no delegate may decide it now")
 
 
 def _rules(loop, step):
@@ -194,6 +220,9 @@ def build(case, loop, step, doc, made_at):
             command = (registry_module.default().find(doc.token) or {}).get("command", doc.token)
             e["form"] = f"the module's own command prints it, and the hub does not run it: {command} ledger new copies/{doc.name} --made-at TIME"
     may, restraints = _may(case, doc, step.doer["role"], [e["item"] for e in entries if e["kind"] != "ledger"])
+    for e in entries:
+        if e["kind"] == "decision":
+            e["who"] = _who(case, doc, e["item"])
     files[f"copies/{doc.name}"] = doc.path.read_bytes()
     if held is not None:
         files[f"copies/{held['name']}"] = held["path"].read_bytes()

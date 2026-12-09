@@ -612,6 +612,16 @@ class Proof(unittest.TestCase):
         self.assertIn("dec-c2-confirm.toml  refused: it is about an item the brief did not ask for", out)
         self.assertEqual(len(list((self.case / "records" / "notices").glob("ntc-*.toml"))) >= 1, True)
 
+    def test_a_decision_row_in_the_brief_says_what_it_would_change_and_who_may_decide_it(self):
+        folder, data = self.brief_of("learn-1")
+        row = next(o for o in data["owed"] if o["item"] == "PRP-0003")
+        self.assertTrue(any(line.startswith("Change: ") for line in row["about"]), row["about"])
+        self.assertTrue(row["who"].startswith("the owner, or loop-manager under an entry"), row["who"])
+        retire = next(o for o in data["owed"] if o["item"] == "PRP-0001")
+        self.assertTrue(retire["who"].startswith("the owner only"), retire["who"])
+        text = (folder / "brief.md").read_text(encoding="utf-8")
+        self.assertIn("  - Who may decide it: the owner, or loop-manager", text)
+
     def test_the_doc_shows_the_brief_as_written_and_the_take_back_page_as_printed(self):
         text = (REPO / "docs" / "running-a-loop.md").read_text(encoding="utf-8").split("## 7. Handing a step to a doer")[1]
         written = re.search(r"````markdown\n(.*?)\n````", text, re.S).group(1) + "\n"
