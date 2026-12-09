@@ -60,6 +60,58 @@ INTENT_WHY = {INTENT_MISSED: "The hunt ran and its report is filed, but it did n
               INTENT_MET_ANYWAY: "The scheduled tasks the goal worried about were found and explained by the hunt, so none had to be removed."}
 
 
+# ---- the ONE switch between the walk as it is today (part 17 revision 5.2) and the walk of revision 6 --------------------------------------
+# `revision_6()` is true only when every one of the five libraries reports part 17 revision 6 in its own `describe --json`. While any reports
+# revision 5, the walk runs exactly as before, the hub is told (through the environment of the TEST, `HUB_TEST_ONLY_EXPECT_PART17=5.2`, which
+# no command line option reaches) to hold the libraries to 5.2, and every assertion of revision 6 is skipped with `pending_reason()`.
+TEST_ONLY = "HUB_TEST_ONLY_EXPECT_PART17"
+_REPORTED = {}
+
+
+def reported():
+    """{token: (part17_revision, part17_patch) or None}: what each sibling's `describe --json` says, asked once."""
+    if not _REPORTED:
+        for token, (folder, module) in LIBRARIES.items():
+            try:
+                done = subprocess.run([sys.executable, "-B", "-m", module, "describe", "--json"], capture_output=True, timeout=LIMIT, shell=False,
+                                      env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1",
+                                           "PYTHONPATH": str(BESIDE / folder), "LC_ALL": "C"}, cwd=str(HUB))
+                said = json.loads(done.stdout.decode("utf-8", "replace"))
+                _REPORTED[token] = (said.get("part17_revision"), said.get("part17_patch"))
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                _REPORTED[token] = None
+    return dict(_REPORTED)
+
+
+def still_at_5():
+    """The names of the libraries that do not yet report revision 6."""
+    return [LIBRARIES[t][0] for t, said in reported().items() if not said or said[0] != 6]
+
+
+def revision_6():
+    return not still_at_5()
+
+
+def pending_reason():
+    """The printed reason the revision-6 assertions are skipped, or "" when they run."""
+    behind = still_at_5()
+    return f"part 17 revision 6 walk skipped: still at revision 5: {', '.join(behind)}" if behind else ""
+
+
+def hub_env():
+    """The environment the hub is given for the walk: the test-only expectation of 5.2 while any library is behind, else nothing added."""
+    return {} if revision_6() else {TEST_ONLY: "5.2"}
+
+
+# what revision 6 adds to the second cycle (docs/revision-6.md, section 8): a list, a level, a delegate's decision that counts, one below the level
+LIST = {"schema": "hub-actions/1", "id": "ACTIONS-0001", "issued_by": "person:owner", "made_at": "2026-12-09T09:00:00Z", "levels": ["routine", "raised"],
+        "action": [{"id": "ACT-01", "what": "Accept a lesson that plans a step first", "decision": "accept", "library": "plans", "change": "plan-first",
+                    "role": "loop-manager", "from_level": "routine", "tell": "now", "checked_by": "hub decide check"},
+                   {"id": "ACT-02", "what": "Accept a lesson that adds a prerequisite", "decision": "accept", "library": "plans", "change": "add-prerequisite",
+                    "role": "loop-manager", "from_level": "raised", "tell": "after", "checked_by": "hub decide check"}]}
+LEVEL = {"schema": "hub-level/1", "id": "LEVEL-0001", "level": "routine", "set_by": "person:owner", "made_at": "2026-12-09T10:00:00Z"}
+
+
 class Missing(Exception):
     """A sibling is not beside this repository."""
 
@@ -118,7 +170,7 @@ class Walk:
             folder, module = {**LIBRARIES, **CATALOGUES}[token]
             repo = BESIDE / folder
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(repo), "LC_ALL": "C",
-               "TZ": "UTC", "HOME": str(self.root)}
+               "TZ": "UTC", "HOME": str(self.root), **(hub_env() if token == "hub" else {})}
         command = [sys.executable, "-B", "-m", module, *map(str, argv)]
         began = time.monotonic()
         try:
@@ -191,9 +243,11 @@ class Walk:
         self.rows[-1]["label"] = f"record-check {Path(path).name}"
         return code
 
-    def decision(self, doc_path, item, ident, word, by, made_at, folder, reason=""):
-        """A decision on one item of a document, on the hub's own form (`hub decision new DOCUMENT ITEM`): it names the library the item is in."""
-        text = self.form("hub", ["decision", "new", doc_path, item], **{'id__=__""': f'id = "{ident}"', 'decision__=__""': f'decision = "{word}"',
+    def decision(self, doc_path, item, ident, word, by, made_at, folder, reason="", under=None):
+        """A decision on one item of a document, on the hub's own form (`hub decision new DOCUMENT ITEM`): it names the library the item is in.
+        `under` = (list file, entry, [level files]) makes it a decision under a list of authorized actions (`--under --entry --level-from`)."""
+        more = [] if under is None else ["--under", under[0], "--entry", under[1], *[x for f in under[2] for x in ("--level-from", f)]]
+        text = self.form("hub", ["decision", "new", doc_path, item, *more], **{'id__=__""': f'id = "{ident}"', 'decision__=__""': f'decision = "{word}"',
                                                                          'reason__=__""': f'reason = "{reason}"', 'by__=__"person:"': f'by = "{by}"',
                                                                          'made_at__=__""': f'made_at = "{made_at}"'})
         return write_text(folder / f"{ident}.toml", text)
@@ -325,9 +379,23 @@ def walk(root):
     w.record_check(w.decision(learn1, w.model_lesson, "dec-c2-model", "accept", MODEL, "2026-12-21T10:30:00Z", dec))
     # a person confirms the one record Strat2Task only suggested (T-07): a phase-decision/1 on Strat2Task's own document, never confirm.toml
     w.record_check(w.decision(s2t1, "T-07", "dec-c2-confirm", "accept", "person:lead-1", "2026-12-21T11:00:00Z", dec))
-    s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1, dec, *w.cats3], T["s2t2"], cycle=2)
+    more = []                                                  # what only the revision-6 walk hands in (the list and the level)
+    if revision_6():
+        auth = w.work / "authority"
+        write_text(auth / "actions.json", json.dumps(LIST, indent=1, sort_keys=True) + "\n")
+        write_text(auth / "level.json", json.dumps(LEVEL, indent=1, sort_keys=True) + "\n")
+        under = lambda entry: (auth / "actions.json", entry, [auth / "level.json"])
+        w.record_check(auth / "actions.json")
+        w.record_check(auth / "level.json")
+        # the model's decision to plan the step first is made under ACT-01 at the level in force: it counts, and says so; a second model decision
+        # about the prerequisite is made under ACT-02, which needs the raised level: it counts for nothing (the owner's decision on it counts)
+        w.record_check(w.decision(learn1, w.model_lesson, "dec-c2-delegate", "accept", MODEL, "2026-12-21T10:30:00Z", dec, under=under("ACT-01")))
+        w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-below", "accept", MODEL, "2026-12-21T10:45:00Z", dec, under=under("ACT-02")))
+        (dec / "dec-c2-model.toml").unlink()                       # the old, unlisted model decision is replaced by the delegated one
+        more = [auth]
+    s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1, dec, *w.cats3, *more], T["s2t2"], cycle=2)
     goals2 = w.phase("goals-2", "goals", [goals1, s2t2, lines, auths, learn1], T["goals2"], cycle=2, extra=["--period", PERIOD])
-    plans2 = w.phase("plans-2", "plans", [plans1, goals2, s2t2, *w.cats, limits, out1, ledger1, learn1, dec], T["plans2"], cycle=2)
+    plans2 = w.phase("plans-2", "plans", [plans1, goals2, s2t2, *w.cats, limits, out1, ledger1, learn1, dec, *more], T["plans2"], cycle=2)
     out2 = w.work / "outcomes-2"
     plan2 = read_json(plans2)
     todo = [i for i in plan2["items"] if i["kind"] == "step" and i["state"] == "current" and not i.get("lane")]
@@ -354,7 +422,7 @@ def walk(root):
     three.pop("content_hash", None)
     write_text(changed / "LOE-0003.json", json.dumps(three, indent=1, sort_keys=True) + "\n")
     goals3 = w.phase("goals-3", "goals", [goals2, s2t2, changed, auths, learn1], T["goals3"], cycle=3, extra=["--period", PERIOD])
-    plans3 = w.phase("plans-3", "plans", [plans2, goals3, s2t2, *w.cats, limits, out1, out2, ledger1, learn1, dec], T["plans3"], cycle=3,
+    plans3 = w.phase("plans-3", "plans", [plans2, goals3, s2t2, *w.cats, limits, out1, out2, ledger1, learn1, dec, *more], T["plans3"], cycle=3,
                      extra=["--supersede", plans2])
     return w
 

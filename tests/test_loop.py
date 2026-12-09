@@ -148,11 +148,15 @@ class Loop(unittest.TestCase):
         self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "lesson" and r["id"] == self.one.owner_lesson], ["applied"])
 
     def test_the_decision_of_a_model_is_not_applied(self):
+        if run_loop.revision_6():
+            self.skipTest("revision 6 replaces the unlisted model decision by a delegated one: the revision 6 tests below say what holds")
         doc = data(self.d["plans-2"])
         self.assertEqual([c for c in doc["changes"] if "dec-c2-model" in json.dumps(c)], [])
         self.assertEqual([r for r in doc["read"] if r["id"] == "dec-c2-model" and r["effect"] == "applied"], [])
 
     def test_the_decision_of_a_model_is_read_as_counting_for_nothing_and_its_proposal_still_waits(self):
+        if run_loop.revision_6():
+            self.skipTest("revision 6 replaces the unlisted model decision by a delegated one: the revision 6 tests below say what holds")
         doc = data(self.d["plans-2"])
         self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "decision" and r["id"] == "dec-c2-model"], ["counts-for-nothing"])
         waiting = [r for r in doc["proposed"] if r["cause"]["kind"] == "lesson" and r["cause"]["id"] == self.one.model_lesson]
@@ -162,6 +166,8 @@ class Loop(unittest.TestCase):
 
     def test_in_the_cycle_2_plan_two_rows_wait_for_a_decision_and_the_leads_and_looks_are_read_rows_noted(self):
         """Two proposals wait: the model's (its decision counts for nothing) and LEARN's "Look at retiring STEP" (nobody decided it)."""
+        if run_loop.revision_6():
+            self.skipTest("revision 6 replaces the unlisted model decision by a delegated one: the revision 6 tests below say what holds")
         doc = data(self.d["plans-2"])
         learn = data(self.d["learn-1"])["items"]
         waits = [r for r in doc["for_a_person"] if r.get("kind") != "attention"]
@@ -353,6 +359,8 @@ class Loop(unittest.TestCase):
     KEPT = ("outcomes", "outcomes-2", "issues", "decisions")             # the records the walk writes, committed beside the documents
 
     def test_the_committed_case_folder_is_what_the_walk_makes(self):
+        if run_loop.revision_6():
+            self.skipTest("the five libraries report revision 6: tests/loop/expected/ is the revision 5.2 walk and must be regenerated first")
         hashes = json.loads((EXPECTED / "catalogue-hashes.json").read_text(encoding="utf-8"))
         now = {r["name"]: r["sha256"] for r in data(self.d["plans-1"])["built_from"] if r["kind"] == "catalogue"}
         if hashes != now:
@@ -363,6 +371,37 @@ class Loop(unittest.TestCase):
         for path in sorted((EXPECTED / "inputs").rglob("*")):
             if path.is_file():
                 self.assertEqual((self.one.work / path.relative_to(EXPECTED / "inputs")).read_bytes(), path.read_bytes(), str(path.relative_to(EXPECTED)))
+
+
+    # ---- revision 6: the second cycle with a list of authorized actions and a level (only while ALL five libraries report revision 6)
+    def need_revision_6(self):
+        why = run_loop.pending_reason()
+        if why:
+            print(why, file=sys.stderr)
+            self.skipTest(why)
+
+    def read_rows(self, label):
+        return {r["id"]: r for r in data(self.d[label])["read"] if r["kind"] == "decision"}
+
+    def test_revision_6_a_delegates_decision_counts_and_is_applied_with_the_list_named(self):
+        self.need_revision_6()
+        row = self.read_rows("plans-2")["dec-c2-delegate"]
+        self.assertEqual(row["effect"], "applied")
+        self.assertEqual(row["under"], {"entry": "ACT-01", "level": "routine"})
+        applied = [c for c in data(self.d["plans-2"])["changes"] if c["cause"].get("id") == "dec-c2-delegate"]
+        self.assertTrue(applied)
+        self.assertTrue(all(any(a.get("kind") == "record" and a.get("id") == "ACT-01" for a in c.get("also", [])) for c in applied))
+
+    def test_revision_6_a_delegates_decision_below_the_level_counts_for_nothing_and_the_owners_counts(self):
+        self.need_revision_6()
+        rows = self.read_rows("plans-2")
+        self.assertEqual(rows["dec-c2-below"]["effect"], "counts-for-nothing")
+        self.assertEqual(rows["dec-c2-owner"]["effect"], "applied")
+        self.assertNotIn("under", rows["dec-c2-owner"])
+
+    def test_revision_6_the_whole_walk_still_replays_byte_for_byte(self):
+        self.need_revision_6()
+        self.assertTrue(all(self.report["same"].values()))
 
 
 # ---- both checkers, one test for each library, alone and with the inputs the document was made from
