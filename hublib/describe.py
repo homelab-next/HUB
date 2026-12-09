@@ -138,6 +138,12 @@ COMMANDS = (
              ["loop", "step", DEMO_CASE, "--dry-run", "--json"], ["loop", "step", "no-such-case", "--json"]),
     _command("loop run", ANSWER, ["case", "made-at", "made-at-from", "until", "ask", "commands", "context", "dry-run", "json"],
              ["loop", "run", DEMO_CASE, "--dry-run", "--json"], ["loop", "run", "no-such-case", "--json"]),
+    # the orient check (docs/orient.md): is the work still pointed at the goal; the progress form; what checks each rule of a loop
+    _command("orient", ANSWER, ["case", "made-at", "dry-run", "json"], ["orient", DEMO_CASE, "--made-at", "2026-12-09T09:00:00Z", "--dry-run", "--json"],
+             ["orient", "no-such-case", "--made-at", "2026-12-09T09:00:00Z", "--json"]),
+    _command("progress new", ANSWER, ["document", "item", "json"], ["progress", "new", DOC, "NOTE-001", "--json"],
+             ["progress", "new", DOC, "NOTE-999", "--json"]),
+    _command("loop rules", ANSWER, ["loop", "json"], ["loop", "rules", CASE_LOOP, "--json"], ["loop", "rules", "no-such-loop.toml", "--json"]),
 )
 
 

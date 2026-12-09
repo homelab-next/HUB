@@ -26,7 +26,7 @@ is slice 4.
     <store>/cases/<case-id>/
       case.toml              schema "hub-case/1": id, name, loop (id and hash), opened_at, part17 revision and patch
       documents/             <TOKEN>_<YYYYMMDDTHHMMSSZ>.md, never overwritten
-      records/outcomes/  records/issues/  records/decisions/  records/proposals/  records/notices/
+      records/outcomes/  records/issues/  records/decisions/  records/proposals/  records/notices/  records/progress/  records/orient/
       inputs/                what was handed in from outside (strategy folder, lines, authorities, limits)
       catalogues/            the snapshots used
       runs/<time>.json       schema "hub-run/1": one per runner call
@@ -208,10 +208,11 @@ added here. The three differences are asserted by name in `tests/test_runner.py`
 1. **EVAL's intent row** (in EVAL): for every piece of work, the intent, the request, the plan's words and the output
    side by side, with `meets intent`, `partly meets intent`, `does not meet intent` and the criteria for each.
    EVAL gives the method; it never scores. Input that fits no schema is carried and shown, never refused.
-2. **The orient check**: after records come back, by rule and with reasons printed: does each outcome name an item
-   the plan holds; does the item serve a current goal; was a limit crossed. Each finding carries the priority of the
-   line of effort its goal sits under. Low-priority work that wanders is noted and the loop goes on; the same on
-   high-priority work is told or asked.
+2. **The orient check (built 2026-12-09: `docs/orient.md`, `docs/running-a-loop.md` section 6).** After records come back, by rule and with reasons printed: does each outcome name
+   an item the plan holds; does the item serve a current goal; was a limit crossed; did the work wander onto a superseded plan; are two progress checks in a row `no`. Each finding
+   carries the priority of the line of effort its goal sits under, read from the `Rank` row beside the line in the live GOALS document. Low-priority work that wanders is noted and the
+   loop goes on; the same on high-priority work is told or asked. Built: `hub orient`, `hub progress new`, `hub case add CASE progress`, `hub loop rules`, `hub decide rules`, the status
+   section `direction`, an owed finding in `hub loop next`, and the check run by `hub loop run` itself.
 3. **Revision 6: delegated decisions (built 2026-12-09: `docs/revision-6.md`, `docs/adopting.md` section 11).** A decision counts when its maker holds an authority for it. HUB is handed two
    things and computes neither: the current level (one word; none is the lowest) and a list of authorized actions,
    each with the lowest level at which it is allowed and whether the owner is told afterwards or at once; and

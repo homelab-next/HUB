@@ -51,6 +51,9 @@ hub case status examples/cases/demo
 hub loop next examples/cases/demo
 hub loop step examples/cases/demo --dry-run
 hub loop run examples/cases/demo --dry-run
+hub orient examples/cases/demo --made-at 2026-12-09T09:00:00Z --dry-run
+hub progress new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-001
+hub loop rules examples/loops/main-loop.toml
 hub case new --store examples --id demo-2 --loop examples/loops/main-loop.toml --opened-at 2026-12-09T09:00:00Z --dry-run
 hub case add examples/cases/demo inputs examples/loops --dry-run
 hub case index examples/cases/demo --dry-run

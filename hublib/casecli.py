@@ -99,6 +99,8 @@ def run(args, as_json, fail, done):
             word = "would make" if args.dry_run else "made"
             return done(full, {"id": args.id, "folder": f"cases/{args.id}", "dry_run": args.dry_run}, f"{word} case {args.id}\n", as_json)
         if full == "loop rules":
+            if not Path(args.loop).is_file():
+                return fail(full, "bad-input", f"there is no loop file {safe_id(Path(args.loop).name)}", as_json, problems=[])
             try:
                 data = rules_module.of_loop(args.loop)
             except loop_module.LoopError as error:

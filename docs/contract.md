@@ -409,3 +409,52 @@ A notice is a record of the case. Delivering it is not the hub's. `tell = "after
 
 `origin` (`directed`, `recommended-approved`, `recommended-modified`, `recommended-rejected` or `delegated`; absent reads as `not stated`), `as_role` (a plain token, a stated claim) and `under`
 (`{actions, actions_sha256, entry, level}`, required on a decision whose maker is not a person): `actions` is the list's `id`, `actions_sha256` its hash, `entry` the entry's `id` and `level` the level word the maker says was in force.
+
+## Appendix to part 17: the records of the orient check (`docs/orient.md`)
+
+These two schemas are HUB's own. They are in the registry under the module `hub` (an addition to its entry, which needs no patch: `docs/adopting.md`,
+section 10). Their form, readers and problems are in `hublib/progress.py` and `hublib/orient.py`: the spine (`phasedoc.py`, `records.py`, `inputs.py`,
+`registry.py`) does not know them, and `hub record check` calls those modules for them. Every text read from a document or a record is hostile data: one
+printable line, no path and no clock time echoed.
+
+### `phase-progress/1`: a check from inside the work (TOML or JSON; filed with `hub case add CASE progress FILE...` into `records/progress/`)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `phase-progress/1` |
+| `id` | a plain token the writer chooses |
+| `by` | a principal: `person:`, `model:` or `persona:` and a name (a stated claim) |
+| `made_at` | a real UTC time |
+| `at` | one line: how far along |
+| `closer` | `yes`, `no` or `cannot tell`: closer to the item's goal than at the last check? |
+| `why` | one line; required for `no` and `cannot tell` |
+| `about` | `{library, item, item_sha256}`: the library's token, the item's own ID and its hash |
+
+It gates nothing and no module reads it. Two answers of `no` in a row on one item (the two newest by `made_at`, then `id`) are the finding `not-converging`; `cannot tell` is never a finding.
+
+### `hub-orient/1`: what the orient check wrote (JSON, `records/orient/orient-<made_at compact>.json`, one per call of `hub orient`)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-orient/1` |
+| `id` | `orient-` and the time given, compact |
+| `case` | the case's `id` |
+| `made_at` | the time given by the caller: nothing here reads a clock |
+| `read` | each live document (`name`, `kind` `document`, its data `sha256`) and each record folder it reads (`records/outcomes`, `records/issues`, `records/progress`: `kind` `folder`, a `sha256` of the names and file hashes, `members`) |
+| `used` | the weighing: `source` (`the loop record` or `the default`), `ask_at`, `tell_at`, `ranks` (the ranks the live lines state) and `rule` (one line) |
+| `findings` | each `{id, rule, about, record, goal, line, priority, response, why, sha256}`: `id` is `ori-` and twelve hex digits of the hash of the rule, the item and the record; `about` is `{library, item, item_sha256}`; `record` is `{schema, id, sha256}` of the record that raised it; `goal` and `line` are IDs or `not stated`; `priority` is the line's rank (a whole number) or `not stated`; `response` is `note`, `tell` or `ask`; `why` is one line; `sha256` is the hash of the rule, `about` and `record`, so a finding answered once is not asked again while the record it rests on is unchanged |
+| `cannot_tell` | rows of `rule`, `about` (`{library, item}`) and `reason`: what no rule could decide (never a finding) |
+| `advisory` | the limits of the live plan no rule reads: `item`, `text`, `why`, `checked_by` (always `nothing`) |
+| `clean` | the rules that ran and found nothing |
+| `readable_limits` | the IDs of the limits a rule did read (`wait:`, `exclude:` and, with a limits record, `cap`) |
+| `notes` | one line each: what was read the cautious way (a `Rank` row that is not a whole number, a loop record's `[orient]` that cannot be used) |
+
+An answer to a finding is a `phase-decision/1` with `about = {library = "hub", item = <the finding's id>, item_sha256 = <its sha256>}`. A `tell` finding writes a
+`phase-notice/1` into `records/notices/` at once, with `kind = "orient-finding"`, `id`, `about`, `by`, `made_at` and `text` (the spine's notice is a notice of a
+decision and has no place for a finding, so this one is checked by `hub record check` through `hublib/orient.py`).
+
+### The loop record's `[orient]` and `[[rule]]`
+
+`[orient]` states `ask_at` and `tell_at`, whole numbers of 1 or more (ranks; `tell_at` is not more important than `ask_at`). `[[rule]]` states `text` and `checked_by`, one line each.
+LOADOUT's reader keeps neither (it stores the loop without them and notes two unknown keys), so the hub reads them from the loop file it is given. `hub loop rules LOOP` shows
+every key of every step with the check that enforces it, or `nothing`; `doer.role` and `doer.shape` are checked by nothing today.

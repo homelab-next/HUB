@@ -33,7 +33,7 @@ hub case add work/cases/C-DEMO catalogues hunt.json harden.json clear.json asses
 ```
 
 `hub case add CASE KIND FILE...` copies a file or a folder in and never over one that is there. A record is checked first. The kinds are `inputs`,
-`catalogues`, `outcomes`, `issues`, `decisions`, `proposals`, `notices` and `ledgers`. A name is one plain token; a link, `..` or an absolute path
+`catalogues`, `outcomes`, `issues`, `decisions`, `proposals`, `notices`, `ledgers`, `authority` and `progress`. A name is one plain token; a link, `..` or an absolute path
 is refused.
 
 ## 2. Ask what is next, and run
@@ -97,7 +97,7 @@ hub case replay work/cases/C-DEMO --commands commands.toml --out replay
 ```
 
 `status` is one page about the CASE, in this order: the loop and where it stands; what is owed and by whom; the last time a person moved on with
-work owed (only if there was one); what waits for a decision; the gaps a person can close; what is for attention only (counts); the newest document
+work owed (only if there was one); what waits for a decision; the direction (the orient check, below); the gaps a person can close; what is for attention only (counts); the newest document
 of each module; and what was asked, done and left for the whole case. Only the newest document of each module speaks, and one line says how many
 earlier ones were left out. A case with nothing in it reads fine, and so does one with a damaged file (it is counted and noted; exit 0).
 
@@ -120,10 +120,21 @@ moved on with work owed (the last time):
   owed then: decisions: PRP-0001
 
 waiting for a decision:
-  PLANS_20261223T110000Z.md  STEP-0010  Look at retiring STEP-0001: its intent was met without it  (a decision was handed in and did not count)
+  none
 
 decided under delegation (newest first):
   2026-12-21T10:30:00Z  model:helper as loop-manager: dec-c2-delegate about PRP-0003 of learn, under ACT-01 at level routine  (told at once)
+  withdrawn by its sender, so not waiting:
+    PLANS_20261223T110000Z.md  STEP-0010  Look at retiring STEP-0001: its intent was met without it  (withdrawn by its sender: retired in LEARN_20270106T090000Z.md); a decision was handed in and did not count
+
+direction (orient check orient-20270111T090000Z):
+  ask   not-converging  STEP-0001  priority 1  the two newest progress records on this item both answer no  (answered: accepted by person:owner)
+  ask   not-converging  STEP-0002  priority 1  the two newest progress records on this item both answer no  (answered: accepted by model:helper)
+  tell  not-converging  STEP-0004  priority 2  the two newest progress records on this item both answer no
+  tell  work-on-a-superseded-plan  STEP-0007  priority 2  written after the plan that holds it was superseded: only the superseded plan holds this item
+  tell  work-on-a-superseded-plan  STEP-0008  priority 2  written after the plan that holds it was superseded: only the superseded plan holds this item
+  tell  work-on-a-superseded-plan  STEP-0011  priority 2  written after the plan that holds it was superseded: only the superseded plan holds this item
+  note  not-converging  STEP-0013  priority 3  the two newest progress records on this item both answer no
 
 gaps a person can close:
   LEARN_20270106T090000Z.md  GAP-no-item-plans  1 issues for plans name no library item, so the lead names none. To close it: name the item in each issue
@@ -171,3 +182,36 @@ names and hashes in `runs/`), and compares bytes with the case. Exit 0 means eve
 
 `documents/` holds `TOKEN_TIME.md`, never overwritten. `runs/` holds one `hub-run/1` record for each call of a step. `index.json` is derived
 (`hub case index CASE` rebuilds it; deleting it loses nothing). No case path and no machine name is written into a run record.
+
+## 6. Is the work still pointed at the goal
+
+The orient check (`docs/orient.md`) asks that one question after records come back, by rule, and prints its reasons. It never judges quality and never changes a
+document. `hub orient CASE --made-at TIME` writes one `hub-orient/1` record into `records/orient/`; `hub loop run` does the same by itself, with the time it
+was given for the next step, whenever records came back since the last one. `hub loop next` changes nothing: it reads the newest record, names a finding that is
+owed, and says when records came back since.
+
+A doer may hand back a `phase-progress/1` record as often as it likes (`hub progress new PLAN STEP-0001` prints the form; `hub case add CASE progress FILE`
+files it): is this closer to the item's goal than at the last check, `yes`, `no` or `cannot tell`. It gates nothing. Two `no` in a row on one item is the
+finding `not-converging`; a `cannot tell` is never a finding.
+
+Each finding is weighed by the rank GOALS lays beside the line of effort its item's goal sits under (rank 1 is the most important; no rank is `not stated`, and
+that is always asked). The loop record may say `[orient] ask_at = N, tell_at = M`; without it the most important rank is asked, the least important noted and
+anything between told. An asked finding is owed: it is answered with a `phase-decision/1` about library `hub` (`accept` is "go on as it is"), by a person, or by a
+delegate under an entry for library `hub` and `about_kind = "orient-finding"`. In the story the lines are ranked 1, 2 and 3 (`LOE-0001`, `LOE-0002`, `LOE-0003`),
+so the walk shows two findings asked (rank 1), four told (rank 2) and one noted (rank 3). The section of the page, as printed after the owner answered one asked
+finding and a delegate the other:
+
+```
+direction (orient check orient-20270111T090000Z):
+  ask   not-converging  STEP-0001  priority 1  the two newest progress records on this item both answer no  (answered: accepted by person:owner)
+  ask   not-converging  STEP-0002  priority 1  the two newest progress records on this item both answer no  (answered: accepted by model:helper)
+  tell  not-converging  STEP-0004  priority 2  the two newest progress records on this item both answer no
+  tell  work-on-a-superseded-plan  STEP-0007  priority 2  written after the plan that holds it was superseded: only the superseded plan holds this item
+  tell  work-on-a-superseded-plan  STEP-0008  priority 2  written after the plan that holds it was superseded: only the superseded plan holds this item
+  tell  work-on-a-superseded-plan  STEP-0011  priority 2  written after the plan that holds it was superseded: only the superseded plan holds this item
+  note  not-converging  STEP-0013  priority 3  the two newest progress records on this item both answer no
+```
+
+`hub loop rules LOOP` prints what enforces each key of each step of a loop record, and the rules the loop states in words (`[[rule]]` with `text` and
+`checked_by`); a rule checked by `nothing`, or by a name this hub has no check for, is shown as `advisory: checked by nothing`. `hub decide rules ACTIONS`
+does the same for a list of authorized actions.

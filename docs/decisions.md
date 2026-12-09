@@ -391,3 +391,15 @@ HUB is handed the list and the level and computes neither.
 ## The revision 6 walk against the real libraries, 2026-12-09
 
 The five libraries reached revision 6 patch 1 and the walk lifted by itself; `tests/loop/expected/` was made again from it. What the walk found in HUB, repaired: (1) `authority.verdict` read a decision about a LEARN lesson against LEARN's own document, so on the status page and in `hub loop next` a delegate's decision counted for nothing (the lesson is read by the module it is addressed to; where that document is not in the case yet, by the lesson's own library and `Change` row); (2) a decision that counts for nothing no longer takes a row off the owed list (a restrained delegate's decision on a proposal leaves it owed to the owner); (3) the shipped loop hands the case's list and level (`authority:actions`, `authority:level`) to the second Strat2Task and the PLANS steps. The walk's story: a delegate's decision that counts (ACT-01), one below the level (ACT-02), one a `never` restraint stops (ACT-03, RST-01 on change `other`), a model's under no entry, the owner's.
+
+## The orient check, as built (2026-12-09)
+
+Choices the spec (`docs/orient.md`) left open, each one line:
+
+- The record of a finding told is a `phase-notice/1` with `kind = "orient-finding"` and no `decision`/`under`: the spine's notice is a decision's and cannot be changed here; `hub record check` routes it to `hublib/orient.py`.
+- `hub loop next` changes nothing (slice 2) and has no time: it names an owed finding from the newest orient record and says when records came back since. `hub loop run` writes the record, with the time it was given for the next step.
+- Records "came back" when a folder of `records/outcomes`, `records/issues` or `records/progress` differs from what the newest orient record read.
+- The plan a record is judged against is the newest plan made not later than the record; the goal against the newest GOALS document made not later than the record. An item a later plan lists in `not_carried` as `done-by-record` is accounted for.
+- `a-limit-was-crossed` reads `wait:A>B` and `exclude:REF` limits, and `cap` where a `plans-limits/1` record with `max_steps_per_goal` is among the inputs; every other limit (`have:`, `rank:`, `order`, `owner:`, `lesson:` and the rest) is advisory, checked by nothing.
+- A finding's identity is the rule, the item and the record it rests on, so an answer stays an answer until that record changes. A rejected finding stays owed.
+- A `Rank` row that does not start with a whole number of 1 or more is read as not stated, with a note.

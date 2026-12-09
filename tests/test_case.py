@@ -7,7 +7,7 @@ import re
 import sys
 import unittest
 
-from hublib import case as case_module, phasedoc, records, registry, runner
+from hublib import case as case_module, orient, phasedoc, progress, records, registry, runner
 from .support import EXAMPLES, REPO, inproc, inproc_json, tmp, write
 
 REFMOD = REPO / "tests" / "conformance" / "refmod.py"
@@ -72,7 +72,7 @@ class New(unittest.TestCase):
     def test_a_case_is_a_folder_with_the_files_of_section_2_and_never_overwritten(self):
         case, _, store = made(self)
         self.assertEqual(sorted(p.name for p in case.iterdir()), ["case.toml", "catalogues", "documents", "index.json", "inputs", "loop.toml", "records", "runs"])
-        self.assertEqual(sorted(p.name for p in (case / "records").iterdir()), ["authority", "decisions", "issues", "ledgers", "notices", "outcomes", "proposals"])
+        self.assertEqual(sorted(p.name for p in (case / "records").iterdir()), ["authority", "decisions", "issues", "ledgers", "notices", "orient", "outcomes", "progress", "proposals"])
         meta = case_module.read_small(case / "case.toml")[0]
         self.assertEqual((meta["schema"], meta["id"], meta["opened_at"], meta["loop"]["id"]), ("hub-case/1", "C-1", OPENED, "loop.three-notes"))
         self.assertEqual((meta["part17_revision"], meta["part17_patch"]), (phasedoc.REVISION, phasedoc.PATCH))
@@ -348,12 +348,13 @@ class Hostile(unittest.TestCase):
 
     def test_the_shipped_schemas_are_in_the_registry_and_the_contract_names_every_key(self):
         reg = registry.default()
-        for schema in ("hub-case/1", "hub-run/1", "hub-index/1", "hub-actions/1", "hub-level/1", "phase-notice/1"):
+        for schema in ("hub-case/1", "hub-run/1", "hub-index/1", "hub-actions/1", "hub-level/1", "phase-notice/1", "phase-progress/1", "hub-orient/1"):
             self.assertIn(schema, reg.schemas())
         text = (REPO / "docs" / "contract.md").read_text(encoding="utf-8")
         for key in (*case_module.CASE_KEYS, *case_module.RUN_KEYS, *case_module.INDEX_KEYS, "members", "sha256", "kind", "path", "name", "version",
                     "part17_revision", "part17_patch", "role", "shape", "what", "items", *records.ACTION_KEYS, *records.RESTRAINT_KEYS, *records.UNDER_KEYS,
-                    *records.KEYS[records.ACTIONS], *records.KEYS[records.LEVEL], *records.KEYS[records.NOTICE], "origin", "as_role", "under"):
+                    *records.KEYS[records.ACTIONS], *records.KEYS[records.LEVEL], *records.KEYS[records.NOTICE], "origin", "as_role", "under",
+                    *progress.KEYS, *progress.ABOUT_KEYS, *orient.KEYS, *orient.FINDING_KEYS, "ask_at", "tell_at", "checked_by"):
             self.assertIn(f"`{key}`", text, key)
         said = inproc_json(["describe"])[1]
         names = [c["name"] for c in said["commands"]]
