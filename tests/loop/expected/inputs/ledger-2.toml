@@ -1,5 +1,5 @@
 schema = "eval-ledger/1"
-guide = "a989e6a6f65d97d789f4b3c5c48bc06580c819723dd46bd5916649a4700aa13f"
+guide = "ec95cdfde667f75f577e4f11ed7e6e89114f41fbabfae70e91c4d5e58521432d"
 by = "model:stand-in-scorer"
 made_at = "2027-01-05T10:00:00Z"
 
@@ -42,8 +42,8 @@ row = "ROW-plans-STEP-0011"
 kind = "row"
 library = "plans"
 item = "STEP-0011"
-item_sha256 = "6859b542e1c921bc100dc8df068e4f93e22d8f0a7f5c71e7455146ec8561ea99"
-row_sha256 = "33063941dcd4d0389aeaacd49307c499d2fc214cdbda783b02011d1905edc4aa"
+item_sha256 = "c5173c93aa91e44da8bb92afa5db8517bc8f454f6bc32cbf21522e4f8ce94195"
+row_sha256 = "f0cd5998a36b4cfd7409024f9727e6c7a66252cea7240781723c407d73bad9f8"
 score = "done"
 evidence = ["report:c2-3"]
 intent = "meets intent"
