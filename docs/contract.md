@@ -458,3 +458,42 @@ decision and has no place for a finding, so this one is checked by `hub record c
 `[orient]` states `ask_at` and `tell_at`, whole numbers of 1 or more (ranks; `tell_at` is not more important than `ask_at`). `[[rule]]` states `text` and `checked_by`, one line each.
 LOADOUT's reader keeps neither (it stores the loop without them and notes two unknown keys), so the hub reads them from the loop file it is given. `hub loop rules LOOP` shows
 every key of every step with the check that enforces it, or `nothing`; `doer.role` and `doer.shape` are checked by nothing today.
+
+## Appendix to part 17: handing a step to a doer (`docs/doers.md`)
+
+Two records of HUB's own, in the registry under the module `hub`. Both are JSON written by `hub doer brief` and `hub doer back`; every text in them was read
+from a document, a loop or a record as hostile data and is one printable line; no path outside the case and no clock time but the one given is in them.
+
+### `hub-brief/1` (`briefs/<step>_<time compact>/brief.json`)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-brief/1` |
+| `id` | `brf-` and twelve hex digits of the hash of the case, the step, the time and the document |
+| `case` | the case's `id` |
+| `step` | the loop step the work is for |
+| `role` | `doer.role` of the step: a claim, checked by nothing until records come back |
+| `shape` | `doer.shape`: `person`, `single-agent`, `curated-swarm` or `graph`; checked by nothing |
+| `made_at` | the time given by the caller |
+| `ask` | `{name, waits_for}`: the words the loop file gives the step (its `ask` key is something else) |
+| `document` | `{name, sha256}` of the document to work from (a copy is in `copies/`) |
+| `owed` | each `{kind, item, item_sha256, text, form}`: `kind` is `outcome`, `decision` or `ledger`; `form` is a file under `forms/`, or for a ledger the module command that prints it (never run) |
+| `may_decide` | each `{entry, list, decision, tell, level, items}`: an entry of the list of authorized actions that fits the role at the level in force, as `hub decide who` reads it; empty with no list |
+| `restraints` | each `{id, what, never}` of the lists |
+| `rules` | each `{text, checked_by, advisory}`: the rules of the loop and of the step; `advisory` where checked by nothing |
+| `loadout` | `{name, sha256}` of the loadout the case holds for the role (`inputs/loadout/`), or `null` |
+| `members` | for `curated-swarm` and `graph`, the member roles the loadout file names in a `members` list (LOADOUT has no record that does: a stand-in); else `[]` |
+| `files` | each `{name, sha256}` of every other file of the folder |
+
+### `hub-back/1` (`backs/<step>_<time compact>.json`)
+
+| Key | Meaning |
+|---|---|
+| `schema` | `hub-back/1` |
+| `id` | `bak-` and twelve hex digits of the hash of the case, step, brief, time and files |
+| `case` | the case's `id` |
+| `step` | the step |
+| `brief` | the `id` of the brief answered (the newest of the step) |
+| `made_at` | the time given by the caller |
+| `files` | each `{name, sha256, done, why, by}`: `name` is the file's name if it is one plain token, else `x-` and 16 hex digits of the hash of the name (parts of a path joined by `/`); `sha256` is null where the file was not read; `done` is `filed`, `refused`, `kept` (handed in and not on a form) or `set aside`; `why` is one line; `by` is the record's maker, a stated claim set beside the role of the brief |
+| `still_owed` | each `{what, count, items}` still owed for the step after the take-back |

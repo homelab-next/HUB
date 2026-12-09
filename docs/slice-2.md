@@ -220,7 +220,10 @@ added here. The three differences are asserted by name in `tests/test_runner.py`
    A delegated decision records the level and the entry it was made under. Only a person edits the list.
    Built: `hub case add CASE authority`, the rules `authority:actions` and `authority:level`, `hub decide check` and `hub decide who`, `hub decision new --under`, notices, the status section
    `decided under delegation`, and owed decisions split so that a row a delegate may decide does not stop `hub loop run`.
-4. Adapters for doers (a person at a shell, one agent, a group of agents). HUB's core imports no agent framework.
+4. Adapters for doers (a person at a shell, one agent, a group of agents). HUB's core imports no agent framework. **Step 1 built (2026-12-09: `docs/doers.md`,
+   `docs/running-a-loop.md` section 7): `hub doer brief` and `hub doer back`, one adapter module per shape in `hublib/doers/`, the `handed out` section of the status page, the
+   brief named by `hub loop next`.** It hands files out and reads files back and starts nothing. Launching a doer from the hub, talking to one while it works and splitting work between
+   the members of a group are later, behind the list of authorized actions.
 
 Three things ride along with the builds above (approved 2026-12-08):
 
