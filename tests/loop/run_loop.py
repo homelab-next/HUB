@@ -419,7 +419,7 @@ def walk(root):
     two["takes_in"] = ["E-02"]
     write_text(changed / "LOE-0002.json", json.dumps(two, indent=1, sort_keys=True) + "\n")
     three = json.loads((lines / "LOE-0002.json").read_text(encoding="utf-8"))
-    three.update(id="LOE-0003", name="Notice new accounts", takes_in=["E-03"], end_state="A new local account is noticed within a day.")
+    three.update(id="LOE-0003", name="Notice new accounts", takes_in=["E-03"], end_state="A new local account is noticed within a day.", rank=3)
     three.pop("content_hash", None)
     write_text(changed / "LOE-0003.json", json.dumps(three, indent=1, sort_keys=True) + "\n")
     goals3 = w.phase("goals-3", "goals", [goals2, s2t2, changed, auths, learn1], T["goals3"], cycle=3, extra=["--period", PERIOD])

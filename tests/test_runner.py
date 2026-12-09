@@ -223,7 +223,7 @@ class Proof(unittest.TestCase):
         two["takes_in"] = ["E-02"]
         run_loop.write_text(changed / "LOE-0002.json", json.dumps(two, indent=1, sort_keys=True) + "\n")
         three = json.loads((w.work / "lines" / "LOE-0002.json").read_text(encoding="utf-8"))
-        three.update(id="LOE-0003", name="Notice new accounts", takes_in=["E-03"], end_state="A new local account is noticed within a day.")
+        three.update(id="LOE-0003", name="Notice new accounts", takes_in=["E-03"], end_state="A new local account is noticed within a day.", rank=3)
         three.pop("content_hash", None)
         run_loop.write_text(changed / "LOE-0003.json", json.dumps(three, indent=1, sort_keys=True) + "\n")
         cls.ok("case", "add", cls.case, "inputs", w.work / "strategy", w.work / "lines", w.work / "authorities", w.work / "limits.toml", changed)
@@ -316,6 +316,61 @@ class Proof(unittest.TestCase):
         cls.ok("case", "add", cls.case, "ledgers", ledger2)
         cls.run_loop("plans-3")
         cls.say["at-the-end"] = cls.next("at-the-end")
+        cls.drive_orient()
+
+    @classmethod
+    def drive_orient(cls):
+        """The fifth walk (docs/orient.md): the orient check after the records of each cycle (run by `hub loop run` itself), then, at the end, two progress
+        records on each of four steps answering `no` twice (under the lines GOALS ranks 1, 1, 2 and 3), a late outcome naming a step the
+        superseded plan held, the check run by hand, an `ask` answered by the owner and one answered by a delegate under an entry for library `hub`."""
+        w, T = cls.w, run_loop.T
+        docs = cls.case / "documents"
+        plans2 = docs / "PLANS_20261222T110000Z.md"
+        plan1 = docs / "PLANS_20261212T090000Z.md"
+        cls.orient_files = sorted(p.name for p in (cls.case / "records" / "orient").glob("*.json"))
+        pdir = w.work / "progress"
+        for n, (plan, item, tag) in enumerate(((plan1, "STEP-0001", "a"), (plan1, "STEP-0002", "b"), (plan1, "STEP-0004", "c"),
+                                                (docs / "PLANS_20261223T110000Z.md", "STEP-0013", "d"))):
+            for k, closer in enumerate(("no", "no")):
+                form = cls.ok("progress", "new", plan, item)[0]
+                filled = form.replace('id = ""', f'id = "prog-{tag}{k}"').replace('by = "person:"', 'by = "model:helper"') \
+                    .replace('made_at = ""', f'made_at = "2027-01-0{3 + k}T1{n}:00:00Z"').replace('at = ""', 'at = "tried the same check again"') \
+                    .replace('closer = ""', f'closer = "{closer}"').replace('why = ""', 'why = "the numbers did not move"')
+                w.record_check(run_loop.write_text(pdir / f"prog-{tag}{k}.toml", filled))
+        cls.ok("case", "add", cls.case, "progress", *sorted(pdir.glob("*.toml")))
+        late = w.outcome(plans2, "STEP-0008", "out-late", "done", "", ["report:late-1"], None, "2027-01-10T10:00:00Z", w.work / "outcomes-late")
+        w.record_check(late)
+        cls.ok("case", "add", cls.case, "outcomes", late)
+        cls.say["before-orient"] = cls.next("before-orient")
+        cls.orient_out, _ = cls.ok("orient", cls.case, "--made-at", "2027-01-11T09:00:00Z")
+        cls.orient = json.loads(cls.ok("orient", cls.case, "--made-at", "2027-01-11T09:00:01Z", "--dry-run", "--json")[0])["data"]["record"]
+        cls.record = json.loads((cls.case / "records" / "orient" / "orient-20270111T090000Z.json").read_text(encoding="utf-8"))
+        cls.say["after-orient"] = cls.next("after-orient")
+        asked = [f for f in cls.record["findings"] if f["response"] == "ask"]
+        cls.asked_ids = [f["id"] for f in asked]
+        # the owner answers one; a delegate, under a list with an entry for library hub and about_kind orient-finding, answers another
+        listing = {"schema": "hub-actions/1", "id": "ACTIONS-0002", "issued_by": run_loop.OWNER, "made_at": "2026-12-09T09:30:00Z", "levels": ["routine", "raised"],
+                   "action": [{"id": "ACT-10", "what": "Accept that an item is still wanted, as it is", "decision": "accept", "library": "hub", "about_kind": "orient-finding",
+                               "role": "loop-manager", "from_level": "routine", "tell": "after", "checked_by": "hub decide check"}]}
+        auth = w.work / "authority-2"
+        run_loop.write_text(auth / "actions-2.json", json.dumps(listing, indent=1, sort_keys=True) + "\n")
+        cls.ok("case", "add", cls.case, "authority", auth / "actions-2.json")
+        ddir = w.work / "decisions-orient"
+        from hublib import records as records_module
+        owner_f, delegate_f = asked[0], asked[1]
+        text = records_module.form("decision", library="hub", id=owner_f["id"], sha256=owner_f["sha256"])
+        text = text.replace('id = ""', 'id = "dec-orient-owner"').replace('decision = ""', 'decision = "accept"').replace('by = "person:"', f'by = "{run_loop.OWNER}"') \
+            .replace('made_at = ""', 'made_at = "2027-01-12T09:00:00Z"')
+        w.record_check(run_loop.write_text(ddir / "dec-orient-owner.toml", text))
+        digest = records_module.sha256_of(listing)
+        under = {"actions": "ACTIONS-0002", "actions_sha256": digest, "entry": "ACT-10", "level": "routine"}
+        text = records_module.form("decision", library="hub", id=delegate_f["id"], sha256=delegate_f["sha256"], under=under, role="loop-manager")
+        text = text.replace('id = ""', 'id = "dec-orient-delegate"').replace('decision = ""', 'decision = "accept"').replace('by = "person:"', f'by = "{run_loop.MODEL}"') \
+            .replace('made_at = ""', 'made_at = "2027-01-12T10:00:00Z"')
+        w.record_check(run_loop.write_text(ddir / "dec-orient-delegate.toml", text))
+        cls.ok("case", "add", cls.case, "decisions", *sorted(ddir.glob("*.toml")))
+        cls.say["after-answers"] = cls.next("after-answers")
+        cls.owner_finding, cls.delegate_finding = owner_f, delegate_f
 
     # ---- what `hub loop next` said at each stop
     def test_the_loop_stopped_after_the_plan_and_said_the_outcomes_are_owed(self):
@@ -399,6 +454,52 @@ class Proof(unittest.TestCase):
 
     def test_the_loop_is_done_at_the_end(self):
         self.assertEqual(self.say["at-the-end"]["answer"], "done")
+
+    # ---- the orient check (docs/orient.md): the fifth walk
+    def test_the_orient_check_ran_by_itself_after_the_records_of_each_cycle_and_found_nothing_to_stop_the_loop(self):
+        self.assertEqual(self.orient_files, ["orient-20261218T090000Z.json", "orient-20270105T090000Z.json"])
+        for name in self.orient_files:
+            record = json.loads((self.case / "records" / "orient" / name).read_text(encoding="utf-8"))
+            self.assertEqual([f["response"] for f in record["findings"] if f["response"] == "ask"], [], name)
+        self.assertTrue(any("orient:" in out for out in self.runs_out))
+
+    def test_records_that_came_back_make_next_say_so_and_the_check_by_hand_writes_one_record_and_the_findings_are_owed(self):
+        self.assertTrue(self.say["before-orient"]["orient_stale"])
+        self.assertEqual(self.say["before-orient"]["answer"], "done")
+        say = self.say["after-orient"]
+        self.assertEqual((say["answer"], say["owed"][0]["what"], say["owed"][0]["owner_only"], say["owed"][0]["count"]), ("owed", "orient-findings", True, 2))
+
+    def test_each_finding_is_weighed_by_the_rank_GOALS_gave_the_line(self):
+        got = {(f["rule"], f["about"]["item"]): (f["priority"], f["response"]) for f in self.record["findings"]}
+        self.assertEqual(got, {("not-converging", "STEP-0001"): (1, "ask"), ("not-converging", "STEP-0002"): (1, "ask"), ("not-converging", "STEP-0004"): (2, "tell"),
+                               ("work-on-a-superseded-plan", "STEP-0007"): (2, "tell"), ("work-on-a-superseded-plan", "STEP-0008"): (2, "tell"),
+                               ("work-on-a-superseded-plan", "STEP-0011"): (2, "tell"), ("not-converging", "STEP-0013"): (3, "note")})
+        self.assertEqual(self.record["used"]["source"], "the default")
+        self.assertEqual(self.record["used"]["ranks"], [1, 2, 3])
+        late = next(f for f in self.record["findings"] if f["about"]["item"] == "STEP-0008")
+        self.assertEqual(late["record"]["id"], tomllib.loads((self.w.work / "outcomes-late" / "out-late.toml").read_text(encoding="utf-8"))["id"])
+        self.assertEqual([c["rule"] for c in self.record["cannot_tell"]], ["a-limit-was-crossed"])          # LIM-0004 waits for steps the live plan no longer holds
+        self.assertEqual(len(self.record["advisory"]), 3)
+        self.assertTrue(all(a["checked_by"] == "nothing" for a in self.record["advisory"]))
+
+    def test_the_findings_told_wrote_a_notice_each_and_the_dry_run_wrote_nothing(self):
+        told = [f for f in self.record["findings"] if f["response"] == "tell"]
+        self.assertEqual(len(told), 4)
+        notices = {p.name for p in (self.case / "records" / "notices").glob("ntc-ori-*.toml")}
+        self.assertEqual(notices, {f"ntc-{f['id']}.toml" for f in told})
+        self.assertEqual(sorted(p.name for p in (self.case / "records" / "orient").iterdir()), [*self.orient_files, "orient-20270111T090000Z.json"])
+        again = self.orient["findings"]
+        self.assertEqual(again, self.record["findings"])                                              # same inputs, same findings
+
+    def test_the_owner_and_a_delegate_each_answered_an_ask_and_the_loop_is_done_again(self):
+        say = self.say["after-answers"]
+        self.assertEqual((say["answer"], say["owed"]), ("done", []))
+        text = self.page()
+        self.assertIn(f"(answered: accepted by {run_loop.OWNER})", text)
+        self.assertIn(f"(answered: accepted by {run_loop.MODEL})", text)
+        data = self.data()["direction"]
+        answered = {f["id"]: f["answered"]["by"] for f in data["findings"] if f["answered"]}
+        self.assertEqual(answered, {self.owner_finding["id"]: run_loop.OWNER, self.delegate_finding["id"]: run_loop.MODEL})
 
     # ---- the documents
     def records(self):
@@ -515,14 +616,16 @@ class Proof(unittest.TestCase):
         for old_gap in ("GAP-none", "GAP-rows-unknown"):     # gaps of the first EVAL and the first LEARN, closed or gone in the second
             self.assertNotIn(old_gap, text)
 
-    def test_the_accepted_proposal_is_absent_and_the_one_a_restrained_delegate_decided_still_waits(self):
+    def test_the_accepted_proposal_is_absent_and_the_one_a_restrained_delegate_decided_is_withdrawn_by_its_sender(self):
         data, text = self.data(), self.page()
         self.assertNotIn("PRP-0002", text)          # the owner's accepted proposal ("Add to the prerequisites")
         self.assertNotIn("Add to the prerequisites", text)
-        self.assertEqual([r["id"] for r in data["waiting"]], ["STEP-0010"])          # "Look at retiring": a delegate's decision on it was stopped by a restraint
-        self.assertEqual(data["waiting"][0]["decision"], "a decision was handed in and did not count")
-        self.assertIn("(a decision was handed in and did not count)", text)
-        self.assertEqual(data["withdrawn"], [])
+        # "Look at retiring": a delegate's decision on it was stopped by a restraint, but its sender (LEARN) has since retired it: it is shown as
+        # withdrawn by its sender, and the line says a decision that did not count names it (docs/orient.md, section 3)
+        self.assertEqual([r["id"] for r in data["waiting"]], [])
+        self.assertEqual([(r["id"], r["decision"]) for r in data["withdrawn"]], [("STEP-0010", "a decision was handed in and did not count")])
+        self.assertIn("withdrawn by its sender", text)
+        self.assertIn("a decision was handed in and did not count", text)
 
     def test_a_proposal_its_sender_retired_and_no_decision_names_is_withdrawn_not_waiting(self):
         copy = tmp(self) / "copy"
@@ -591,7 +694,7 @@ class Proof(unittest.TestCase):
 
     def test_the_page_is_about_one_screen_and_a_row_that_belongs_is_not_dropped(self):
         lines = self.page().splitlines()
-        self.assertLessEqual(len(lines), 60, len(lines))
+        self.assertLessEqual(len(lines), 75, len(lines))          # 60 before the `direction` section, which lists the seven findings of the fifth walk
 
     def test_status_after_the_plan_says_what_is_left(self):
         # the page at the stop after the first plan is the answer of `next`: what is asked, and who owes it

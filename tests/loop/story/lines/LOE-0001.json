@@ -9,6 +9,7 @@
  "id": "LOE-0001",
  "name": "Detect and respond",
  "objectives": [],
+ "rank": 1,
  "replaces": null,
  "schema": "goals-line/1",
  "takes_in": [

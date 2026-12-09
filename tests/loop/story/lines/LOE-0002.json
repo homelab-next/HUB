@@ -9,6 +9,7 @@
  "id": "LOE-0002",
  "name": "Reduce the attack surface",
  "objectives": [],
+ "rank": 2,
  "replaces": null,
  "schema": "goals-line/1",
  "takes_in": [
