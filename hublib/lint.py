@@ -1717,8 +1717,13 @@ def _text_leaks(data, text, rep, names, skip=None):
     if skip is None:
         skip = set()
         _scannable(data, "", skip)
-    for s in sorted(skip, key=len, reverse=True):         # each is replaced by a character that joins no token (17.12.24)
-        text = text.replace(s, "\x00").replace(s.replace("|", "\\|"), "\x00")
+    made = data.get("made_at")                            # each is replaced by a character that joins no token (17.12.24), but never inside made_at (Q1)
+    keep = [k for k in (made, (_compact(made) or made) if made else None) if isinstance(k, str) and k]
+    pieces = re.split("(" + "|".join(re.escape(k) for k in sorted(set(keep), key=len, reverse=True)) + ")", text) if keep else [text]
+    for n in range(0, len(pieces), 2):
+        for s in sorted(skip, key=len, reverse=True):
+            pieces[n] = pieces[n].replace(s, "\x00").replace(s.replace("|", "\\|"), "\x00")
+    text = "".join(pieces)
     _leaks([("the text", text)], data.get("made_at"), names, rep)
 
 

@@ -528,7 +528,7 @@ class Patch1(unittest.TestCase):
         also = [b for b in legend["beside"] if b["label"] == "Also about this item"]
         self.assertEqual(sorted(b["id"] for b in also), sorted(r["id"] for r in data["proposed"] if r["cause"]["kind"] == "lesson"))
         self.assertTrue(all("input" not in b for b in also))
-        gaps = [g for g in data["gaps"] if g["text"] == "these concern the same item and may not all be wanted"]
+        gaps = [g for g in data["gaps"] if g["text"].endswith(" and may not all be wanted") and g["closes"] == "decide which of them is wanted; deciding one does not decide the other"]
         self.assertEqual([sorted(g["items"]) for g in gaps], [sorted(b["id"] for b in also)])
         self.assertEqual(agree(self, second, [lessons, first])[1], ([], []))
 
@@ -578,6 +578,31 @@ def _run_broken(sc, out, name):
     done = subprocess.run([*dc.REFMOD, "--break", flag, "phase", *map(str, sc["inputs"]), "--case", "C-0001", "--made-at", dc.T2, "--out", str(out)],
                           capture_output=True, timeout=120)
     return done.returncode, done.stdout.decode(), done.stderr.decode()
+
+
+class Patch2(unittest.TestCase):
+    """Q1 (docs/revision-6.md, section 11): the document's own `made_at` is never blanked by a short `beside` text."""
+
+    def judged(self, beside, item_text="Find the route."):
+        item = phasedoc.new_item("NOTE-001", "note", item_text, beside=[{"label": f"Route {n}", "text": t, "input": "4" * 64} for n, t in enumerate(beside)])
+        d = data(items=[item], proposed=[], gaps=[], read=[], for_a_person=[], built_from=[{"name": "answer-Q-1.json", "kind": "answer", "sha256": "4" * 64}],
+                 asked=[{"id": "Q-1", "module": "path", "question": "Where is it?"}], answers=[{"asked": "Q-1", "input": "4" * 64}])
+        path = write(tmp(self), "NOTES_20261208T100000Z.md", phasedoc.make(d, strict=False))
+        mine, theirs = agree(self, path, [], label=str(beside))
+        return mine[0], theirs[0]
+
+    def test_q1_a_bare_number_in_a_beside_text_is_legal_for_both(self):
+        for beside in (["1"], ["2"], ["10"], ["0"], ["1", "2", "10", "0"]):
+            with self.subTest(beside):
+                self.assertEqual(self.judged(beside), ([], []))
+
+    def test_q1_a_real_stray_clock_time_elsewhere_is_still_found_by_both(self):
+        mine, theirs = self.judged(["1", "2", "10", "0"], "Look again at 7:35:46 today.")
+        self.assertTrue(mine and theirs)
+
+    def test_q1_a_beside_text_that_holds_a_clock_time_stays_set_aside(self):
+        self.assertEqual(self.judged(["the run began at 7:35:46"]), ([], []))
+        self.assertEqual(self.judged(["the run began at 7:35:46", "1", "10"]), ([], []))
 
 
 class Fuzzed(unittest.TestCase):
