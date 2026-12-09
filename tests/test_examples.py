@@ -21,7 +21,7 @@ class Examples(unittest.TestCase):
         self.assertEqual(files(made), files(EXAMPLES))
         self.assertEqual(sorted(files(EXAMPLES)), sorted(["case/NOTES_20261208T090000Z.md", "case/NOTES_20261215T090000Z.md",
                                                           "case/NOTES_20261222T090000Z.md", "case/proposals-later/proposal-1.toml",
-                                                          "case/proposals-later/proposal-3.toml", "case/owner.txt", "case/hub/decision-1.toml", "case/hub/decision-2.toml", "case/hub/issue-1.toml",
+                                                          "case/proposals-later/proposal-3.toml", "case/owner.txt", "case/lessons/LEARN_20261210T090000Z.md", "case/lessons/decision-learn-1.toml", "case/hub/decision-1.toml", "case/hub/decision-2.toml", "case/hub/issue-1.toml",
                                                           "case/hub/outcome-1.toml", "case/hub/outcome-2.toml",
                                                           "case/proposals/proposal-1.toml", "case/proposals/proposal-2.toml",
                                                           "case/proposals/proposal-3.toml"]))
@@ -30,7 +30,7 @@ class Examples(unittest.TestCase):
         three = phasedoc.parse(CASE / "NOTES_20261222T090000Z.md")[0]
         self.assertEqual(three["supersedes"]["name"], TWO.name)
         self.assertEqual((three["revised_from"], three["changes"]), (None, []))
-        self.assertEqual([(r["item"], r["why"]) for r in three["not_carried"]], [("NOTE-002", "not-re-derived")])
+        self.assertEqual([(r["item"], r["why"]) for r in three["not_carried"]], [("NOTE-002", "not-re-derived"), ("NOTE-004", "not-re-derived")])
         self.assertEqual(phasedoc.check(CASE / "NOTES_20261222T090000Z.md", [CASE / "owner.txt", CASE / "proposals-later", CASE / "hub", TWO]), ([], []))
 
     def test_the_script_never_writes_over_a_folder(self):
@@ -40,7 +40,7 @@ class Examples(unittest.TestCase):
     def test_both_documents_pass_the_checker_with_their_inputs(self):
         first = tmp(self)                       # the proposals folder of the case holds the second cycle's: make the first's again
         self.assertEqual(phasedoc.check(ONE, story.write_cycle1(first)), ([], []))
-        self.assertEqual(phasedoc.check(TWO, [CASE / "owner.txt", CASE / "proposals", CASE / "hub", ONE]), ([], []))
+        self.assertEqual(phasedoc.check(TWO, [CASE / "owner.txt", CASE / "proposals", CASE / "hub", CASE / "lessons", ONE]), ([], []))
         self.assertEqual(phasedoc.check(TWO), ([], []))
 
     def test_the_model_proposal_is_not_taken_and_waits_for_a_person_until_a_person_decides(self):
@@ -53,14 +53,14 @@ class Examples(unittest.TestCase):
         two = phasedoc.parse(TWO)[0]                    # a person's decision takes it; a model's counts for nothing
         item = next(i for i in two["items"] if i["id"] == item["id"])
         self.assertEqual(item["state"], "current")
-        self.assertEqual(sorted(r["effect"] for r in two["read"] if r["kind"] == "decision"), ["applied", "counts-for-nothing"])
+        self.assertEqual(sorted(r["effect"] for r in two["read"] if r["kind"] == "decision"), ["applied", "applied", "counts-for-nothing"])
 
     def test_cycle_two_changed_almost_nothing(self):
         one, two = phasedoc.parse(ONE)[0], phasedoc.parse(TWO)[0]
         self.assertEqual([(r["item"], r["change"], r["cause"]["kind"]) for r in two["changes"]],
-                         [("NOTE-001", "added", "decision"), ("NOTE-002", "changed", "proposal")])
+                         [("NOTE-001", "added", "decision"), ("NOTE-002", "changed", "proposal"), ("NOTE-004", "added", "decision")])
         self.assertEqual(two["revised_from"], {"name": ONE.name, "sha256": one["sha256"]})
-        bare = lambda items: [{k: v for k, v in i.items() if k not in ("beside", "lane")} for i in items if i["id"] not in ("NOTE-001", "NOTE-002")]
+        bare = lambda items: [{k: v for k, v in i.items() if k not in ("beside", "lane")} for i in items if i["id"] not in ("NOTE-001", "NOTE-002", "NOTE-004", "NOTE-005")]
         self.assertEqual(bare(two["items"]), bare(one["items"]))               # what was handed in beside an item is not the item (C1, D6)
         done = next(i for i in two["items"] if i["id"] == "NOTE-003")          # a record says it is done: it is listed apart, and the record is named beside it
         self.assertEqual((done["lane"], done["beside"][0]["label"]), ("Already done by record", "Outcome"))

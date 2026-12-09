@@ -1,5 +1,6 @@
 """The small invented case the reference module and the shipped examples are made from: an owner's text, three proposals (one by a
 model and not taken), a cycle, two outcomes, an issue, two decisions (one by a model, so it counts for nothing, and one by a person) and a second cycle. Roles, not persons; nothing real."""
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ from hublib import phasedoc, records
 HERE = Path(__file__).resolve().parent
 REFMOD = HERE / "refmod.py"
 CASE = "C-0001"
-T1, T2, T3 = "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z", "2026-12-22T09:00:00Z"
+T0, T1, T2, T3 = "2026-12-10T09:00:00Z", "2026-12-08T09:00:00Z", "2026-12-15T09:00:00Z", "2026-12-22T09:00:00Z"
 OWNER = """The weekly report must say where its figures come from.
 Check the weekly figures against the source list.
 Ask the owner of the source list to confirm it.
@@ -51,6 +52,36 @@ def run_phase(args):
     return done.returncode
 
 
+def lessons_folder(folder):
+    """A LEARN-shaped document with three lessons, as LEARN writes its proposals (state `proposed`, `for` the module that receives it): PRP-0001
+    and PRP-0003 are for `notes`, PRP-0002 is for `plans`; and a person's decision to accept PRP-0001. The receiving module turns each lesson
+    for it into its own proposed row; the decision applies the one it is about."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    texts = (("PRP-0001", "notes", "Say where the report's figures come from, in its first line."),
+             ("PRP-0002", "plans", "Look again at the order of the steps."),
+             ("PRP-0003", "notes", "Ask who reads the weekly report."))
+    items = [phasedoc.new_item(ident, "proposal", text, state="proposed", for_=target, carried=True) for ident, target, text in texts]
+    for item in items:
+        item["sha256"] = phasedoc.item_sha256(item)
+    rows = [{"id": i["id"], "item": None, "change": "added", "text": i["text"], "carried": True,
+             "cause": {"kind": "proposal", "input": "5" * 64, "id": "lesson-proposal", "name": "proposal.toml"}} for i in items]
+    made = phasedoc.make({"library": "learn", "version": "0.1.0", "case": CASE, "made_at": T0, "headline": "Three lessons: two for notes, one for plans.",
+                          "built_from": [], "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": rows,
+                          "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []})
+    (folder / phasedoc.file_name("learn", T0)).write_text(made, encoding="utf-8")
+    form = records.form("decision", library="learn", id="PRP-0001", sha256=items[0]["sha256"])
+    form = fill(form, **{'id = ""   # a plain token': 'id = "dec-learn-1"   # a plain token', 'decision = ""': 'decision = "accept"', 'by = "person:"': 'by = "person:lead-1"',
+                         'made_at = ""': 'made_at = "2026-12-14T10:00:00Z"'})
+    (folder / "decision-learn-1.toml").write_text(form, encoding="utf-8")
+    return folder
+
+
+def bare(form):
+    """The form without its ready `id` (E9): the example records of the case are written without the optional `id`, so that a cause names each by its hash."""
+    return re.sub(r'^id = "(?:out|iss)-[0-9a-f]{8}".*\n', "", form, flags=re.M)
+
+
 def fill(form, **words):
     for old, new in words.items():
         form = form.replace(old, new, 1)
@@ -73,13 +104,13 @@ def build(case_folder):
     hub = case_folder / "hub"
     hub.mkdir(exist_ok=True)
     stamp = lambda t: {'by = "person:"': 'by = "person:operator"', 'made_at = ""': f'made_at = "{t}"'}
-    (hub / "outcome-1.toml").write_text(fill(records.form("outcome", library="notes", id=check["id"], sha256=check["sha256"],
-                                                          document=first["sha256"]), **{'result = ""': 'result = "done"', **stamp("2026-12-10T14:00:00Z")}), encoding="utf-8")
-    (hub / "outcome-2.toml").write_text(fill(records.form("outcome", library="notes", id=ask["id"], sha256=ask["sha256"],
-                                                          document=first["sha256"]),
+    (hub / "outcome-1.toml").write_text(fill(bare(records.form("outcome", library="notes", id=check["id"], sha256=check["sha256"],
+                                                          document=first["sha256"])), **{'result = ""': 'result = "done"', **stamp("2026-12-10T14:00:00Z")}), encoding="utf-8")
+    (hub / "outcome-2.toml").write_text(fill(bare(records.form("outcome", library="notes", id=ask["id"], sha256=ask["sha256"],
+                                                          document=first["sha256"])),
                                              **{'result = ""': 'result = "partly"', 'what = ""': 'what = "asked, no reply yet"',
                                                 **stamp("2026-12-10T15:00:00Z")}), encoding="utf-8")
-    (hub / "issue-1.toml").write_text(fill(records.form("issue", library="notes", id=ask["id"], sha256=ask["sha256"], phase="notes"),
+    (hub / "issue-1.toml").write_text(fill(bare(records.form("issue", library="notes", id=ask["id"], sha256=ask["sha256"], phase="notes")),
                                            **{'kind = ""': 'kind = "unclear"', 'what = ""': 'what = "it is not clear who the owner is"',
                                               **stamp("2026-12-10T15:30:00Z")}), encoding="utf-8")
     (hub / "decision-1.toml").write_text(fill(records.form("decision", library="notes", id=archive["id"], sha256=archive["sha256"]),
@@ -90,7 +121,8 @@ def build(case_folder):
                                                  'by = "person:"': 'by = "person:lead-1"', 'made_at = ""': 'made_at = "2026-12-13T10:00:00Z"',
                                                  '# proposal = ""   # the ID': f'proposal = "{archive["id"]}"   # the ID'}), encoding="utf-8")
     write_cycle1(case_folder, ask_text="Ask the owner of the source list to confirm it, in writing.")
-    run_phase([case_folder / "owner.txt", work, hub, first_path, "--case", CASE, "--made-at", T2, "--out", case_folder])
+    lessons = lessons_folder(case_folder / "lessons")                  # E1: lessons for the module reach it, and a person's decision about one applies
+    run_phase([case_folder / "owner.txt", work, hub, lessons, first_path, "--case", CASE, "--made-at", T2, "--out", case_folder])
     # a third cycle that starts fresh (C8): the "ask" note is not taken up again, so the new document says it left it out
     later = case_folder / "proposals-later"
     later.mkdir(exist_ok=True)

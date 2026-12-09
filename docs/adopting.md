@@ -422,6 +422,7 @@ Under `phase`, with these keys (`hublib.describe.PHASE_KEYS`; `describe.phase_pr
 |---|---|
 | `inputs` | the input kinds you understand, from `phase-document`, `record`, `folder`, `catalogue`, `answer`, `text` |
 | `item_kinds` | your item kinds |
+| `kinds` | per item kind, `{kind, acts}`: `acts` is true when an operator can do an item of that kind and write an outcome against it (a step, a collection, a task, a hand-written work item), false for the rest (a limit, a goal, a line, an authority, an objective, an effect, a strategy, a lead, a look, a proposal, a legend kind, EVAL's own kinds); the same flag is in HUB's `registry.toml` (revision 5, E2) |
 | `id_shape` | per item kind, the shape of its IDs, a regular expression |
 | `same_thing` | per item kind, what makes two items the same |
 | `catalogues` | the catalogues of other libraries you draw on |
@@ -470,10 +471,14 @@ and the two must agree. The rules, in order:
 | `supersede-lists-what-it-left-out` | if `describe` has `supersede`: a call with that option names the first document in `supersedes`, has `revised_from` null and `changes` empty, and both checkers find `not_carried` exactly the current items nothing rests on |
 | `a-view-is-not-a-case-document` | if `describe` names a view: it carries `view_of` and `view_for`, is never written with `--out`, passes the checker, and handed in is named by `view_of` in `built_from` and is not `revised_from` |
 | `a-saved-answer-replays-exactly` | if `describe` lists `phase.asks`: asked (with the words you give the kit, `ask=[...]`) and written with `--out`, the module saves each answer it obtained as `<document name without .md>.answer-<asked id>.json`, records it as `answer-<asked id>.json` in `built_from` with the canonical-JSON hash and an `answers` row, never writes over a saved answer, and, handed the saved files back (under any names) with no command named, gives the same bytes |
+| `a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it` | the kit hands in a small LEARN-shaped document with one item `for` your module, in state `proposed`: you read it (a `read` row, effect `proposed`) and make your own `proposed` row whose cause is `{kind: lesson, input: the document's hash, id: the item's ID}` and change nothing; handed a person's accept about that lesson item, you apply what the row proposes (the row goes, a `changes` row has the decision as its cause and the lesson in `also`) or, where you cannot, leave the row waiting and read the accept as `nothing-to-change`; a reject removes the row, and it is not proposed again while the lesson's hash is unchanged |
+| `a-models-decision-about-a-lesson-counts-for-nothing` | a decision by a `model:` or a `persona:` about that lesson is `read` with the effect `counts-for-nothing`, listed under `unused` with `fault: false`, and the row stays |
+| `a-catalogue-is-an-input` | a catalogue snapshot handed in as a path is a `built_from` row of kind `catalogue`, no fault, the same exit as without it; where you also accept `--catalogue FILE` it gives the same bytes |
+| `phase-help-works` | `<command> phase --help` prints usage and exits 0, and makes nothing |
 | `checkers-agree` | the independent checker and `phasedoc.check` agree, for every document the kit made, on whether there is a problem |
 | `no-path-machine-or-account` | nothing printed names a path, the machine or an account |
 
-`tests/conformance/refmod.py` is an invented `notes` phase that passes every rule; `tests/test_conformance.py` runs it broken in twenty-five ways
+`tests/conformance/refmod.py` is an invented `notes` phase that passes every rule; `tests/test_conformance.py` runs it broken in twenty-nine ways
 (`--break RULE`) and shows the kit catches each. By default the reference module asks nothing, so `a-saved-answer-replays-exactly` is not run against it; with `--with asking`
 it asks a stand-in sibling (`--ask FILE`) and lists `phase.asks` (the kit then rejects its `describe`, as only PLANS may ask), and the four `answer-` and `replay-` breaks are caught by that rule. Read it first.
 
@@ -526,3 +531,49 @@ revision 3 hash.
 11. **Narrow tables** (D11): at most four `shown` columns; the rest and the `Why` are on the line under the table. There is no `Why` column.
 12. **Clarifications** (D12, D13): a `concerns` entry is one token, a subject word of letters, digits and hyphens (no `_`, `.`, space); `under` names items of this document only; a measure whose
     `kind` is null is no measure for a module that needs the kind (say so in a gap); a "nothing handed in" line is no `beside` row; an answer is a `library-answer/1` wrapper and decimals are text.
+
+## 8. What changed from revision 4 to revision 5
+
+A short list a library author can follow. Revision 5 settles the contract side of every misfit that one story, walked through the five real libraries, showed (`tests/loop/REPORT.md`).
+A document that uses none of it keeps every hash; `part17_revision` is 5 and `part17_patch` is 0 again. "E1" below is the E1 of revision 5, never the E1 of 4.1.
+
+1. Set `part17_revision: 5` in your `describe`; take HUB's `registry.toml`, `contract-17.md` and the spine files again (`phasedoc.py`, `inputs.py`, `records.py`, `registry.py`).
+2. **A lesson reaches the module it is for** (E1; 17.4). Read every item of a handed-in document of another module that carries `for` = your token (or an alias), whatever its state
+   (`proposed` or `current`; `retired` is withdrawn: nothing is proposed from it). In LEARN's own document a proposal is `proposed` because nobody has taken it; that says nothing about
+   whether you should read it. Turn each into your own `proposed` row; apply nothing yourself. The lesson, as LEARN writes it (an item of kind `proposal`):
+
+       {"id": "PRP-0001", "kind": "proposal", "state": "proposed", "for": "plans", "text": "Look again at the order of the steps.", "sha256": "<its hash>", ...}
+
+   Your row, caused by it, and what you list in `read`:
+
+       proposed: {"id": "STEP-0014", "item": null, "change": "added", "text": "Look again at the order of the steps.",
+                  "cause": {"kind": "lesson", "input": "<the LEARN document's data hash>", "id": "PRP-0001", "name": "LEARN_20261218T090000Z.md"}}
+       read:     {"kind": "lesson", "input": "<the LEARN document's data hash>", "id": "PRP-0001", "effect": "proposed"}
+
+   A person's decision about the lesson names the lesson, not your row (`hub decision new LEARN-DOCUMENT PRP-0001` fills it):
+
+       [about]  library = "learn"   item = "PRP-0001"   item_sha256 = "<the lesson item's own hash>"
+
+   It is a decision on your row: accept applies what the row proposes (the row goes; the `changes` row's cause is `{kind: decision, id: <the decision's id>}` and `also` holds the lesson cause) and
+   the decision and the lesson are `read` `applied`; where you do not know how to apply it the row stays and says `accepted, and this module does not know how to apply it: a person edits the input`,
+   and the decision is `read` `nothing-to-change`. Reject removes the row (lesson `rejected`) and you do not propose it again while the lesson's hash is unchanged. A `model:` or `persona:`
+   decision is `read` `counts-for-nothing` and `unused` (`fault: false`); the row stays. A decision whose `item_sha256` is not the lesson item's hash is `stale`.
+3. **Every lesson is under `read`** (E1 (e)): one row for each lesson item addressed to you (`kind: lesson`, `input` the document's data hash, `id` the item's ID; effect `proposed`, `applied`,
+   `rejected`, `nothing-to-change`, `stale` or `counts-for-nothing`). A LEARN document handed in that holds nothing for you gets ONE row `{kind: lesson, input: its hash, id: its name,
+   effect: none-for-this-module}`.
+4. **`acts`** (E2): say, per item kind, whether an operator can do it: `phase.kinds` in `describe`, `[module.acts]` in the registry. Lay out scoring rows only for kinds with `acts: true`; a
+   measure makes a measure row whatever the kind of the item that carries it.
+5. **The hash in a record about an item is the item's** (E3): `item_sha256` of a ledger row, and the `sha256` of an outcome's or an issue's `item`, are THAT item's `sha256` in THAT document, never
+   the hash of a row some other document made about it. A ledger row may also carry `row` and `row_sha256` for the guide row.
+6. **A folder is its whole tree** (E4): `inputs.read_folder` reads every readable record under it, to depth 4, at most 1000, links not followed; a member is named by its relative path with `/`;
+   the hash is that of the sorted `[relative name, hash]`. If you hash a folder yourself, hash it so; an `unused` row names a member by its relative path.
+7. **Rows that say the same thing are one row** (E5): `unused` `{name, why, fault, count, names}` for several inputs set aside for the same reason (`names`: the first five; `count`: the total);
+   a gap `{..., items: ["M-01", "M-02"]}` for nine measures with no value, printed `<text>: M-01, M-02, ...`; its row in `for_a_person` carries the same `items`. `phasedoc.render` does the printing.
+8. **"Done"** (E6): an outcome `done` or `done-differently` means the work is done (show the difference), `not-applicable` that no work is owed, `partly` and `not-done` that work remains. Do not plan
+   the first three again: list each under its lane, `Already done by record` or `Not applicable by record`, with the record in `beside`.
+9. **A carried item is not "not carried"** (E7): an item of the superseded document that appears again under the same ID is carried, hash changed or not; it is not in `not_carried`.
+10. **Catalogues and help** (E8): take a catalogue snapshot as a positional input in every module (`--catalogue FILE` may stay as an older spelling); `<command> phase --help` prints usage, exit 0.
+    New kit rules `a-catalogue-is-an-input` and `phase-help-works`.
+11. **Forms and `hub missing`** (E9): `<command> outcome new DOCUMENT ITEM` and `issue new` fill `item`, `document` and `id` (`out-` or `iss-` and 8 hex digits: `hublib.records.form` does it); a kind with
+    `acts: false` gets a first comment line. `hub missing DOCUMENT [RECORD ...]` lists the items an operator can act on that no handed-in outcome names (exit 3 when there are some).
+12. **Clarifications** (E10, 17.12.40 to 17.12.44): the `none-for-this-module` row is named by the document's name; a document of this module of another case is a note unless a gap for the `hub` says so.

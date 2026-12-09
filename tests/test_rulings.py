@@ -5,13 +5,16 @@ import hashlib
 import json
 import inspect
 import re
+import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 from hublib import inputs, lint, phasedoc, records, registry
-from .conformance import story
+from hublib import inputs as inputs_mod
+from .conformance import refmod, story
 from .samples import H1, H2, H3, data
-from .support import REPO, inproc_json, tmp, write
+from .support import REPO, inproc, inproc_json, tmp, write
 
 REG = registry.default()
 CONTRACT = (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8")
@@ -163,7 +166,7 @@ class R3ItemHash(Both):
 class R4Changes(Both):
     def setUp(self):
         self.one, self.two = self.example("NOTES_20261208T090000Z.md"), self.example("NOTES_20261215T090000Z.md")
-        self.inputs = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "NOTES_20261208T090000Z.md"]
+        self.inputs = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "lessons", EX / "NOTES_20261208T090000Z.md"]
 
     def test_the_first_document_has_no_changes_and_a_proposed_item_is_a_proposed_row_not_a_change(self):
         self.assertEqual((self.one["revised_from"], self.one["changes"]), (None, []))
@@ -251,7 +254,7 @@ class R6ExitThree(Both):
 
     def test_the_checker_asks_for_the_row(self):
         two = self.example("NOTES_20261215T090000Z.md")
-        inputs_ = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "NOTES_20261208T090000Z.md"]
+        inputs_ = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "lessons", EX / "NOTES_20261208T090000Z.md"]
         text = self.forge(two, lambda d: d["unused"].__setitem__(slice(None), [u for u in d["unused"] if "counts for nothing" not in u["why"]]))
         self.both_refuse(text, "counts for nothing", inputs_)
 
@@ -717,7 +720,7 @@ class A8View(Both):
         return phasedoc.render(phasedoc.seal(two))
 
     def test_a_view_holds_fewer_items_and_the_checker_checks_nothing_about_changes_in_it(self):
-        inputs_ = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "NOTES_20261208T090000Z.md"]
+        inputs_ = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "lessons", EX / "NOTES_20261208T090000Z.md"]
         text = self.view()
         self.assertEqual(self.judge(text)[0:3:2], ([], []))
         self.assertEqual(self.judge(text, inputs_)[0:3:2], ([], []))
@@ -750,7 +753,7 @@ class A8View(Both):
         for words in ("never written with `--out`", "never `revised_from`", "names `view_of` in the `built_from` row", "`phase.view`"):
             self.assertIn(words, " ".join(CONTRACT.split()))
         from hublib import describe
-        base = {"phase": {**{k: [] for k in ("inputs", "item_kinds", "catalogues", "siblings", "reference_content", "case_work")},
+        base = {"phase": {**{k: [] for k in ("inputs", "item_kinds", "catalogues", "siblings", "reference_content", "case_work", "kinds")},
                           "id_shape": {}, "same_thing": {}, "complete_input": "x"}}
         self.assertEqual(describe.phase_problems(base), [])
         self.assertEqual(describe.phase_problems({"phase": {**base["phase"], "view": {"option": "--for", "values": ["path"]}}}), [])
@@ -840,7 +843,7 @@ class A11Bugs(Both):
 # ---------------------------------------------------------------- revision 3 (docs/decisions.md, "Revision 3 of part 17")
 
 class C1Beside(Both):
-    CASE = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "NOTES_20261208T090000Z.md"]
+    CASE = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "lessons", EX / "NOTES_20261208T090000Z.md"]
 
     def setUp(self):
         self.second = self.example("NOTES_20261215T090000Z.md")
@@ -1004,7 +1007,7 @@ class C2CitableRows(Both):
 class C3IdsAndMoreCauses(Both):
     def setUp(self):
         self.d = tmp(self)
-        self.case = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "NOTES_20261208T090000Z.md"]
+        self.case = [EX / "owner.txt", EX / "proposals", EX / "hub", EX / "lessons", EX / "NOTES_20261208T090000Z.md"]
         self.second = self.example("NOTES_20261215T090000Z.md")
 
     def test_an_outcome_and_an_issue_may_carry_an_id_a_plain_token(self):
@@ -1839,12 +1842,12 @@ class D1D5D9D10Modes(Both):
 
 
 class Revision(unittest.TestCase):
-    def test_the_contract_says_revision_4_and_describe_prints_it(self):
+    def test_the_contract_says_revision_5_and_describe_prints_it(self):
         from hublib import describe
-        self.assertIn("Part 17, revision 4", CONTRACT.split("\n", 3)[2])
-        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"]), (4, 4))
+        self.assertIn("Part 17, revision 5", CONTRACT.split("\n", 3)[2])
+        self.assertEqual((phasedoc.REVISION, describe.build()["part17_revision"], phasedoc.PATCH, describe.build()["part17_patch"]), (5, 5, 0, 0))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual(doc["part17_revision"], 4)
+        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 0))
         decisions = (REPO / "docs" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("Amendments to part 17 after the first two adoptions, 2026-12-08", decisions)
         self.assertIn("## Revision 3 of part 17, 2026-12-08", decisions)
@@ -1855,6 +1858,459 @@ class Revision(unittest.TestCase):
         self.assertIn("## Revision 4 of part 17, 2026-12-08", decisions)
         for n in range(1, 14):
             self.assertIn(f"**D{n} ", decisions)
+        self.assertIn("## Revision 5 of part 17, 2026-12-08", decisions)
+        for n in range(1, 11):
+            self.assertIn(f"**E{n} ", decisions.split("## Revision 5 of part 17, 2026-12-08")[1])
+
+
+T1, T2, T3 = story.T1, story.T2, story.T3
+ACCEPT = "accepted, and this module does not know how to apply it: a person edits the input"
+
+
+class Revision5(Both):
+    """One test for each ruling of "Revision 5 of part 17, 2026-12-08" (docs/decisions.md): E1 to E10 (never the E1 to E5 of 4.1)."""
+
+    # ---- helpers: a LEARN-shaped document, the reference module's run, a person's decision about a lesson
+    def lesson_doc(self, folder, state="proposed", ident="PRP-0001", for_="notes", made_at=T1, library="learn", text="Look again at where the weekly figures come from.",
+                   more=()):
+        item = phasedoc.new_item(ident, "proposal", text, state=state, for_=for_, carried=True)
+        items = [item, *more]
+        rows = [{"id": i["id"], "item": None, "change": "added", "text": i["text"], "carried": True,
+                 "cause": {"kind": "proposal", "input": H1, "id": "x-proposal", "name": "proposal.toml"}} for i in items if i["state"] == "proposed"]
+        made = phasedoc.make({"library": library, "version": "0.1.0", "case": story.CASE, "made_at": made_at, "headline": "Lessons.", "built_from": [],
+                              "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": rows, "asked": [],
+                              "answers": [], "read": [], "unused": [], "suggested_timing": []}, strict=False)
+        path = write(folder, phasedoc.file_name(library, made_at), made)
+        return path, phasedoc.parse(path)[0]
+
+    def run_notes(self, inputs, made_at, out, *more):
+        Path(out).mkdir(parents=True, exist_ok=True)
+        story.run_phase([*inputs, *more, "--case", story.CASE, "--made-at", made_at, "--out", out])
+        path = Path(out) / phasedoc.file_name("notes", made_at)
+        return path, phasedoc.parse(path)[0]
+
+    def decide(self, folder, item, decision, by, name, library="learn", made_at=T2, **about):
+        form = records.form("decision", library=library, id=item["id"], sha256=about.get("sha") or item["sha256"])
+        form = story.fill(form, **{'id = ""   # a plain token': f'id = "dec-{name}"   # a plain token', 'decision = ""': f'decision = "{decision}"',
+                                    'reason = ""': 'reason = "not now"' if decision == "reject" else 'reason = ""', 'by = "person:"': f'by = "{by}"',
+                                    'made_at = ""': f'made_at = "{made_at}"'})
+        return write(folder, f"{name}.toml", form)
+
+    def judged(self, path, paths):
+        mine = phasedoc.check(path, paths, registry=REG, names=NAMES)
+        theirs = lint.check_with_inputs(str(path), [str(p) for p in paths], REG.table())
+        self.assertEqual((mine[0], theirs[0]), ([], []))
+        return mine, theirs
+
+    def base(self):
+        folder = tmp(self)
+        inputs = story.write_cycle1(folder / "in")
+        return folder, inputs
+
+    # ---- E1
+    def test_e1_a_an_item_for_this_module_is_read_whatever_its_state_and_an_alias_counts(self):
+        folder, inputs = self.base()
+        for state, effect in (("proposed", "proposed"), ("current", "proposed"), ("retired", "nothing-to-change")):
+            with self.subTest(state):
+                lesson, doc = self.lesson_doc(folder / state, state=state)
+                path, data_ = self.run_notes([*inputs, lesson], T1, folder / f"out-{state}")
+                [row] = [r for r in data_["read"] if r["kind"] == "lesson"]
+                self.assertEqual((row["input"], row["id"], row["effect"]), (doc["sha256"], "PRP-0001", effect))
+                self.assertEqual(len(data_["proposed"]), 2 if effect == "proposed" else 1)            # the model's proposal waits, and the lesson's row
+                self.judged(path, [*inputs, lesson])
+        alias = self.lesson_doc(folder / "alias", for_="attackhunt")[1]
+        loaded = inputs_mod.read_all([write(folder / "alias", "doc.md", phasedoc.render(alias))])
+        self.assertEqual([it["id"] for _, it, _ in phasedoc._lessons_for("hunt", list(loaded._all()), REG)], ["PRP-0001"])
+        self.assertEqual(phasedoc._lessons_for("plans", list(loaded._all()), REG), [])
+        for words in ("whatever its state", "`proposed` or `current`", "read as withdrawn"):
+            self.assertIn(words, FLAT)
+
+    def test_e1_b_the_receiving_module_makes_its_own_proposed_row_caused_by_the_lesson_and_applies_nothing(self):
+        folder, inputs = self.base()
+        lesson, doc = self.lesson_doc(folder / "l")
+        path, data_ = self.run_notes([*inputs, lesson], T1, folder / "out")
+        [row] = [r for r in data_["proposed"] if r["cause"]["kind"] == "lesson"]
+        self.assertEqual(row["cause"], {"kind": "lesson", "input": doc["sha256"], "id": "PRP-0001", "name": lesson.name})
+        self.assertIsNone(row["item"])
+        item = next(i for i in data_["items"] if i["id"] == row["id"])
+        self.assertEqual((item["state"], item["text"]), ("proposed", "Look again at where the weekly figures come from."))
+        self.assertEqual([c for c in data_["changes"] if c["item"] == row["id"]], [])
+        self.assertIn(("proposal", row["id"]), {(r["kind"], r["id"]) for r in data_["for_a_person"]})
+        self.judged(path, [*inputs, lesson])
+        stale = self.forge(data_, lambda d: d["proposed"][-1]["cause"].update(id="PRP-9999"))
+        self.both_refuse(stale, "lesson", [*inputs, lesson])
+
+    def test_e1_c_a_decision_about_a_lesson_applies_in_the_module_it_is_for(self):
+        folder, inputs = self.base()
+        lesson, doc = self.lesson_doc(folder / "l")
+        one, first = self.run_notes([*inputs, lesson], T1, folder / "one")
+        note = next(r["id"] for r in first["proposed"] if r["cause"]["kind"] == "lesson")
+        item = doc["items"][0]
+        accept = self.decide(folder / "d", item, "accept", "person:lead-1", "accept")
+        two, second = self.run_notes([*inputs, lesson, accept, one], T2, folder / "two")
+        self.judged(two, [*inputs, lesson, accept, one])
+        self.assertEqual(next(i for i in second["items"] if i["id"] == note)["state"], "current")
+        self.assertEqual([r for r in second["proposed"] if r["id"] == note], [])
+        [change] = [c for c in second["changes"] if c["item"] == note]
+        self.assertEqual((change["change"], change["cause"]["kind"], change["also"][0]["kind"]), ("added", "decision", "lesson"))
+        self.assertEqual(sorted((r["kind"], r["effect"]) for r in second["read"] if r["id"] in ("dec-accept", "PRP-0001")),
+                         [("decision", "applied"), ("lesson", "applied")])
+        reject = self.decide(folder / "r", item, "reject", "person:lead-1", "reject")
+        three, third = self.run_notes([*inputs, lesson, reject, one], T2, folder / "three")
+        self.judged(three, [*inputs, lesson, reject, one])
+        self.assertEqual(next(i for i in third["items"] if i["id"] == note)["state"], "retired")
+        self.assertEqual([r for r in third["proposed"] if r["cause"]["kind"] == "lesson"], [])
+        self.assertEqual([r["effect"] for r in third["read"] if r["kind"] == "lesson"], ["rejected"])
+        four, fourth = self.run_notes([*inputs, lesson, reject, three], T3, folder / "four")          # not proposed again: the lesson's hash is unchanged
+        self.judged(four, [*inputs, lesson, reject, three])
+        self.assertEqual([r for r in fourth["proposed"] if r["cause"]["kind"] == "lesson"], [])
+        self.assertEqual([r["effect"] for r in fourth["read"] if r["kind"] == "lesson"], ["rejected"])
+        old = self.decide(folder / "s", item, "accept", "person:lead-1", "stale", sha="a" * 64)       # a decision about another version of the lesson
+        five, fifth = self.run_notes([*inputs, lesson, old, one], T2, folder / "five")
+        self.judged(five, [*inputs, lesson, old, one])
+        self.assertEqual([r["effect"] for r in fifth["read"] if r["id"] == "dec-stale"], ["stale"])
+        self.assertIn(("decision", "dec-stale"), {(r["kind"], r["id"]) for r in fifth["for_a_person"]})
+        direct = self.decide(folder / "o", {"id": note, "sha256": next(i for i in first["items"] if i["id"] == note)["sha256"]}, "accept", "person:lead-1",
+                             "direct", library="notes")                                                  # naming the module's own row works as before
+        six, sixth = self.run_notes([*inputs, lesson, direct, one], T2, folder / "six")
+        self.assertEqual(next(i for i in sixth["items"] if i["id"] == note)["state"], "current")
+        for words in ("A decision about a lesson applies in the module the lesson is for", ACCEPT, "not proposed again while the lesson's hash is unchanged",
+                      "`item_sha256` = that item's hash"):
+            self.assertIn(words, FLAT)
+
+    def test_e1_d_only_a_persons_decision_about_a_lesson_counts(self):
+        folder, inputs = self.base()
+        lesson, doc = self.lesson_doc(folder / "l")
+        one, first = self.run_notes([*inputs, lesson], T1, folder / "one")
+        for by in ("model:drafter", "persona:analyst"):
+            name = by.split(":")[0]
+            with self.subTest(by):
+                accept = self.decide(folder / name, doc["items"][0], "accept", by, name)
+                two, second = self.run_notes([*inputs, lesson, accept, one], T2, folder / f"two-{name}")
+                self.judged(two, [*inputs, lesson, accept, one])
+                self.assertEqual([r["effect"] for r in second["read"] if r["id"] == f"dec-{name}"], ["counts-for-nothing"])
+                self.assertEqual([r["effect"] for r in second["read"] if r["kind"] == "lesson"], ["proposed"])
+                self.assertEqual(len([r for r in second["proposed"] if r["cause"]["kind"] == "lesson"]), 1)
+                self.assertEqual(second["changes"], [])
+                self.assertIn({"name": f"{name}.toml", "why": "counts for nothing: a decision counts only when a person made it", "fault": False}, second["unused"])
+                bad = self.forge(second, lambda d: d["unused"].remove(next(u for u in d["unused"] if u["name"] == f"{name}.toml")))
+                self.both_refuse(bad, f"{name}.toml", [*inputs, lesson, accept, one])
+
+    def test_e1_e_every_lesson_is_under_read_and_a_learn_document_with_nothing_for_it_says_so_once(self):
+        folder, inputs = self.base()
+        other = phasedoc.new_item("PRP-0002", "proposal", "Look again at the plan.", state="proposed", for_="plans", carried=True)
+        lesson, doc = self.lesson_doc(folder / "l", more=[other])
+        path, data_ = self.run_notes([*inputs, lesson], T1, folder / "one")
+        self.assertEqual([(r["id"], r["effect"]) for r in data_["read"] if r["kind"] == "lesson"], [("PRP-0001", "proposed")])      # one for it, none for plans
+        self.judged(path, [*inputs, lesson])
+        for words in ("Every lesson is accounted for", "`none-for-this-module`"):
+            self.assertIn(words, FLAT)
+        for label, change in {"a lesson with no row": lambda d: d["read"].remove(next(r for r in d["read"] if r["id"] == "PRP-0001")),
+                              "an item that is not for it": lambda d: d["read"].append({"kind": "lesson", "input": doc["sha256"], "id": "PRP-0002", "effect": "proposed"}),
+                              "a row none-for-this-module for a document that holds something for it": lambda d: d["read"].append(
+                                  {"kind": "lesson", "input": doc["sha256"], "id": lesson.name, "effect": "none-for-this-module"})}.items():
+            with self.subTest(label):
+                self.both_refuse(self.forge(data_, change), "read", [*inputs, lesson])
+        nothing, ndoc = self.lesson_doc(folder / "n", for_="plans")                   # a LEARN document with nothing for this module
+        path2, data2 = self.run_notes([*inputs, nothing], T1, folder / "two")
+        self.assertEqual([(r["id"], r["effect"], r["input"]) for r in data2["read"] if r["kind"] == "lesson"],
+                         [(nothing.name, "none-for-this-module", ndoc["sha256"])])
+        self.judged(path2, [*inputs, nothing])
+        self.both_refuse(self.forge(data2, lambda d: d["read"].clear()), "none-for-this-module", [*inputs, nothing])
+        self.both_refuse(self.forge(data2, lambda d: d["read"].append({**d["read"][0], "id": "x"})), "none-for-this-module", [*inputs, nothing])
+        from hublib import conformance
+        for rule in ("a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", "a-models-decision-about-a-lesson-counts-for-nothing"):
+            self.assertIn(rule, conformance.RULES)
+
+    # ---- E2
+    def test_e2_every_kind_has_the_acts_flag_and_describe_phase_kinds_carries_it(self):
+        from hublib import describe
+        for token, module in REG.modules.items():
+            with self.subTest(token):
+                self.assertEqual(set(module.get("acts", {})), set(module["kinds"]))
+                self.assertTrue(all(isinstance(v, bool) for v in module.get("acts", {}).values()))
+        for token, kind, flag in (("plans", "step", True), ("plans", "collection", True), ("s2t", "task", True), ("plans", "item", True),
+                                  ("plans", "limit", False), ("goals", "goal", False), ("goals", "line", False), ("goals", "authority", False),
+                                  ("goals", "objective", False), ("s2t", "objective", False), ("s2t", "effect", False), ("s2t", "strategy", False),
+                                  ("learn", "lead", False), ("learn", "look", False), ("learn", "proposal", False), ("s2t", "word", False),
+                                  ("eval", "row", False), ("eval", "measure-row", False), ("eval", "objective", False), ("eval", "word", False), ("eval", "rule", False)):
+            self.assertIs(REG.acts(token, kind), flag, (token, kind))
+        self.assertIsNone(REG.acts("plans", "nosuch"))
+        self.assertIsNone(REG.acts("nosuch", "step"))
+        self.assertEqual([r for r in registry.listed(REG.find("plans"))["kinds"] if r["kind"] == "limit"][0]["acts"], False)
+        code, doc, _ = inproc_json(["registry", "plans"])
+        self.assertIn({"kind": "step", "shape": "STEP-[0-9]{4,}", "acts": True}, doc["data"]["module"]["kinds"])
+        self.assertIn("acts: false", inproc(["registry", "plans"])[1])
+        said = refmod.DESCRIBE
+        self.assertEqual(describe.phase_problems(said), [])
+        self.assertIn("kinds", describe.PHASE_KEYS)
+        for bad in ([{"kind": "note", "acts": "yes"}, {"kind": "word", "acts": False}], [{"kind": "note", "acts": True}],
+                    [{"kind": "note", "acts": True}, {"kind": "word"}]):
+            self.assertTrue(describe.phase_problems({**said, "phase": {**said["phase"], "kinds": bad}}))
+        for words in ("`acts`", "`phase.kinds`", "a list of `{kind, acts}`", "a measure makes a measure row whatever the kind"):
+            self.assertIn(words, FLAT)
+
+    # ---- E3
+    def test_e3_the_hash_in_a_record_about_an_item_is_the_items_own(self):
+        for words in ("The hash in a record about an item is the item's", "never the hash of a row that some other document made about it",
+                      "`row` and `row_sha256` for the guide row it was scored on"):
+            self.assertIn(words, FLAT)
+        ledger = [m for m in REG.find("eval")["citable"] if m["schema"] == "eval-ledger/1"]
+        self.assertEqual(len(ledger), 2)
+        for row in ledger:
+            self.assertIn("never the hash of a row some other document made about it" if row["list"] == "row" else "items' own", row["note"])
+        self.assertIn("`row_sha256`", ledger[0]["note"])
+        self.assertEqual([(c, k) for c, k in REG.citable("eval-ledger/1")], [("row", "row"), ("objective", "row")])        # the notes change nothing else
+        d = self.example("NOTES_20261215T090000Z.md")
+        item = d["items"][0]
+        code, doc, _ = inproc_json(["outcome", "new", str(EX / "NOTES_20261215T090000Z.md"), item["id"]])
+        form = records.read(doc["data"]["text"])[0]
+        self.assertEqual((form["item"]["sha256"], form["document"]), (item["sha256"], d["sha256"]))
+
+    # ---- E4
+    def tree(self, folder):
+        for n, name in enumerate(("one.json", "chain/two.json", "chain/more/three.json", "chain/more/deeper/four.json"), 1):
+            write(folder, name, {"schema": "hunt-outcome/1", "n": n})
+        write(folder, "notes.txt", "not a record\n")
+        return folder
+
+    def test_e4_a_folder_is_its_whole_tree(self):
+        folder = self.tree(tmp(self) / "f")
+        found = inputs_mod.read_input(folder)
+        self.assertEqual((found.kind, found.members), ("folder", 4))
+        names = sorted(c.rel for c in found.children)
+        self.assertEqual(names, ["chain/more/deeper/four.json", "chain/more/three.json", "chain/two.json", "one.json"])
+        self.assertEqual(found.sha256, hashlib.sha256(canon(sorted([c.rel, c.sha256] for c in found.children))).hexdigest())
+        self.assertEqual(found.sha256, hashlib.sha256(canon(sorted([n, c.sha256] for n, c in zip(names, sorted(found.children, key=lambda c: c.rel))))).hexdigest())
+        theirs = lint._load_input(str(folder), lint._registry(REG.table())[0])
+        self.assertEqual((theirs.hash, len(theirs.members), theirs.fault), (found.sha256, 4, False))
+        self.assertEqual(found.row(), {"name": "f", "kind": "folder", "sha256": found.sha256, "members": 4})
+        # a link is not followed, a record too deep is a cut, and the names are relative paths in `unused`
+        (Path(folder) / "link").symlink_to(Path(folder) / "chain", target_is_directory=True)
+        self.assertEqual(inputs_mod.read_input(folder).members, 4)                      # the link is not followed
+        reg = lint._registry(REG.table())[0]
+        cases = {"a record one level too deep": ("a/b/c/d/five.json", {"schema": "hunt-outcome/1", "n": 5}),
+                 "a record that cannot be read": ("chain/bad.json", "{not json")}
+        for label, (name, body) in cases.items():
+            with self.subTest(label):
+                where = tmp(self) / "g"
+                write(where, "one.json", {"schema": "hunt-outcome/1", "n": 1})
+                write(where, name if label != "a record one level too deep" else "a/b/c/d/e/five.json", body)
+                found = inputs_mod.read_input(where)
+                self.assertEqual((found.members, found.fault), (1, True))
+                self.assertTrue(any(r["fault"] for r in inputs_mod.read_all([where]).unused()))
+                self.assertTrue(lint._load_input(str(where), reg).fault)
+        edited = phasedoc.make(self.doc5()).replace("## 4. Assumptions", "## 4. Assumptions (edited)", 1)       # a document whose text was edited by hand, in a subfolder
+        where = tmp(self) / "e"
+        write(where, "sub/NOTES_20261208T100000Z.md", edited)
+        self.assertIn({"name": "sub/NOTES_20261208T100000Z.md", "why": "its text was edited by hand: the data was used, the text was not", "fault": True},
+                      inputs_mod.read_all([where]).unused())
+        for words in ("a folder is its WHOLE TREE", "to depth 4", "links not followed", "path relative to the folder, with `/`", "sorted list of `[relative name, hash]`"):
+            self.assertIn(words, FLAT)
+
+    def test_e4_a_document_handed_in_with_a_folder_of_a_tree_passes_both_checkers(self):
+        folder = self.tree(tmp(self) / "f")
+        made = phasedoc.make({"library": "notes", "version": "0.1.0", "case": "C-1", "made_at": T1, "headline": "A folder.", "built_from": inputs_mod.built_from([folder]),
+                              "revised_from": None, "items": [], "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
+                              "read": [], "unused": [], "suggested_timing": []})
+        path = write(tmp(self), "NOTES_20261208T090000Z.md", made)
+        self.assertEqual(phasedoc.check(path, [folder], registry=REG, names=NAMES), ([], []))
+        self.assertEqual(lint.check_with_inputs(str(path), [str(folder)], REG.table()), ([], []))
+        row = phasedoc.parse(path)[0]["built_from"][0]
+        self.assertEqual((row["members"], row["name"]), (4, "f"))
+
+    # ---- E5
+    def doc5(self, **over):
+        base = {"items": [phasedoc.new_item("NOTE-001", "note", "One.")], "proposed": [], "read": [], "gaps": [], "unused": [], **over}
+        return data(**base)
+
+    def test_e5_a_one_row_for_several_inputs_set_aside_for_the_same_reason(self):
+        names = ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]
+        row = {"name": "outcomes for no item of this document", "why": "they go to EVAL", "fault": False, "count": 12, "names": names}
+        text = phasedoc.make(self.doc5(unused=[row]))
+        self.both_pass(text)
+        self.assertIn("outcomes for no item of this document (12 inputs: a.txt, b.txt, c.txt, d.txt, e.txt, ...)", text)
+        few = phasedoc.make(self.doc5(unused=[{**row, "count": 2, "names": ["a.txt", "b.txt"]}]))
+        self.both_pass(few)
+        self.assertIn("(2 inputs: a.txt, b.txt)", few)
+        d = phasedoc.parse(text)[0]
+        for label, change in {"count without names": lambda x: x["unused"][0].pop("names"), "names without count": lambda x: x["unused"][0].pop("count"),
+                              "six names": lambda x: x["unused"][0].update(names=names + ["f.txt"]), "fewer names than min(count, 5)": lambda x: x["unused"][0].update(names=names[:3]),
+                              "a count below the names": lambda x: x["unused"][0].update(count=3), "an empty list": lambda x: x["unused"][0].update(names=[])}.items():
+            with self.subTest(label):
+                mine, _, theirs, _ = self.judge(self.forge(d, change))
+                self.assertTrue(mine and theirs, (label, mine, theirs))
+        # with the inputs: one row stands for every input of its reason, and a row of its own is still needed for one that has another
+        folder = tmp(self)
+        junk = [write(folder, f"junk-{n}.bin", b"\xff\xfe\x00") for n in range(8)]
+        bare = phasedoc.make(self.doc5(built_from=[]))
+        one = {"name": "inputs that could not be read", "why": "not text", "fault": True, "count": 8, "names": [p.name for p in junk[:5]]}
+        grouped = phasedoc.make(self.doc5(built_from=inputs_mod.read_all(junk).built_from(), unused=[one]))
+        self.both_pass(grouped, junk)
+        self.both_refuse(phasedoc.make(self.doc5(built_from=inputs_mod.read_all(junk).built_from(), unused=[{**one, "fault": False}])), "junk", junk)
+
+    def test_e5_a_gap_that_lists_the_ids_it_is_about_is_one_gap_and_one_row_of_section_2(self):
+        ids = ["M-01", "M-02", "M-03"]
+        gaps = [{"id": "G-1", "text": "Nine measures have no value.", "closes": "measure them", "for": "person", "items": ids},
+                {"id": "G-2", "text": "Two lines were not read.", "closes": "hand them in", "for": "hub", "items": ["ln-1", "ln-2"]}]
+        text = phasedoc.make(self.doc5(gaps=gaps))
+        self.both_pass(text)
+        d = phasedoc.parse(text)[0]
+        self.assertEqual([r["items"] for r in d["for_a_person"]], [ids])
+        sections = text.split("## 3.")[0] + "\n" + text.split("## 5.")[1].split("## 6.")[0]
+        self.assertIn("Nine measures have no value. To close it: measure them: M-01, M-02, M-03", sections)
+        self.assertIn("Two lines were not read.: ln-1, ln-2", sections)
+        for label, change in {"items that is not a list": lambda x: x["gaps"][0].update(items="M-01"), "an empty list": lambda x: x["gaps"][0].update(items=[]),
+                              "an ID twice": lambda x: x["gaps"][0].update(items=["M-01", "M-01"]), "an ID that is not a token": lambda x: x["gaps"][1].update(items=["a b"]),
+                              "a row of section 2 without the items": lambda x: x["for_a_person"][0].pop("items"),
+                              "a row of section 2 with other items": lambda x: x["for_a_person"][0].update(items=["M-01"])}.items():
+            with self.subTest(label):
+                mine, _, theirs, _ = self.judge(self.forge(d, change))
+                self.assertTrue(mine and theirs, (label, mine, theirs))
+        plain = {**gaps[0]}
+        plain.pop("items")
+        self.both_pass(phasedoc.make(self.doc5(gaps=[plain])))
+        gone = resealed(d, lambda x: x.replace("measure them: M-01, M-02, M-03", "measure them", 1).replace("ln-1, ln-2", "ln-1", 1))
+        mine, _, theirs, _ = self.judge(gone)                          # the text no longer prints the items after the text
+        self.assertTrue(mine and theirs, (mine, theirs))
+        for words in ("nine measures with no value are ONE gap", "A row that lists IDs prints them after its text", "`count` and `names`"):
+            self.assertIn(words, FLAT)
+
+    # ---- E6
+    def test_e6_done_and_done_differently_are_done_not_applicable_owes_no_work_and_partly_and_not_done_remain(self):
+        for words in ("`done` or `done-differently` means the work is done", "`not-applicable` means no work is owed", "`partly` and `not-done` mean work remains",
+                      "`Already done by record`", "`Not applicable by record`"):
+            self.assertIn(words, FLAT)
+        folder, inputs = self.base()
+        one, first = self.run_notes(inputs, T1, folder / "one")
+        notes = [i for i in first["items"] if i["kind"] == "note"]
+        outs = []
+        for item, result in zip(notes, ("done", "done-differently", "not-applicable", "partly", "not-done")):
+            form = records.form("outcome", library="notes", id=item["id"], sha256=item["sha256"], document=first["sha256"])
+            form = story.fill(form, **{'result = ""': f'result = "{result}"', 'what = ""': 'what = "another way"', 'by = "person:"': 'by = "person:operator"',
+                                       'made_at = ""': 'made_at = "2026-12-10T14:00:00Z"'})
+            outs.append(write(folder / "outcomes", f"{result}.toml", form))
+        two, second = self.run_notes([*inputs, one, folder / "outcomes"], T2, folder / "two")
+        lanes = {i["id"]: i.get("lane") for i in second["items"] if i["kind"] == "note"}
+        want = {"done": "Already done by record", "done-differently": "Already done by record", "not-applicable": "Not applicable by record"}
+        for item, result in zip(notes, ("done", "done-differently", "not-applicable", "partly", "not-done")):
+            self.assertEqual(lanes.get(item["id"]), want.get(result), result)
+        self.assertEqual([i["sha256"] for i in second["items"] if i["id"] == notes[0]["id"]], [notes[0]["sha256"]])      # the item itself is as it was
+        done = next(i for i in second["items"] if i["id"] == notes[1]["id"])
+        self.assertIn("another way", json.dumps(done["beside"]))               # a difference a reader must see
+        self.judged(two, [*inputs, one, folder / "outcomes"])
+
+    # ---- E7
+    def test_e7_an_item_that_appears_again_under_the_same_id_is_carried_and_is_not_in_not_carried(self):
+        folder = tmp(self)
+        mk = lambda items, made, **over: phasedoc.make({"library": "notes", "version": "0.1.0", "case": "C-1", "made_at": made, "headline": "Notes.", "built_from": [],
+                                                        "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [],
+                                                        "answers": [], "read": [], "unused": [], "suggested_timing": [], **over})
+        old = write(folder / "in", "NOTES_20261208T090000Z.md", mk([phasedoc.new_item("NOTE-001", "note", "Keep this."),
+                                                                      phasedoc.new_item("NOTE-002", "note", "Drop this.")], T1))
+        od = phasedoc.parse(old)[0]
+        again = phasedoc.new_item("NOTE-001", "note", "Keep this, said another way.")           # the same ID, another hash
+        built = inputs_mod.read_all([old]).built_from()
+        mk2 = lambda rows: mk([again], T2, built_from=built, supersedes={"name": old.name, "sha256": od["sha256"]}, not_carried=rows)
+        row = lambda ident, text: {"item": ident, "text": text, "why": "not-re-derived"}
+        good = write(folder / "g", "NOTES_20261215T090000Z.md", mk2([row("NOTE-002", "Drop this.")]))
+        self.assertEqual(phasedoc.check(good, [old], registry=REG, names=NAMES), ([], []))
+        self.assertEqual(lint.check_with_inputs(str(good), [str(old)], REG.table()), ([], []))
+        for label, rows in {"the carried item is listed": [row("NOTE-001", "Keep this."), row("NOTE-002", "Drop this.")],
+                            "the dropped item is not": []}.items():
+            with self.subTest(label):
+                bad = write(folder / label.replace(" ", "-"), "NOTES_20261215T090000Z.md", mk2(rows))
+                mine = phasedoc.check(bad, [old], registry=REG, names=NAMES)
+                theirs = lint.check_with_inputs(str(bad), [str(old)], REG.table())
+                self.assertTrue(mine[0] and theirs[0], (label, mine, theirs))
+        for words in ("appears again in this document under the SAME ID is carried", "whether or not its hash changed", "does not appear again under the same ID"):
+            self.assertIn(words, FLAT)
+
+    # ---- E8
+    def test_e8_a_catalogue_is_an_input_everywhere_and_phase_help_exits_0(self):
+        folder, inputs = self.base()
+        snapshot = write(folder, "catalogue.json", {"schema": "library-catalogue/1", "library": "hunt", "version": "0.1.0", "items": [{"id": "T1059", "text": "a technique"}]})
+        path, data_ = self.run_notes([*inputs, snapshot], T1, folder / "one")
+        self.assertIn({"name": "catalogue.json", "kind": "catalogue", "sha256": next(r["sha256"] for r in data_["built_from"] if r["name"] == "catalogue.json")},
+                      data_["built_from"])
+        self.assertEqual([u for u in data_["unused"] if u["fault"]], [])
+        self.judged(path, [*inputs, snapshot])
+        spelt = subprocess.run([sys.executable, "-B", str(story.REFMOD), "phase", *map(str, inputs), "--catalogue", str(snapshot), "--case", story.CASE,
+                                "--made-at", T1, "--json"], capture_output=True, env={"PYTHONDONTWRITEBYTECODE": "1"})
+        plain_ = subprocess.run([sys.executable, "-B", str(story.REFMOD), "phase", *map(str, inputs), str(snapshot), "--case", story.CASE,
+                                 "--made-at", T1, "--json"], capture_output=True, env={"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual((spelt.returncode, spelt.stdout), (plain_.returncode, plain_.stdout))
+        helped = subprocess.run([sys.executable, "-B", str(story.REFMOD), "phase", "--help"], capture_output=True, env={"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual(helped.returncode, 0)
+        self.assertIn(b"usage", helped.stdout.lower())
+        from hublib import conformance
+        for rule in ("a-catalogue-is-an-input", "phase-help-works"):
+            self.assertIn(rule, conformance.RULES)
+        for words in ("A catalogue snapshot is an input like any other", "`--catalogue FILE`", "`<command> phase --help` prints usage and exits 0"):
+            self.assertIn(words, FLAT)
+
+    # ---- E9
+    def test_e9_the_outcome_and_issue_forms_fill_themselves_in_and_hub_missing_lists_what_nobody_wrote_about(self):
+        doc = EX / "NOTES_20261215T090000Z.md"
+        d = phasedoc.parse(doc)[0]
+        item = d["items"][0]
+        code, out, _ = inproc(["outcome", "new", doc, item["id"]])
+        form = records.read(out)[0]
+        want = "out-" + sha(canon(["notes", item["id"], item["sha256"]]))[:8]
+        self.assertEqual((form["id"], form["item"], form["document"]), (want, {"library": "notes", "id": item["id"], "sha256": item["sha256"]}, d["sha256"]))
+        self.assertEqual([k for k in ("result", "what", "evidence", "by", "made_at") if form.get(k) in ("", [], "person:")], ["result", "what", "evidence", "by", "made_at"])
+        self.assertTrue(out.startswith("# phase-outcome/1"))
+        code, out, _ = inproc(["issue", "new", doc, item["id"]])
+        self.assertEqual(records.read(out)[0]["id"], "iss-" + sha(canon(["notes", item["id"], item["sha256"]]))[:8])
+        self.assertEqual(inproc(["outcome", "new", doc, item["id"]])[1], inproc(["outcome", "new", doc, item["id"]])[1])
+        # an item whose kind has `acts: false` gets a first comment line
+        word = next(i for i in d["items"] if i["kind"] == "word")
+        code, out, _ = inproc(["outcome", "new", doc, word["id"]])
+        self.assertEqual(out.split("\n")[0], "# this kind of item is not something an outcome is written against")
+        self.assertFalse(inproc(["outcome", "new", doc, item["id"]])[1].startswith("# this kind"))
+        # hub missing: the current items of a kind with acts: true that no handed-in outcome names
+        code, out, err = inproc(["missing", doc, EX / "hub"])
+        self.assertEqual(code, 3)
+        named = {rec["item"]["id"] for _, rec in inputs_mod.read_all([EX / "hub"]).records(records.OUTCOME)}
+        wanted = [i for i in d["items"] if i["kind"] == "note" and i["state"] == "current" and i["id"] not in named]
+        self.assertEqual(out, "".join(f"{i['id']}  {i['text']}\n" for i in wanted))
+        self.assertNotIn(word["id"], out)                                            # a legend item is never listed
+        code, doc_json, _ = inproc_json(["missing", doc, EX / "hub"])
+        self.assertEqual(doc_json["data"]["count"], len(wanted))
+        every = tmp(self)
+        for i, note in enumerate(i for i in d["items"] if i["kind"] == "note" and i["state"] == "current"):
+            form = story.fill(records.form("outcome", library="notes", id=note["id"], sha256=note["sha256"]), **{'result = ""': 'result = "done"'})
+            write(every, f"o{i}.toml", form)
+        self.assertEqual(inproc(["missing", doc, every])[0], 0)
+        self.assertEqual(inproc(["missing", doc, every])[1], "")
+        self.assertEqual(inproc(["missing", EX / "nope.md"])[0], 2)
+        for words in ("`<command> outcome new DOCUMENT ITEM`", "`hub missing DOCUMENT [RECORD ...]`", "exit 0 when there is none, 3 when there are some",
+                      "this kind of item is not something an outcome is written against"):
+            self.assertIn(words, FLAT)
+
+    # ---- E10
+    def test_e10_a_document_of_another_case_is_a_note_unless_a_gap_for_the_hub_says_so(self):
+        folder, inputs = self.base()
+        one, first = self.run_notes(inputs, T1, folder / "one")
+        paths = [*inputs, one]
+        text = phasedoc.make({k: v for k, v in first.items() if k not in ("sha256", "text_sha256")} | {
+            "made_at": T2, "case": "C-OTHER", "revised_from": {"name": one.name, "sha256": first["sha256"]}, "built_from": inputs_mod.read_all(paths).built_from(),
+            "unused": [{"name": one.name, "why": "an earlier document of this module", "fault": False, "role": "earlier"}][:0]}, strict=False)
+        two = write(folder / "two", phasedoc.file_name("notes", T2), text)
+        mine = phasedoc.check(two, paths, registry=REG, names=NAMES)
+        theirs = lint.check_with_inputs(str(two), [str(p) for p in paths], REG.table())
+        self.assertEqual((mine[0], theirs[0]), ([], []))
+        self.assertTrue(any("another case" in n for n in mine[1]) and any("another case" in n for n in theirs[1]), (mine, theirs))
+        data_ = phasedoc.parse(two)[0]
+        data_ = {k: v for k, v in data_.items() if k not in ("sha256", "text_sha256", "for_a_person")}
+        data_["gaps"] = [{"id": "G-CASE", "text": "The earlier document is of another case.", "closes": "hand in this case's own", "for": "hub"}]
+        two2 = write(folder / "two2", phasedoc.file_name("notes", T2), phasedoc.make(data_, strict=False))
+        mine = phasedoc.check(two2, paths, registry=REG, names=NAMES)
+        theirs = lint.check_with_inputs(str(two2), [str(p) for p in paths], REG.table())
+        self.assertEqual((mine[0], theirs[0]), ([], []))
+        self.assertEqual([n for n in mine[1] + theirs[1] if "another case" in n], [])
+        for words in ("A document of another case", "`hub missing` and a legend item"):
+            self.assertIn(words, FLAT)
 
 
 if __name__ == "__main__":

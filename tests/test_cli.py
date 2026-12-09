@@ -20,7 +20,7 @@ class Check(unittest.TestCase):
         self.assertEqual(doc["command"], "check")
 
     def test_with_inputs(self):
-        code, doc, _ = inproc_json(["check", DOC, str(CASE / "owner.txt"), str(CASE / "proposals"), str(CASE / "hub"), ONE])
+        code, doc, _ = inproc_json(["check", DOC, str(CASE / "owner.txt"), str(CASE / "proposals"), str(CASE / "hub"), str(CASE / "lessons"), ONE])
         self.assertEqual(code, 0, doc)
 
     def test_a_missing_input_for_the_checks_that_need_it_is_exit_2(self):
@@ -29,7 +29,7 @@ class Check(unittest.TestCase):
 
     def test_data_edited_by_hand_is_exit_1_with_the_problems(self):
         d = tmp(self)
-        path = write(d, "x.md", Path(DOC).read_text(encoding="utf-8").replace('"headline":"3 notes', '"headline":"4 notes'))
+        path = write(d, "x.md", Path(DOC).read_text(encoding="utf-8").replace('"headline":"5 notes', '"headline":"6 notes'))
         code, doc, _ = inproc_json(["check", path])
         self.assertEqual((code, doc["error"]["code"]), (1, "rejected"))
         self.assertTrue(any("edited by hand" in p for p in doc["error"]["problems"]))
@@ -123,7 +123,7 @@ class Forms(unittest.TestCase):
     def test_an_item_not_in_the_document_is_exit_2_with_the_nearest(self):
         code, doc, _ = inproc_json(["outcome", "new", DOC, "NOTE-999"])
         self.assertEqual((code, doc["error"]["code"]), (2, "unknown-id"))
-        self.assertEqual(doc["error"]["nearest"], ["NOTE-001", "NOTE-002", "NOTE-003", "WORD-read"])
+        self.assertEqual(doc["error"]["nearest"], ["NOTE-001", "NOTE-002", "NOTE-003", "NOTE-004", "NOTE-005", "WORD-read"])
 
     def test_proposal_new_names_the_file_and_the_line_text(self):
         code, doc, _ = inproc_json(["proposal", "new", OWNER, "2", "--library", "notes"])

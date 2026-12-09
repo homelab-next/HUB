@@ -70,11 +70,11 @@ class Fixes(Both):
         self.both_pass(text)
         self.assertEqual(phasedoc.item_line(parent, [], ["NOTE-002", "NOTE-003"]), "NOTE-001: Proposals: NOTE-002, NOTE-003")
 
-    def test_describe_says_revision_4_and_patch_1(self):
-        said = describe.build()
-        self.assertEqual((said["part17_revision"], said["part17_patch"]), (4, 1))
+    def test_the_fixes_of_4_1_stay_written_down_and_describe_has_moved_on_to_revision_5(self):
+        said = describe.build()                          # revision 5 counts the patch from 0 again (docs/decisions.md)
+        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 0))
         code, doc, _ = inproc_json(["describe"])
-        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (4, 1))
+        self.assertEqual((doc["part17_revision"], doc["part17_patch"]), (5, 0))
         self.assertIn("Revision 4.1 of part 17, 2026-12-08", (REPO / "docs" / "decisions.md").read_text(encoding="utf-8"))
         self.assertIn("Revision 4.1 of part 17, 2026-12-08", (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8"))
 

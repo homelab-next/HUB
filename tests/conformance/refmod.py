@@ -16,18 +16,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from hublib import inputs, phasedoc, records  # noqa: E402
+from hublib import inputs, phasedoc, records, registry  # noqa: E402
 from hublib.canon import canonical, dumps, sha256  # noqa: E402
 from hublib.text import is_time, one_line  # noqa: E402
 
 TOKEN = "notes"
 PATHS = []
 VERSION = "0.1.0"
-BREAKS = ("nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
+BREAKS = ("lessons-ignored", "model-lesson-applied", "catalogue-fault", "no-help", "nondeterministic", "order", "refuse-missing", "out-needs-made-at", "overwrite", "exit-code", "bad-hash",
           "not-idempotent", "changes-incomplete", "no-cause", "outcome-edits", "path-leak", "describe", "hand-edit",
           "junk-exit0", "bad-out-code", "legend-first", "view-written", "words-withheld", "beside-edits", "supersede-incomplete",
           "answer-not-saved", "answer-misnamed", "answer-overwritten", "replay-differs")
-LANE = "Already done by record"                          # D6: where a note is listed that a record says was done
+LANE = "Already done by record"                          # D6: where a note is listed that a record says was done (E6: `done` and `done-differently`)
+LANE_NA = "Not applicable by record"                     # E6: `not-applicable`: no work is owed
+USAGE = "usage: refmod.py phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--json] [--catalogue FILE]"
 QUESTION = {"id": "Q-1", "module": "path", "question": "Where does the weekly report data live?"}
 LEGEND = ("WORD-read", "A note marked proposed waits for a person: take it or leave it.")
 DESCRIBE = {
@@ -37,6 +39,7 @@ DESCRIBE = {
     "phase": {
         "inputs": ["text", "record", "folder", "phase-document"],
         "item_kinds": ["note", "word"],
+        "kinds": [{"kind": "note", "acts": True}, {"kind": "word", "acts": False}],
         "id_shape": {"note": "NOTE-[0-9]{3,}", "word": "WORD-[a-z]+"},
         "same_thing": {"note": "the same ID: a proposal's own `id`, else the line of the owner's text it rests on",
                        "word": "the same ID: the one legend item"},
@@ -59,6 +62,9 @@ def parse_args(argv):
             got["json"] = True
         elif word == "--supersede":
             got["supersede"] = True
+        elif word == "--catalogue" and i + 1 < len(argv):      # E8: the older spelling of a catalogue snapshot handed in as an input
+            got["inputs"].append(argv[i + 1])
+            i += 1
         elif word in flags and i + 1 < len(argv):
             got[flags[word]] = argv[i + 1]
             i += 1
@@ -96,13 +102,15 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
         unused = [{**row, "fault": False} for row in unused]
     if "hand-edit" in brk:
         unused = [row for row in unused if "edited by hand" not in row["why"]]
+    if "catalogue-fault" in brk:                     # broken on purpose: a catalogue handed in as an input is a fault (E8)
+        unused += [{"name": i.name, "why": "a catalogue is not wanted here", "fault": True} for i in loaded.items if i.kind == "catalogue"]
     docs = loaded.documents_of(TOKEN)
     old_input, old = (docs[0] if docs else (None, None))
     sup_input, sup_old = (old_input, old) if supersede and old else (None, None)       # C8: start fresh and replace it
     if sup_old is not None:
         old_input, old = None, None
     for earlier_input, _ in docs[1:]:
-        unused.append({"name": earlier_input.name, "why": "an earlier document of this module", "fault": False, "role": "earlier"})
+        unused.append({"name": earlier_input.rel, "why": "an earlier document of this module", "fault": False, "role": "earlier"})
     items = {i["id"]: dict(i) for i in old["items"]} if old else {}
     cause = {}
     gaps, read, rejected = [], [], set()
@@ -122,24 +130,24 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
     twice = {ident for ident, found in held.items() if len(found) > 1}
     for ident in sorted(twice):
         for inp in held[ident]:
-            unused.append({"name": inp.name, "why": "its ID is also another record's: neither is used", "fault": False})
+            unused.append({"name": inp.rel, "why": "its ID is also another record's: neither is used", "fault": False})
     # proposals: a line of the owner's text becomes a note only through one
     props = []
     for inp, rec in loaded.records(records.PROPOSAL):
         found = records.problems(rec)
         if found:
-            unused.append({"name": inp.name, "why": "the proposal is not whole: " + found[0], "fault": True})
+            unused.append({"name": inp.rel, "why": "the proposal is not whole: " + found[0], "fault": True})
             continue
         if rec["id"] in twice:
             continue
         if rec["becomes"]["library"] not in (TOKEN,):
-            unused.append({"name": inp.name, "why": "a proposal for another module", "fault": False})
+            unused.append({"name": inp.rel, "why": "a proposal for another module", "fault": False})
             continue
         match = inputs.match_proposal(rec, loaded)
         if match.state != "found":
             why = {"file-not-handed-in": "its file was not handed in: the note is kept as it was",
                    "line-gone": "no line of its file says it any more"}[match.state]
-            unused.append({"name": inp.name, "why": why, "fault": False})
+            unused.append({"name": inp.rel, "why": why, "fault": False})
             continue
         props.append((inputs.norm(rec["source"]["text"]), rec["becomes"]["text"], inp, rec, match))
     for _, _, inp, rec, match in sorted(props, key=lambda p: p[:2]):
@@ -150,7 +158,7 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
         ident = wanted or (same[0]["id"] if same else again[0]["id"] if again else next_id())
         before = items.get(ident)
         if before is not None and before["state"] == "retired":
-            unused.append({"name": inp.name, "why": "its note is retired: an item never comes back", "fault": False})
+            unused.append({"name": inp.rel, "why": "its note is retired: an item never comes back", "fault": False})
             continue
         taken = records.taken(rec)
         state = "current" if taken else (before["state"] if before else "proposed")
@@ -192,20 +200,70 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
             elif verdict == "not-handed-in":
                 gaps.append({"id": f"GAP-{ident}", "text": f"{ident} could not be re-checked: its file was not handed in again.",
                              "closes": "hand the owner's file in again", "for": "hub"})
+    # lessons (E1): an item of a handed-in document of another module that is `for` this one is read whatever its state; a lesson never
+    # applies itself: it becomes this module's own `proposed` note, caused by the lesson, until a person's decision about the lesson says
+    lesson_rows, lesson_for = {}, {}                  # (document hash, item id) -> the read row; (library, item id) -> (the lesson, its note ID)
+    also = {}
+    held_lessons = phasedoc._lessons_for(TOKEN, list(loaded._all()), registry.default())
+    for inp, it, lib in sorted(held_lessons, key=lambda x: (x[0].sha256, x[1]["id"])):
+        mark = {"kind": "lesson", "input": inp.sha256, "id": it["id"]}
+        key = f"lesson {lib} {it['id']} {it['sha256']}"
+        note = next((n for n in items.values() if n.get("detail") == key), None)
+        if note is None and it["state"] != "retired" and "lessons-ignored" not in brk:
+            ident = next_id()
+            note = phasedoc.new_item(ident, "note", it["text"], state="proposed", detail=key, carried=True)
+            note["sha256"] = phasedoc.item_sha256(note)
+            items[ident] = note
+            proposed[ident] = {"id": ident, "item": None, "change": "added", "text": it["text"], "carried": True,
+                               "cause": {"kind": "lesson", "input": inp.sha256, "id": it["id"], "name": inp.name}}
+            effect = "proposed"
+        elif note is None:
+            effect = "nothing-to-change"              # a retired lesson is read as withdrawn: nothing is proposed from it
+        else:
+            effect = {"proposed": "proposed", "current": "nothing-to-change", "retired": "rejected"}[note["state"]]
+        lesson_rows[(inp.sha256, it["id"])] = {**mark, "effect": effect}
+        lesson_for[(lib, it["id"], it["sha256"])] = (mark, note["id"] if note else None, inp.name)
+    held_hashes = {i.sha256 for i, _, _ in held_lessons}
+    for inp in loaded._all():                         # E1 (e): a LEARN document with nothing for this module says so, once
+        if inp.kind == "document" and registry.default().find(inp.value.get("library")) is registry.default().find(phasedoc.LESSON_MODULE) \
+                and inp.sha256 not in held_hashes and TOKEN != phasedoc.LESSON_MODULE:
+            read.append({"kind": "lesson", "input": inp.sha256, "id": inp.name, "effect": "none-for-this-module"})
     # decisions, in the order they were made
     for inp, rec in sorted(loaded.records(records.DECISION), key=lambda p: (p[1].get("made_at", ""), p[0].sha256)):
         found = records.problems(rec)
         if found:
-            unused.append({"name": inp.name, "why": "the decision is not whole: " + found[0], "fault": True})
+            unused.append({"name": inp.rel, "why": "the decision is not whole: " + found[0], "fault": True})
             continue
         about = rec["about"]
+        lesson_hit = [(k, v) for k, v in lesson_for.items() if k[0] == about["library"] and k[1] == about["item"]]
+        if lesson_hit and about["library"] != TOKEN and rec["id"] not in twice:             # E1 (c): a decision about a lesson applies here
+            (_, _, lesson_sha), (mark_l, note_id, _) = lesson_hit[0]
+            mark = {"kind": "decision", "input": inp.sha256, "id": rec["id"]}
+            if not records.counts(rec)[0] and "model-lesson-applied" not in brk:           # E1 (d): only a person's decision counts; the lesson's row stays
+                unused.append({"name": inp.rel, "why": "counts for nothing: " + records.counts(rec)[1], "fault": False})
+                read.append({**mark, "effect": "counts-for-nothing"})
+                continue
+            note = items.get(note_id)
+            if about["item_sha256"] != lesson_sha or note is None or (note["state"] == "retired" and rec["decision"] == "accept"):
+                read.append({**mark, "effect": "stale"})
+                continue
+            before = note["state"]
+            if before == "proposed":
+                items[note_id] = {**note, "state": "current" if rec["decision"] == "accept" else "retired"}
+                proposed.pop(note_id, None)
+                cause[note_id] = {**mark, "name": inp.name}
+                also[note_id] = [{**mark_l, "name": lesson_for[lesson_hit[0][0]][2]}]
+            if items[note_id]["state"] != before:
+                lesson_rows[(mark_l["input"], mark_l["id"])]["effect"] = "applied" if rec["decision"] == "accept" else "rejected"
+            read.append({**mark, "effect": "applied" if items[note_id]["state"] != before else "nothing-to-change"})
+            continue
         if about["library"] != TOKEN or rec["id"] in twice:
             if about["library"] != TOKEN:
-                unused.append({"name": inp.name, "why": "a decision about another module", "fault": False})
+                unused.append({"name": inp.rel, "why": "a decision about another module", "fault": False})
             continue
         mark = {"kind": "decision", "input": inp.sha256, "id": rec["id"]}
         if not records.counts(rec)[0]:
-            unused.append({"name": inp.name, "why": "counts for nothing: " + records.counts(rec)[1], "fault": False})
+            unused.append({"name": inp.rel, "why": "counts for nothing: " + records.counts(rec)[1], "fault": False})
             read.append({**mark, "effect": "counts-for-nothing"})
             continue
         now = items.get(about["item"])
@@ -239,16 +297,18 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
     for inp, rec in sorted(loaded.records(records.OUTCOME), key=lambda p: (p[1].get("made_at", ""), p[0].sha256)):
         ref = rec["item"] if isinstance(rec.get("item"), dict) else {}
         if ref.get("library") != TOKEN or ref.get("id") not in items:
-            unused.append({"name": inp.name, "why": "an outcome for no item of this document: it goes to EVAL", "fault": False})
+            unused.append({"name": inp.rel, "why": "an outcome for no item of this document: it goes to EVAL", "fault": False})
             continue
         row = {"label": "Outcome", "text": rec["result"] + (": " + rec["what"] if rec.get("what") else ""), "input": inp.sha256}
         if isinstance(rec.get("id"), str):
             row["id"] = rec["id"]
         if row not in besides.setdefault(ref["id"], []):
             besides[ref["id"]].append(row)
-        if rec["result"] == "done" and items[ref["id"]]["kind"] == "note":     # D6: the record says it is done: list it apart, and say which record (beside)
+        if rec["result"] in ("done", "done-differently") and items[ref["id"]]["kind"] == "note":     # D6, E6: the work is done: list it apart, say which record (beside)
             lanes[ref["id"]] = LANE
             freed.append((ref["id"], inp, rec))
+        elif rec["result"] == "not-applicable" and items[ref["id"]]["kind"] == "note":                 # E6: no work is owed
+            lanes[ref["id"]] = LANE_NA
         if "beside-edits" in brk:                    # broken on purpose: the outcome also edits the item
             items[ref["id"]] = {**items[ref["id"]], "detail": rec["result"]}
         if "outcome-edits" in brk:
@@ -332,7 +392,7 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
         "revised_from": {"name": old_input.name, "sha256": old["sha256"]} if old else None,
         "items": [items[i] for i in sorted(items, key=sort_key)], "assumptions": [], "gaps": sorted(gaps, key=lambda g: g["id"]),
         "changes": [], "proposed": sorted(proposed, key=lambda p: p["id"]), "asked": asked, "answers": answers,
-        "read": sorted(read, key=lambda r: (r["id"], r["input"])),
+        "read": sorted([*read, *lesson_rows.values()], key=lambda r: (r["id"], r["input"])),
         "unused": sorted(unused, key=lambda r: (r["name"], r["why"])),
         "suggested_timing": [{"text": "look again after the next cycle", "label": "suggestion"}],
     }
@@ -351,7 +411,7 @@ def build(loaded, case, made_at, rows, brk, supersede=False, modes=(), asked_fil
                 rows_.append(None)                                   # the first difference is left out
                 continue
             rows_.append({**row, "cause": cause.get(row["item"]) if "no-cause" not in brk
-                          else {"kind": "lesson", "input": "0" * 64, "id": "none"}})
+                          else {"kind": "lesson", "input": "0" * 64, "id": "none"}, **({"also": also[row["item"]]} if row["item"] in also else {})})
         rows_ = [r for r in rows_ if r is not None]
         data["changes"] = rows_
         new, _ = phasedoc.prepare(data)
@@ -475,6 +535,9 @@ def main(argv=None):
         sys.stdout.write(dumps(said))
         return 0
     if argv[0] == "phase":
+        if ("--help" in argv[1:] or "-h" in argv[1:]) and "no-help" not in brk:        # E8: usage, exit 0, nothing else is done
+            print(USAGE)
+            return 0
         return phase(argv[1:], brk, modes)
     return 2
 

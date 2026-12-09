@@ -20,7 +20,7 @@ What slice 1 holds:
 | `hublib/registry.py` | every module of the family: token, aliases, package, command, item kinds, ID shapes, schemas |
 | `hublib/lint.py` | the independent checker, written from the contract text alone: the oracle of the kit (`python3 -m hublib.lint FILE [INPUT ...] [--registry FILE]`) |
 | `hublib/conformance.py` | the kit a library runs against its own `phase` command; every document it makes is judged by the checker |
-| `hub` | check a document, show it, print the blank forms, check a filled record, print the registry |
+| `hub` | check a document, show it, print the blank forms (filled in for the item), list the items no outcome names, check a filled record, print the registry |
 
 What it does not hold: the loop runner and the case (slice 2), decisions (slice 3), the executor (slice 4). No `hub` command writes a file; a
 form is printed for a person to fill.
@@ -33,11 +33,12 @@ Every command below runs from a checkout; the examples are an invented case made
 hub registry
 hub registry strat2task
 hub check hublib/data/examples/case/NOTES_20261215T090000Z.md
-hub check hublib/data/examples/case/NOTES_20261215T090000Z.md hublib/data/examples/case/owner.txt hublib/data/examples/case/hub hublib/data/examples/case/NOTES_20261208T090000Z.md hublib/data/examples/case/proposals --json
+hub check hublib/data/examples/case/NOTES_20261215T090000Z.md hublib/data/examples/case/owner.txt hublib/data/examples/case/hub hublib/data/examples/case/NOTES_20261208T090000Z.md hublib/data/examples/case/proposals hublib/data/examples/case/lessons --json
 hub show hublib/data/examples/case/NOTES_20261215T090000Z.md
 hub outcome new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-002
 hub decision new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-001
 hub issue new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-001
+hub missing hublib/data/examples/case/NOTES_20261215T090000Z.md hublib/data/examples/case/hub  # exit 3: the items an operator can act on that no outcome names
 hub issue new
 hub proposal new hublib/data/examples/case/owner.txt 2 --library notes
 hub record check hublib/data/examples/case/hub/outcome-1.toml

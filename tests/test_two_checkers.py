@@ -71,6 +71,9 @@ def generate(seed):
                 for n, i in enumerate(items) if i["state"] == "proposed"]
     gaps = [{"id": f"G-{n}", "text": f"Gap {n}.", "closes": "someone says", "for": rng.choice(["person", "hub", "plans", "path"])}
             for n in range(rng.randint(0, 3))]
+    for gap in gaps:                                                                              # E5 (b): the IDs a gap is about
+        if rng.random() < 0.25:
+            gap["items"] = [f"M-{k:02d}" for k in range(1, rng.randint(2, 6))]
     asked, answers = [], []
     if rng.random() < 0.3:
         asked = [{"id": "Q-1", "module": "path", "question": "Where does it live?"}]
@@ -86,10 +89,15 @@ def generate(seed):
         changes = [{"item": i["id"], "change": "retired" if i["state"] == "retired" else "added",
                     "cause": {"kind": "decision", "input": rng.choice(inputs_)["sha256"], "id": "dec-1", "name": "decision.toml"}}
                    for i in items if i["state"] != "proposed" and rng.random() < 0.7]
-    read = [{"kind": "lesson", "input": hexes(rng), "id": f"LRN-{n}", "effect": rng.choice(phasedoc.EFFECTS[:2])} for n in range(rng.randint(0, 2))]
+    read = [{"kind": "lesson", "input": hexes(rng), "id": f"LRN-{n}",
+             "effect": rng.choice(["applied", "nothing-to-change", "proposed", "rejected", "none-for-this-module"])} for n in range(rng.randint(0, 2))]       # E1
     for n in range(rng.randint(0, 1)):
         read.append({"kind": "decision", "input": hexes(rng), "id": f"dec-{n + 5}", "effect": "stale"})
     unused = [{"name": f"junk-{n}.bin", "why": "not text", "fault": rng.random() < 0.5} for n in range(rng.randint(0, 2))]
+    if rng.random() < 0.25:                                                                       # E5 (a): one row for several inputs
+        count = rng.randint(2, 12)
+        unused.append({"name": "outcomes for no item", "why": "they go to EVAL", "fault": rng.random() < 0.5, "count": count,
+                       "names": [f"o-{k}.toml" for k in range(min(count, 5))]})
     out = {"library": "notes", "version": "0.1.0", "case": rng.choice([None, "C-1"]), "made_at": rng.choice([None, "2026-12-08T09:00:00Z"]),
            "headline": rng.choice(["Some notes wait.", "Notes: some current, some retired.", "Nothing much."]), "built_from": inputs_,
            "revised_from": revised, "items": items, "assumptions": [{"id": "A-1", "text": "Weekly.", "stands_for": "the period"}] * rng.randint(0, 1),
@@ -183,6 +191,24 @@ def one_break(rng, d):
 
     @add("a read effect")
     def _(): d["read"].append({"kind": "lesson", "input": "a" * 64, "id": "L", "effect": "maybe"})
+
+    @add("a decision read with a lesson's effect")
+    def _(): d["read"].append({"kind": "decision", "input": "a" * 64, "id": "dec-x", "effect": "proposed"})
+
+    @add("items twice in a gap")
+    def _(): gaps and gaps[0].update(items=["M-01", "M-01"])
+
+    @add("items that are not a list")
+    def _(): gaps and gaps[0].update(items="M-01")
+
+    @add("count without names")
+    def _(): d["unused"].append({"name": "many", "why": "b", "fault": False, "count": 7})
+
+    @add("names that are not the first five")
+    def _(): d["unused"].append({"name": "many", "why": "b", "fault": False, "count": 7, "names": ["a", "b", "c"]})
+
+    @add("a count below its names")
+    def _(): d["unused"].append({"name": "many", "why": "b", "fault": False, "count": 1, "names": ["a", "b"]})
 
     @add("a role")
     def _(): d["unused"].append({"name": "a", "why": "b", "fault": False, "role": "later"})
@@ -323,7 +349,7 @@ class Shipped(unittest.TestCase):
         one, two = EXAMPLES / "NOTES_20261208T090000Z.md", EXAMPLES / "NOTES_20261215T090000Z.md"
         self.assertEqual(agree(self, one)[1][0], [])
         self.assertEqual(agree(self, two)[1][0], [])
-        self.assertEqual(agree(self, two, [EXAMPLES / "owner.txt", EXAMPLES / "proposals", EXAMPLES / "hub", one])[1], ([], []))
+        self.assertEqual(agree(self, two, [EXAMPLES / "owner.txt", EXAMPLES / "proposals", EXAMPLES / "hub", EXAMPLES / "lessons", one])[1], ([], []))
         first = tmp(self)
         self.assertEqual(agree(self, one, story.write_cycle1(first))[1], ([], []))
 
@@ -331,7 +357,7 @@ class Shipped(unittest.TestCase):
         for brk in [None, *refmod.BREAKS]:
             with self.subTest(brk):
                 work = tmp(self)
-                inputs_ = story.write_cycle1(work / "in")
+                inputs_ = [*story.write_cycle1(work / "in"), story.lessons_folder(work / "lessons")]          # E1: lessons and a person's accept
                 out1, out2 = work / "one", work / "two"
                 out1.mkdir()
                 out2.mkdir()

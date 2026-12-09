@@ -73,6 +73,10 @@ CAUGHT_BY = {
     "answer-misnamed": "a-saved-answer-replays-exactly",
     "answer-overwritten": "a-saved-answer-replays-exactly",
     "replay-differs": "a-saved-answer-replays-exactly",
+    "lessons-ignored": "a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it",
+    "model-lesson-applied": "a-models-decision-about-a-lesson-counts-for-nothing",
+    "catalogue-fault": "a-catalogue-is-an-input",
+    "no-help": "phase-help-works",
 }
 ASKING = ("answer-not-saved", "answer-misnamed", "answer-overwritten", "replay-differs")
 

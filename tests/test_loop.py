@@ -137,11 +137,12 @@ class Loop(unittest.TestCase):
     # ---- the decisions, the lanes, the leads
     @unittest.expectedFailure
     def test_the_accepted_proposal_is_applied_in_plans_with_the_decision_as_its_cause(self):
-        """EXPECTED FAILURE (LEARN and PLANS do not fit; REPORT.md, misfit 1). LEARN writes a proposal addressed to `plans` in state `proposed`
-        (`PRP-0001`, `for: plans`); PLANS reads a proposal of LEARN only when its state is `current`, so it never turns it into a proposed step
-        and the document of plans-2 says the whole LEARN document is `a document nothing in this plan rests on`. The owner's decision, made on
-        the hub's form (`hub decision new LEARN-DOCUMENT PRP-0001`), is about library `learn`: PLANS sets it aside as `a decision about another
-        module`. Nothing in the loop turns an accepted lesson into a change of the plan."""
+        """EXPECTED FAILURE (PLANS does not follow revision 5, E1 of part 17; REPORT.md, misfit 1). The contract side is settled: an item of a
+        handed-in document that is `for` this module is read whatever its state, becomes the module's own `proposed` row caused by the lesson, and
+        a person's decision about the lesson item applies in the module the lesson is for (17.4, revision 5 E1). PLANS (`planslib/phase.py`,
+        `proposals()`) still reads a proposal of LEARN only when its state is `current`, so it never proposes the step; its document sets the
+        owner's decision aside as `a decision about another module` and lists no `read` row for the lesson. PLANS must read the `for: plans`
+        items of LEARN in any state, write the rows `read` (17.3) and apply a person's decision about the lesson item to its own proposed row."""
         doc = data(self.d["plans-2"])
         cited = [c for c in doc["changes"] if "dec-c2-owner" in json.dumps(c)] + [r for r in doc["read"] if r["id"] == "dec-c2-owner" and r["effect"] == "applied"]
         self.assertTrue(cited, "nothing in plans-2 is caused by the owner's decision")
@@ -232,10 +233,16 @@ class Loop(unittest.TestCase):
 A4 = ("revision 4.1 (A4, `docs/contract-17.md` 17.3): the line `<ID>: ...` of an item must be under THE TABLE of its row, before the next lane, table or "
       "group heading; ")
 KNOWN = {            # (token, with_inputs) -> the exact reason a misfit makes the assertion fail
-    ("s2t", True): "Strat2Task's `strategy` row of built_from is a folder of 12 members with the hash Strat2Task computes over its whole tree "
-                   "(chain/, records/ and roles.toml); HUB's input reader counts only the files directly in a folder (0 members, another hash), "
-                   "so HUB's check with inputs says `the input strategy has no row in built_from` and `built_from names strategy, which is no "
-                   "input handed in` (REPORT.md, misfit 4).",
+    ("s2t", True): "Strat2Task's `strategy` row of built_from is a folder of 12 members with the hash Strat2Task computes over the records it derives "
+                   "from the strategy folder (S-01.json ...). Revision 5 (E4) reads a folder as its whole tree: HUB now reads chain/, records/ and "
+                   "roles.toml, but none of their files is a record the registry lists (`chain/*.toml` carry the schema `s2t-chain/1`, which Strat2Task's "
+                   "describe does not list, and `roles.toml` and `records/confirm.toml` carry none), so HUB reads 0 members and a fault, and its check "
+                   "with inputs still says `the input strategy has no row in built_from` and `built_from names strategy, which is no input handed in` "
+                   "(REPORT.md, misfit 4). The fix is Strat2Task's: hash the folder as the contract says, over the files it holds, and list the "
+                   "schemas of those files.",
+    ("goals", True): "GOALS (cycles 2 and 3) is handed LEARN's document, which holds nothing for `goals`; revision 5 (E1 (e), 17.4) asks ONE `read` row "
+                     "(`kind: lesson`, the document's data hash, the document's name as `id`, effect `none-for-this-module`) and GOALS writes none "
+                     "(REPORT.md, misfit 9). The fix is GOALS's.",
     ("plans", False): A4 + "plans-2 prints the line of STEP-0004 (first table) under the table of the later lane `Already done by record` (REPORT.md, misfit 5).",
     ("plans", True): A4 + "plans-2 prints the line of STEP-0004 (first table) under the table of the later lane `Already done by record` (REPORT.md, misfit 5).",
     ("eval", False): A4 + "EVAL prints the lines of the 9 rows that have a `beside` row at the end of the group, after other tables (REPORT.md, misfit 5).",
