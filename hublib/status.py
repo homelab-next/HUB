@@ -197,23 +197,44 @@ def _plan_work(case, reg, docs, live, outcomes):
     return work
 
 
-def _carried(live):
-    """The IDs the current steps of the live plan stand on: in `rests_on` (the ID) or in `concerns` (`token:ID`, or a bare word)."""
-    found = set()
-    if "plans" not in live:
-        return found
-    for item in _dicts(live["plans"].data.get("items")):
-        if item.get("state") != "current":
+def _carriers(reg, docs, live):
+    """{ID: [(step ID, is it current in the live plan)]}: every `acts` step ever current in a plan document of the case, by the IDs it stands on
+    (in `rests_on` the ID; in `concerns` the part after `token:`, or a bare word)."""
+    now = {i.get("id") for i in _dicts(live["plans"].data.get("items")) if i.get("state") == "current"} if "plans" in live else set()
+    found, seen = {}, set()
+    for doc in docs:
+        if doc.token != "plans":
             continue
-        found |= {r.get("id") for r in _dicts(item.get("rests_on"))}
-        found |= {c.split(":", 1)[1] if ":" in c else c for c in _list(item.get("concerns")) if isinstance(c, str)}
-    return found
+        for item in _dicts(doc.data.get("items")):
+            if item.get("state") != "current" or item.get("legend") is True or reg.acts("plans", item.get("kind")) is not True \
+                    or not isinstance(item.get("id"), str):
+                continue
+            stands_on = {r.get("id") for r in _dicts(item.get("rests_on"))}
+            stands_on |= {c.split(":", 1)[1] if ":" in c else c for c in _list(item.get("concerns")) if isinstance(c, str)}
+            for ident in stands_on:
+                if isinstance(ident, str) and (ident, item["id"]) not in seen:
+                    seen.add((ident, item["id"]))
+                    found.setdefault(ident, []).append((item["id"], item["id"] in now))
+    return {k: sorted(v) for k, v in found.items()}
 
 
-def _other_work(reg, live, outcomes):
-    """For each live document of a module other than plans that asks work of someone: asked, done, left. Work a plan step carries is counted, and
-    not listed."""
-    carried = _carried(live)
+def _task_state(steps, done_steps):
+    """(state, open step IDs): see docs/slice-2.md, section 2."""
+    if not steps:
+        return "not planned", []
+    open_now = [s for s, in_live in steps if s not in done_steps and in_live]
+    if all(s in done_steps for s, _ in steps):
+        return "done", []
+    if any(s in done_steps for s, _ in steps) or open_now:
+        return "in hand", open_now
+    return "dropped with its steps", []
+
+
+def _other_work(reg, docs, live, outcomes):
+    """For each live document of a module other than plans that asks work of someone: asked, done, left. When a plan of the case carries any of its
+    items, each item is told by its steps instead: done, in hand, dropped with its steps, not planned."""
+    carriers = _carriers(reg, docs, live)
+    done_steps = {i for (token, i), results in outcomes.items() if token == "plans" and results & set(DONE)}
     found = []
     for token in sorted(live):
         if token == "plans":
@@ -224,17 +245,21 @@ def _other_work(reg, live, outcomes):
         if not asked:
             continue
         row = {"module": token, "document": doc.name, "kind": _s(asked[0].get("kind"), 30), "asked": len(asked), "done": 0, "no_work_owed": 0,
-               "left": 0, "carried_by_plan_steps": [], "rows": []}
+               "left": 0, "rows": [], "by_steps": any(i["id"] in carriers for i in asked), "tasks": []}
         for item in asked:
             results = outcomes.get((token, item["id"]), set())
-            if results & set(DONE):
+            if row["by_steps"]:
+                steps = carriers.get(item["id"], [])
+                state, open_now = _task_state(steps, done_steps)
+                row["tasks"].append({"id": _s(item["id"], 60), "state": state, "open_steps": [_s(s, 60) for s in open_now],
+                                     "steps": [{"id": _s(s, 60), "done": s in done_steps, "in_live_plan": in_live} for s, in_live in steps]})
+            elif results & set(DONE):
                 row["done"] += 1
             elif "not-applicable" in results:
                 row["no_work_owed"] += 1
             else:
                 row["left"] += 1
-                (row["carried_by_plan_steps"] if item["id"] in carried else row["rows"]).append(
-                    {"id": _s(item["id"], 60), "text": _s(item.get("text"), 120)})
+                row["rows"].append({"id": _s(item["id"], 60), "text": _s(item.get("text"), 120)})
         found.append(row)
     return found
 
@@ -282,8 +307,13 @@ def build(case, loop, commands=None):
     data["waiting"], data["withdrawn"] = _waiting(live, decisions, order)
     data["gaps"] = _gaps(order)
     data["attention"] = _attention(docs, order)
-    data["work"] = {"plans": _plan_work(case, reg, docs, live, outcomes), "others": _other_work(reg, live, outcomes)}
+    data["work"] = {"plans": _plan_work(case, reg, docs, live, outcomes), "others": _other_work(reg, docs, live, outcomes)}
     return data, notes
+
+
+def _step_figures(row):
+    count = {k: sum(1 for t in row["tasks"] if t["state"] == k) for k in ("done", "in hand", "dropped with its steps", "not planned")}
+    return f"asked {row['asked']}: " + ", ".join(f"{k} {n}" for k, n in count.items())
 
 
 def _figures(row):
@@ -370,10 +400,15 @@ def text_of(data):
             lines.append(f"    {_plural(len(plans['done_and_dropped']), 'done item')} also dropped by the live plan, so not counted as dropped: "
                          + "; ".join(f"{r['id']} ({r['why']})" for r in plans["done_and_dropped"]))
     for row in others:
+        if row["by_steps"]:
+            lines.append(f"  {row['module']} ({row['document']}): {_step_figures(row)}")
+            for t in row["tasks"]:
+                if t["state"] == "in hand":
+                    lines.append(f"    in hand  {t['id']}  (open: {', '.join(t['open_steps']) or 'none'})")
+                elif t["state"] != "done":
+                    lines.append(f"    {t['state']}  {t['id']}")
+            continue
         lines.append(f"  {row['module']} ({row['document']}): {_figures(row)}")
-        if row["carried_by_plan_steps"]:
-            n = len(row["carried_by_plan_steps"])
-            lines.append(f"    {_plural(n, row['kind'])} {'is' if n == 1 else 'are'} carried by plan steps, so not listed here")
         lines += [f"    left  {r['id']}  {r['text']}" for r in row["rows"]]
     if not (plans or others):
         lines.append("  nothing is asked of anyone yet")

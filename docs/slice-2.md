@@ -61,8 +61,14 @@ Commands:
 4. **Asked, done, left is for the case.** Every `acts` item ever current in a plan of the case counts once by its ID. Done: an outcome `done` or
    `done-differently` names it. No work owed: an outcome `not-applicable` (its own figure). Left: current in the live plan and neither. Dropped by
    a later plan: the rest, with the live plan's `not_carried` reason. An item that is done and also not in the live plan is counted as done, and a
-   line names it. The work of another module (Strat2Task tasks) is counted from its live document; the items a current step of the live plan carries
-   (the ID is in its `rests_on` or `concerns`) are counted in one line and not listed.
+   line names it. The work of another module (Strat2Task tasks) is counted from its live
+   document. If a plan of the case carries any of its items, each item is told by the steps, not by outcomes of its own: look at every plan document
+   of the case, and a task is CARRIED when its ID is in the `rests_on` or `concerns` of an `acts` step ever current in any of them. `done`: every step
+   that carries it has an outcome `done` or `done-differently`. `in hand`: some carrying step is done and some is not, or none is done and a
+   carrying step is still current in the live plan (the steps still open there are named). `dropped with its steps`: every carrying step that is
+   not done was dropped by a later plan. `not planned`: no step of any plan ever carried it. The page prints `asked N: done a, in hand b, dropped
+   with its steps c, not planned d` and lists by ID only the tasks `in hand`, `dropped with its steps` and `not planned`; `--json` carries, for each
+   task, its state and the steps that carry it. A module no plan carries keeps the plain asked, done, left.
 5. **Text a reader must act on is not withheld blindly.** The gap's ID, `text` and `to_close` each go through the one-line reading and the danger
    screen. Where the screen would withhold a text only for a command between backticks, the words are shown with each backticked command replaced
    by `[a command: see the document]`; where it still withholds, the marker is followed by the name of the document. The screen itself is not changed.

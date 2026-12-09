@@ -134,14 +134,10 @@ asked, done, left (for the case, each item counted once):
     left  STEP-0011  Privileged Account Management (harden:M1026)
     left  STEP-0013  Record count at the weekly check
     3 done items also dropped by the live plan, so not counted as dropped: STEP-0008 (no-longer-serves-a-goal); STEP-0007 (no-longer-serves-a-goal); STEP-0009 (no-longer-serves-a-goal)
-  s2t (S2T_20261222T090000Z.md): asked 7, done 0, no work owed 0, left 7
-    1 task is carried by plan steps, so not listed here
-    left  T-01  Hunt for scheduled-task persistence on workstations.
-    left  T-02  Plan the removal of a confirmed scheduled-task persistence.
-    left  T-03  Restrict who can read the credential store on workstations.
-    left  T-04  Hunt for reads of the credential store by unexpected processes.
-    left  T-05  Explain who created a given scheduled task.
-    left  T-07  Review the logons of new local accounts on workstations once a week.
+  s2t (S2T_20261222T090000Z.md): asked 7: done 4, in hand 1, dropped with its steps 0, not planned 2
+    not planned  T-05
+    in hand  T-06  (open: STEP-0012)
+    not planned  T-07
 ```
 
 `replay` runs every recorded phase command again, in order, into a new folder, laying out for each step exactly the files it was handed (by the

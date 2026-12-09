@@ -489,13 +489,30 @@ class Proof(unittest.TestCase):
                                           for i in run_loop.read_json(p)["items"]})
         self.assertIn("plans: asked 12, done 9, no work owed 0, left 3", self.page())
 
-    def test_tasks_a_plan_step_carries_are_counted_and_not_listed(self):
+    def test_a_task_is_told_by_the_steps_of_every_plan_that_carried_it(self):
+        # By hand, from the committed case. Steps current in some plan, by what they stand on (`rests_on` or `concerns`):
+        #   T-01: STEP-0002        T-02: STEP-0001        T-03: STEP-0004, STEP-0005        T-04: STEP-0005
+        #   T-06: STEP-0008 (plans 1 and 2) and STEP-0012 (plan 3)        T-05, T-07: no step of any plan
+        # Outcomes `done`: STEP-0001 to STEP-0009 (the plan figures above: 9 done). STEP-0012 has none and is current in the live plan.
+        # So T-01 to T-04 are done (every carrying step is done); T-06 is in hand (STEP-0008 done, STEP-0012 open); T-05 and T-07 are not planned.
         [s2t] = self.data()["work"]["others"]
-        self.assertEqual((s2t["module"], s2t["asked"], s2t["left"]), ("s2t", 7, 7))
-        self.assertEqual([r["id"] for r in s2t["carried_by_plan_steps"]], ["T-06"])
-        self.assertNotIn("left  T-06", self.page())
-        self.assertIn("1 task is carried by plan steps", self.page())
-        self.assertEqual(len(s2t["rows"]), 6)
+        self.assertEqual((s2t["module"], s2t["asked"]), ("s2t", 7))
+        states = {t["id"]: t for t in s2t["tasks"]}
+        self.assertEqual({k: v["state"] for k, v in states.items()},
+                         {"T-01": "done", "T-02": "done", "T-03": "done", "T-04": "done", "T-05": "not planned", "T-06": "in hand", "T-07": "not planned"})
+        self.assertEqual({k: [x["id"] for x in v["steps"]] for k, v in states.items()},
+                         {"T-01": ["STEP-0002"], "T-02": ["STEP-0001"], "T-03": ["STEP-0004", "STEP-0005"], "T-04": ["STEP-0005"], "T-05": [],
+                          "T-06": ["STEP-0008", "STEP-0012"], "T-07": []})
+        self.assertEqual(states["T-06"]["open_steps"], ["STEP-0012"])
+        self.assertEqual([x["done"] for x in states["T-06"]["steps"]], [True, False])
+        text = self.page()
+        self.assertIn("s2t (S2T_20261222T090000Z.md): asked 7: done 4, in hand 1, dropped with its steps 0, not planned 2", text)
+        self.assertIn("    in hand  T-06  (open: STEP-0012)", text)
+        self.assertIn("    not planned  T-05", text)
+        self.assertIn("    not planned  T-07", text)
+        for done in ("T-01", "T-02", "T-03", "T-04"):                     # a task with all its steps done is not listed
+            self.assertNotRegex(text, rf"^    .*\b{done}\b", done)
+        self.assertNotIn("left  T-0", text)
 
     def test_a_gap_that_names_a_command_is_shown_with_its_words_and_its_document_never_a_bare_marker(self):
         data, text = self.data(), self.page()
