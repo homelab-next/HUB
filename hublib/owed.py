@@ -73,7 +73,7 @@ def owed(case, loop, step, doc, check_ledger=None):
             text = f"a filled ledger for {doc.name}" + (f" ({'; '.join(why)})" if why else "")
             rows.append({"what": LEDGER, "by": by, "items": [{"id": "ledger", "text": _line(text)}], "count": 1})
     if DECISIONS in step.needs_back:
-        named = handin.decisions_about(case, reg)
+        named = _counted_items(case, reg)             # 6.1: a decision that counts for nothing leaves the row waiting, so the row stays owed
         lessons = {}                                  # an item that came from a lesson is decided by a decision about that lesson (the lesson's own ID)
         for r in doc.data.get("proposed", []):
             cause = r.get("cause") if isinstance(r, dict) and isinstance(r.get("cause"), dict) else {}
@@ -85,6 +85,19 @@ def owed(case, loop, step, doc, check_ledger=None):
         if waiting:
             rows += _decision_rows(case, doc, waiting, by, reg)
     return rows
+
+
+def _counted_items(case, reg):
+    """{(library token, item ID)} that a decision which COUNTS names: a decision that counts for nothing (a delegate below the level, one a restraint
+    stops, one under no list) does not make the row less owed."""
+    loaded, live = authority.case_inputs(case, reg)
+    found = set()
+    for _, rec in inputs.read_all([case.root / "records" / "decisions"], reg).records(records.DECISION):
+        about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
+        module = reg.find(about.get("library"))
+        if module is not None and isinstance(about.get("item"), str) and not records.problems(rec) and authority.verdict(rec, loaded, live, reg)[1]["counts"]:
+            found.add((module["token"], about["item"]))
+    return found
 
 
 def _counted_lessons(case, reg):

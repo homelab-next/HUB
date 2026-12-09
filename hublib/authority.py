@@ -44,12 +44,20 @@ def verdict(rec, loaded, live, registry=None):
     registry = registry or registry_module.default()
     about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
     every = list(loaded._all())
+    sender = (registry.find(about.get("library")) or {}).get("token")
+    held = next((i for i in (live[sender].data.get("items") or []) if isinstance(i, dict) and i.get("id") == about.get("item")), None) if sender in live else None
+    target = (registry.find(held.get("for")) or {}).get("token") if held and isinstance(held.get("for"), str) else None
     for token in sorted(live):
         doc = live[token]
+        if token == sender and target not in (None, sender):       # a lesson is read by the module it is addressed to, not by its sender
+            continue
         lessons = _lessons(token, loaded, registry)
         if registry.find(about.get("library")) is registry.find(token) or phasedoc._lesson_hit(lessons, about):
             return token, phasedoc.delegation_of(doc.data, rec, lessons, token, every)
-    return None, records.delegation(rec, {"library": (registry.find(about.get("library")) or {}).get("token")}, every)
+    if target is not None and target != sender:       # a lesson whose receiving document is not here yet: what the lesson itself says (library, change)
+        change = next((r.get("text") for r in held.get("shown", []) if isinstance(r, dict) and r.get("label") == "Change"), None)
+        return None, records.delegation(rec, {"library": target, "kinds": [], "change": change}, every)
+    return None, records.delegation(rec, {"library": sender}, every)
 
 
 def _row(doc, row_id):

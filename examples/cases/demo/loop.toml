@@ -57,7 +57,7 @@ waits_for = "The owner has decided each proposal."
 id = "s2t-2"
 name = "make the strategy document (s2t-2)"
 phase = "s2t"
-hand_in = ["own-latest", "inputs:strategy", "catalogues:hunt", "catalogues:harden", "catalogues:clear", "latest:learn", "ledger:latest", "records:decisions"]
+hand_in = ["own-latest", "inputs:strategy", "catalogues:hunt", "catalogues:harden", "catalogues:clear", "latest:learn", "ledger:latest", "records:decisions", "authority:actions", "authority:level"]
 doer = { role = "strategy-lead", shape = "person" }
 needs_back = []
 
@@ -74,7 +74,7 @@ needs_back = []
 id = "plans-2"
 name = "make the plan document (plans-2)"
 phase = "plans"
-hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "latest:learn", "records:decisions"]
+hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "latest:learn", "records:decisions", "authority:actions", "authority:level"]
 doer = { role = "operations-role", shape = "person" }
 needs_back = ["outcomes"]
 waits_for = "Every step of the plan has an outcome, or a reason there is none."
@@ -110,7 +110,7 @@ needs_back = []
 id = "plans-3"
 name = "make the plan document (plans-3)"
 phase = "plans"
-hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "earlier:learn", "records:decisions"]
-arguments = ["--supersede"]
+hand_in = ["own-latest", "latest:goals", "latest:s2t", "catalogues:*", "inputs:limits.toml", "records:outcomes", "ledger:latest", "earlier:learn", "records:decisions", "authority:actions", "authority:level"]
+argument_files = { "--supersede" = "latest:plans" }
 doer = { role = "operations-role", shape = "person" }
 needs_back = []

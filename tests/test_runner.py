@@ -211,12 +211,6 @@ class Proof(unittest.TestCase):
         cls.made = [d.name for d in sorted((cls.case / "documents").glob("*.md"))]
         return out
 
-    def committed_is_5_2(self):
-        """tests/loop/expected/ is the 5.2 walk. When all five libraries report 6 it must be made again (see tests/loop/README or REPORT.md) and these
-        comparisons wait for it; until then they run as they always did."""
-        if run_loop.revision_6():
-            self.skipTest("the five libraries report revision 6: tests/loop/expected/ is the revision 5.2 walk and must be regenerated first")
-
     @classmethod
     def drive(cls):
         w, T = cls.w, run_loop.T
@@ -281,8 +275,20 @@ class Proof(unittest.TestCase):
         cls.retire_proposal = next(i["id"] for i in proposals if i["text"].startswith("Look at retiring"))          # nobody decides it
         dec = w.work / "decisions"
         w.record_check(w.decision(learn1, owner_lesson, "dec-c2-owner", "accept", run_loop.OWNER, "2026-12-21T10:00:00Z", dec))
-        w.record_check(w.decision(learn1, model_lesson, "dec-c2-model", "accept", run_loop.MODEL, "2026-12-21T10:30:00Z", dec))
+        w.owner_lesson, w.model_lesson, w.retire_lesson = owner_lesson, model_lesson, cls.retire_proposal
+        w.record_check(w.decision(learn1, owner_lesson, "dec-c2-model", "accept", run_loop.MODEL, "2026-12-21T10:20:00Z", dec))
         w.record_check(w.decision(s2t1, "T-07", "dec-c2-confirm", "accept", "person:lead-1", "2026-12-21T11:00:00Z", dec))
+        cls.ok("case", "add", cls.case, "authority", *w.delegation(learn1, dec))
+        cls.say["with-the-list"] = cls.next("with-the-list")          # the decisions are not made yet: the rows a delegate may decide are their own row
+        # a copy of the case in which the owner has decided the two rows only the owner may decide: what is left is a row a delegate may decide
+        snap = cls.work / "snapshot"
+        run_loop.copy_tree(cls.case, snap)
+        sdec = w.work / "decisions-snapshot"
+        w.record_check(w.decision(learn1, cls.retire_proposal, "snap-retire", "reject", run_loop.OWNER, "2026-12-21T09:00:00Z", sdec, reason="The step is still wanted."))
+        w.record_check(w.decision(learn1, owner_lesson, "snap-prereq", "accept", run_loop.OWNER, "2026-12-21T09:10:00Z", sdec))
+        cls.ok("case", "add", snap, "decisions", *sorted(sdec.glob("*.toml")))
+        cls.snapshot_say = json.loads(cls.ok("loop", "next", snap, "--commands", cls.table, "--json")[0])["data"]
+        cls.snapshot_text = cls.ok("loop", "next", snap, "--commands", cls.table)[0]
         cls.ok("case", "add", cls.case, "decisions", *sorted(dec.glob("*.toml")))
         cls.say["after-decisions"] = cls.next("after-decisions")
         cls.ok("loop", "step", cls.case, "--commands", cls.table, "--made-at", T["s2t2"], "--step", "s2t-2", "--owed-anyway", OWED2_REASON, "--by", OWED2_BY)
@@ -359,6 +365,33 @@ class Proof(unittest.TestCase):
         self.assertEqual((say["answer"], say["allowed"], [(r["what"], r["count"]) for r in say["owed"]]), ("owed", ["s2t-2"], [("decisions", 1)]))
         self.assertEqual([i["id"] for i in say["owed"][0]["items"]], [self.retire_proposal])
 
+    def test_with_a_list_in_the_case_the_rows_only_the_owner_may_decide_are_a_row_of_their_own_and_stop_the_loop(self):
+        say = self.say["with-the-list"]
+        self.assertEqual(say["answer"], "owed")
+        owner = next(r for r in say["owed"] if r.get("owner_only"))
+        self.assertEqual(sorted(i["id"] for i in owner["items"]), ["PRP-0001", "PRP-0002"])          # the retire proposal (a restraint) and the prerequisite (the level)
+        delegable = next(r for r in say["owed"] if r.get("delegable"))
+        self.assertEqual([i["id"] for i in delegable["items"]], ["PRP-0003"])
+        self.assertEqual([(m["role"], m["entry"], m["tell"]) for m in delegable["may"]], [("loop-manager", "ACT-01", "now")])
+
+    def test_a_row_a_delegate_may_decide_does_not_stop_the_loop_and_the_page_of_next_says_so(self):
+        say = self.snapshot_say
+        self.assertEqual((say["answer"], say["step"]), ("run", "s2t-2"))
+        [row] = say["owed"]
+        self.assertTrue(row["delegable"] and not row.get("owner_only"))
+        self.assertIn("run s2t-2", self.snapshot_text)
+        self.assertIn("(not stopping) owed decisions by loop-manager (may decide under ACT-01), or the owner: 1 item(s)", self.snapshot_text)
+
+    def test_after_the_decisions_the_delegates_that_counted_is_applied_and_only_the_restrained_one_is_still_owed(self):
+        say = self.say["after-decisions"]
+        self.assertEqual([(r["what"], r.get("owner_only"), [i["id"] for i in r["items"]]) for r in say["owed"]], [("decisions", True, [self.retire_proposal])])
+
+    def test_the_status_page_lists_what_was_decided_under_delegation_and_marks_the_one_told_at_once(self):
+        text = self.page()
+        self.assertIn("decided under delegation (newest first):", text)
+        self.assertIn("model:helper as loop-manager: dec-c2-delegate about PRP-0003 of learn, under ACT-01 at level routine  (told at once)", text)
+        self.assertNotIn("dec-c2-below about", text)                    # one that counted for nothing is not "decided under delegation"
+
     def test_the_second_plan_owes_the_outcomes_of_its_open_steps(self):
         say = self.say["after-plan-2"]
         self.assertEqual((say["answer"], say["owed"][0]["what"]), ("owed", "outcomes"))
@@ -372,7 +405,6 @@ class Proof(unittest.TestCase):
         return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((self.case / "runs").glob("*.json"))]
 
     def test_there_are_twelve_documents_named_as_the_committed_ones(self):
-        self.committed_is_5_2()
         self.assertEqual(sorted(p.name for p in (self.case / "documents").iterdir()), sorted(p.name for p in EXPECTED.iterdir()))
 
     # Nine of the twelve documents are byte-identical to tests/loop/expected/case/. Three are not, and each for one reason that is the
@@ -387,13 +419,11 @@ class Proof(unittest.TestCase):
               "PLANS_20261223T110000Z.md": {"outcomes", "outcomes-2", "ledger-1.toml", "ledger-2.toml"}}
 
     def test_nine_documents_are_byte_identical_to_the_committed_case(self):
-        self.committed_is_5_2()
         same = {p.name: (self.case / "documents" / p.name).read_bytes() == p.read_bytes() for p in sorted(EXPECTED.iterdir())}
         self.assertEqual(sorted(n for n, s in same.items() if not s), sorted(self.DIFFER))
         self.assertEqual(sum(same.values()), self.IDENTICAL)
 
     def test_the_three_that_differ_differ_only_in_the_inputs_the_spec_says_they_are_handed(self):
-        self.committed_is_5_2()
         for name, why in self.DIFFER.items():
             with self.subTest(name):
                 theirs = {(r["name"], r["sha256"]) for r in run_loop.read_json(EXPECTED / name)["built_from"]}
@@ -421,7 +451,6 @@ class Proof(unittest.TestCase):
         self.assertNotIn("Traceback", err)
 
     def test_the_supersede_option_of_the_third_plan_names_the_same_file_as_the_script(self):
-        self.committed_is_5_2()
         mine = run_loop.read_json(self.case / "documents" / "PLANS_20261223T110000Z.md")["arguments"]
         theirs = run_loop.read_json(EXPECTED / "PLANS_20261223T110000Z.md")["arguments"]
         self.assertEqual(mine, theirs)
@@ -456,7 +485,6 @@ class Proof(unittest.TestCase):
         self.assertIn(self.page(), doc)
 
     def test_status_shows_the_newest_document_of_each_module_and_what_is_left(self):
-        self.committed_is_5_2()
         code, out, err = self.hub("case", "status", self.case, "--json")
         self.assertEqual(code, 0, err)
         data = json.loads(out)["data"]
@@ -472,7 +500,6 @@ class Proof(unittest.TestCase):
         return json.loads(self.hub("case", "status", self.case, "--json")[1])["data"]
 
     def test_only_the_newest_document_of_each_module_speaks(self):
-        self.committed_is_5_2()
         data, text = self.data(), self.page()
         live = {d["name"] for d in data["documents"]}
         older = sorted(set(p.name for p in EXPECTED.iterdir()) - live)
@@ -488,21 +515,21 @@ class Proof(unittest.TestCase):
         for old_gap in ("GAP-none", "GAP-rows-unknown"):     # gaps of the first EVAL and the first LEARN, closed or gone in the second
             self.assertNotIn(old_gap, text)
 
-    def test_the_accepted_proposal_is_absent_and_the_one_a_model_decided_still_waits(self):
+    def test_the_accepted_proposal_is_absent_and_the_one_a_restrained_delegate_decided_still_waits(self):
         data, text = self.data(), self.page()
         self.assertNotIn("PRP-0002", text)          # the owner's accepted proposal ("Add to the prerequisites")
         self.assertNotIn("Add to the prerequisites", text)
-        self.assertEqual([r["id"] for r in data["waiting"]], ["STEP-0011"])
+        self.assertEqual([r["id"] for r in data["waiting"]], ["STEP-0010"])          # "Look at retiring": a delegate's decision on it was stopped by a restraint
         self.assertEqual(data["waiting"][0]["decision"], "a decision was handed in and did not count")
         self.assertIn("(a decision was handed in and did not count)", text)
-        self.assertEqual([r["id"] for r in data["withdrawn"]], ["STEP-0010"])          # "Look at retiring": nobody decided it, and LEARN retired it in cycle 2
+        self.assertEqual(data["withdrawn"], [])
 
     def test_a_proposal_its_sender_retired_and_no_decision_names_is_withdrawn_not_waiting(self):
         copy = tmp(self) / "copy"
         run_loop.copy_tree(self.case, copy)
-        os.remove(copy / "records" / "decisions" / "dec-c2-model.toml")
+        os.remove(copy / "records" / "decisions" / "dec-c2-restrained.toml")
         data = json.loads(self.hub("case", "status", copy, "--json")[1])["data"]
-        self.assertEqual(([r["id"] for r in data["waiting"]], [r["id"] for r in data["withdrawn"]]), ([], ["STEP-0010", "STEP-0011"]))
+        self.assertEqual(([r["id"] for r in data["waiting"]], [r["id"] for r in data["withdrawn"]]), ([], ["STEP-0010"]))
         text = self.hub("case", "status", copy)[1]
         self.assertIn("withdrawn by its sender", text)
 
@@ -516,13 +543,13 @@ class Proof(unittest.TestCase):
 
     def test_the_case_totals_count_each_plan_item_once_by_its_id(self):
         plans = self.data()["work"]["plans"]
-        self.assertEqual((plans["asked"], plans["done"], plans["no_work_owed"], plans["left"], plans["dropped"]), (12, 9, 0, 3, 0))
+        self.assertEqual((plans["asked"], plans["done"], plans["no_work_owed"], plans["left"], plans["dropped"]), (13, 10, 0, 3, 0))
         self.assertEqual([r["id"] for r in plans["rows"]], ["STEP-0013", "STEP-0012", "STEP-0014"])
-        self.assertEqual(len(plans["done_and_dropped"]), 3)  # done by an outcome, and dropped by the third plan as no longer serving a goal
+        self.assertEqual(len(plans["done_and_dropped"]), 4)  # done by an outcome (or applied), and dropped by the third plan as no longer serving a goal
         done_by_record = {"STEP-0001", "STEP-0002", "STEP-0003", "STEP-0004", "STEP-0005", "STEP-0006"}   # the six steps of the earlier plans
         self.assertTrue(done_by_record <= {i["id"] for p in [self.case / "documents" / "PLANS_20261212T090000Z.md"]
                                           for i in run_loop.read_json(p)["items"]})
-        self.assertIn("plans: asked 12, done 9, no work owed 0, left 3", self.page())
+        self.assertIn("plans: asked 13, done 10, no work owed 0, left 3", self.page())
 
     def test_a_task_is_told_by_the_steps_of_every_plan_that_carried_it(self):
         # By hand, from the committed case. Steps current in some plan, by what they stand on (`rests_on` or `concerns`):

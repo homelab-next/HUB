@@ -63,8 +63,7 @@ INTENT_WHY = {INTENT_MISSED: "The hunt ran and its report is filed, but it did n
 # ---- the ONE switch: the walk runs only against libraries at THIS hub's part 17 revision AND patch ----------------------------------------------
 # `behind()` names every library whose own `describe --json` does not report the revision and the patch of this hub (`phasedoc.REVISION`, `.PATCH`).
 # While any is behind, `beside()` says so and the walk, and every test that needs it, is skipped with that printed reason (the hub's version check
-# would refuse the loop anyway: nothing here bends it). When none is behind the walk is the walk of this revision, and `tests/loop/expected/`
-# (made with the walk of revision 5.2, never since) must be made again before the comparisons with it run: `revision_6()` is true then.
+# would refuse the loop anyway: nothing here bends it). When none is behind the walk is the walk of this revision, and `tests/loop/expected/` is made from it.
 _REPORTED = {}
 
 
@@ -97,11 +96,6 @@ def pending_reason():
     return f"part 17 revision {phasedoc.REVISION} patch {phasedoc.PATCH} walk skipped: libraries behind this hub: {', '.join(late)}" if late else ""
 
 
-def revision_6():
-    """True when no library is behind: the walk is this revision's, and the 5.2 comparisons with `tests/loop/expected/` wait for it to be made again."""
-    return not behind()
-
-
 # what revision 6 adds to the second cycle (docs/revision-6.md, section 8): a list, a level, a delegate's decision that counts, one below the level,
 # one that a `never` restraint stops
 LIST = {"schema": "hub-actions/1", "id": "ACTIONS-0001", "issued_by": "person:owner", "made_at": "2026-12-09T09:00:00Z", "levels": ["routine", "raised"],
@@ -109,9 +103,9 @@ LIST = {"schema": "hub-actions/1", "id": "ACTIONS-0001", "issued_by": "person:ow
                     "role": "loop-manager", "from_level": "routine", "tell": "now", "checked_by": "hub decide check"},
                    {"id": "ACT-02", "what": "Accept a lesson that adds a prerequisite", "decision": "accept", "library": "plans", "change": "add-prerequisite",
                     "role": "loop-manager", "from_level": "raised", "tell": "after", "checked_by": "hub decide check"},
-                   {"id": "ACT-03", "what": "Accept a lesson that adds a prerequisite, at once", "decision": "accept", "library": "plans", "change": "add-prerequisite",
+                   {"id": "ACT-03", "what": "Accept a lesson that asks for something else, at once", "decision": "accept", "library": "plans", "change": "other",
                     "role": "loop-manager", "from_level": "routine", "tell": "now", "checked_by": "hub decide check"}],
-        "restraint": [{"id": "RST-01", "what": "No delegate adds a prerequisite to a plan", "library": "plans", "change": "add-prerequisite", "never": True,
+        "restraint": [{"id": "RST-01", "what": "No delegate decides a lesson that asks for something else", "library": "plans", "change": "other", "never": True,
                        "checked_by": "hub decide check"}]}
 LEVEL = {"schema": "hub-level/1", "id": "LEVEL-0001", "level": "routine", "set_by": "person:owner", "made_at": "2026-12-09T10:00:00Z"}
 
@@ -256,6 +250,22 @@ class Walk:
                                                                          'made_at__=__""': f'made_at = "{made_at}"'})
         return write_text(folder / f"{ident}.toml", text)
 
+    def delegation(self, learn1, dec):
+        """The second cycle's list of authorized actions and level in force, and the decisions made under them. A delegate's decision to plan a step first
+        is made under ACT-01 at the level in force: it counts and says so. A second, about the prerequisite, is made under ACT-02, which needs the raised
+        level: it counts for nothing (the owner's decision on that lesson counts). A third, about the retire proposal, is made under ACT-03 which allows
+        it, and RST-01 says never: it counts for nothing. The model's decision (`dec-c2-model`, made by `walk`) names no entry. Returns the two files the modules are handed."""
+        auth = self.work / "authority"
+        write_text(auth / "actions.json", json.dumps(LIST, indent=1, sort_keys=True) + "\n")
+        write_text(auth / "level.json", json.dumps(LEVEL, indent=1, sort_keys=True) + "\n")
+        under = lambda entry: (auth / "actions.json", entry, [auth / "level.json"])
+        self.record_check(auth / "actions.json")
+        self.record_check(auth / "level.json")
+        self.record_check(self.decision(learn1, self.model_lesson, "dec-c2-delegate", "accept", MODEL, "2026-12-21T10:30:00Z", dec, under=under("ACT-01")))
+        self.record_check(self.decision(learn1, self.owner_lesson, "dec-c2-below", "accept", MODEL, "2026-12-21T10:45:00Z", dec, under=under("ACT-02")))
+        self.record_check(self.decision(learn1, self.retire_lesson, "dec-c2-restrained", "accept", MODEL, "2026-12-21T10:50:00Z", dec, under=under("ACT-03")))
+        return [auth / "actions.json", auth / "level.json"]
+
     # ---- the stand-in scorer -------------------------------------------------------------------------------------------
     @staticmethod
     def intent(rec, detail):
@@ -380,24 +390,10 @@ def walk(root):
     dec = w.work / "decisions"
     # the decisions are made with `hub decision new` on LEARN's document and name the LESSON item (library learn)
     w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-owner", "accept", OWNER, "2026-12-21T10:00:00Z", dec))
-    w.record_check(w.decision(learn1, w.model_lesson, "dec-c2-model", "accept", MODEL, "2026-12-21T10:30:00Z", dec))
+    w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-model", "accept", MODEL, "2026-12-21T10:20:00Z", dec))          # a model, under no entry: it counts for nothing
     # a person confirms the one record Strat2Task only suggested (T-07): a phase-decision/1 on Strat2Task's own document, never confirm.toml
     w.record_check(w.decision(s2t1, "T-07", "dec-c2-confirm", "accept", "person:lead-1", "2026-12-21T11:00:00Z", dec))
-    more = []                                                  # what only the revision-6 walk hands in (the list and the level)
-    if revision_6():
-        auth = w.work / "authority"
-        write_text(auth / "actions.json", json.dumps(LIST, indent=1, sort_keys=True) + "\n")
-        write_text(auth / "level.json", json.dumps(LEVEL, indent=1, sort_keys=True) + "\n")
-        under = lambda entry: (auth / "actions.json", entry, [auth / "level.json"])
-        w.record_check(auth / "actions.json")
-        w.record_check(auth / "level.json")
-        # the model's decision to plan the step first is made under ACT-01 at the level in force: it counts, and says so; a second model decision
-        # about the prerequisite is made under ACT-02, which needs the raised level: it counts for nothing (the owner's decision on it counts)
-        w.record_check(w.decision(learn1, w.model_lesson, "dec-c2-delegate", "accept", MODEL, "2026-12-21T10:30:00Z", dec, under=under("ACT-01")))
-        w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-below", "accept", MODEL, "2026-12-21T10:45:00Z", dec, under=under("ACT-02")))
-        w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-restrained", "accept", MODEL, "2026-12-21T10:50:00Z", dec, under=under("ACT-03")))
-        os.remove(dec / "dec-c2-model.toml")                       # the old, unlisted model decision is replaced by the delegated one
-        more = [auth]
+    more = w.delegation(learn1, dec)                           # the list, the level and the delegates' decisions (revision 6)
     s2t2 = w.phase("s2t-2", "s2t", [s2t1, strategy, learn1, ledger1, dec, *w.cats3, *more], T["s2t2"], cycle=2)
     goals2 = w.phase("goals-2", "goals", [goals1, s2t2, lines, auths, learn1], T["goals2"], cycle=2, extra=["--period", PERIOD])
     plans2 = w.phase("plans-2", "plans", [plans1, goals2, s2t2, *w.cats, limits, out1, ledger1, learn1, dec, *more], T["plans2"], cycle=2)

@@ -120,9 +120,10 @@ moved on with work owed (the last time):
   owed then: decisions: PRP-0001
 
 waiting for a decision:
-  PLANS_20261223T110000Z.md  STEP-0011  Plan first, before STEP-0007: The owners of the other three privileged groups are not named.  (a decision was handed in and did not count)
-  withdrawn by its sender, so not waiting:
-    PLANS_20261223T110000Z.md  STEP-0010  Look at retiring STEP-0001: its intent was met without it  (retired in LEARN_20270106T090000Z.md)
+  PLANS_20261223T110000Z.md  STEP-0010  Look at retiring STEP-0001: its intent was met without it  (a decision was handed in and did not count)
+
+decided under delegation (newest first):
+  2026-12-21T10:30:00Z  model:helper as loop-manager: dec-c2-delegate about PRP-0003 of learn, under ACT-01 at level routine  (told at once)
 
 gaps a person can close:
   LEARN_20270106T090000Z.md  GAP-no-item-plans  1 issues for plans name no library item, so the lead names none. To close it: name the item in each issue
@@ -145,18 +146,18 @@ for attention (no decision asked):
     LED-0004  Look into STEP-0004 of plans.
 
 newest document of each module:
-  eval    EVAL_20270105T090000Z.md  (53 items)
+  eval    EVAL_20270105T090000Z.md  (54 items)
   goals   GOALS_20261223T100000Z.md  (9 items)
   learn   LEARN_20270106T090000Z.md  (27 items)
-  plans   PLANS_20261223T110000Z.md  (10 items)
+  plans   PLANS_20261223T110000Z.md  (9 items)
   s2t     S2T_20261222T090000Z.md  (14 items)
 
 asked, done, left (for the case, each item counted once):
-  plans: asked 12, done 9, no work owed 0, left 3
+  plans: asked 13, done 10, no work owed 0, left 3
     left  STEP-0013  Local Account (hunt:T1136.001)
     left  STEP-0012  Privileged Account Management (harden:M1026)
     left  STEP-0014  Record count at the weekly check
-    3 done items also dropped by the live plan, so not counted as dropped: STEP-0008 (no-longer-serves-a-goal); STEP-0007 (no-longer-serves-a-goal); STEP-0009 (no-longer-serves-a-goal)
+    4 done items also dropped by the live plan, so not counted as dropped: STEP-0008 (no-longer-serves-a-goal); STEP-0007 (no-longer-serves-a-goal); STEP-0009 (no-longer-serves-a-goal); STEP-0011 (no-longer-serves-a-goal)
   s2t (S2T_20261222T090000Z.md): asked 7: done 4, in hand 1, dropped with its steps 0, not planned 2
     not planned  T-05
     in hand  T-06  (open: STEP-0013)

@@ -4,7 +4,7 @@
 # `eval check LEDGER GUIDE` checks the form only; it never says a score is right.
 # Intent grade, for each piece of work (`intent`): meets intent, partly meets intent, does not meet intent, cannot tell.
 schema = "eval-ledger/1"
-guide = "5f2be1056f541a369534bad41617e4c595196007fb36ba30a0a6f8328f8fba2d"   # the data hash of the guide this was made from
+guide = "a989e6a6f65d97d789f4b3c5c48bc06580c819723dd46bd5916649a4700aa13f"   # the data hash of the guide this was made from
 by = "person:"   # who scored: person:, model: or persona:, then a name
 made_at = "2027-01-05T10:00:00Z"   # when it was scored, UTC, YYYY-MM-DDTHH:MM:SSZ
 
@@ -39,8 +39,21 @@ row = "ROW-plans-STEP-0007"
 kind = "row"
 library = "plans"
 item = "STEP-0007"
-item_sha256 = "833a4cb2967f593872ba08b15b6700060bc2b47f5d7d246e2fa53639525a3d45"
-row_sha256 = "c3a5ce7906d0c77bc312551e143f069c24690cc893000953bd5ea13091a0259d"
+item_sha256 = "c6f5290c7cd7b4a1769a1728cfa6ac64fa03cee2b5ec969bfd44edb4f145c279"
+row_sha256 = "2da03b68030d1f64eb6bb91d60cc94b290a7ccc32159c38cf7e1b6858bdf8f1c"
+score = ""
+reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
+evidence = []   # hashes and name:place locators only
+
+[[row]]
+row = "ROW-plans-STEP-0011"
+kind = "row"
+library = "plans"
+item = "STEP-0011"
+item_sha256 = "6859b542e1c921bc100dc8df068e4f93e22d8f0a7f5c71e7455146ec8561ea99"
+row_sha256 = "33063941dcd4d0389aeaacd49307c499d2fc214cdbda783b02011d1905edc4aa"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
 intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score

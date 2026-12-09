@@ -3,8 +3,8 @@ id = "demo"
 name = "An invented case with nothing in it"
 opened_at = "2026-12-09T09:00:00Z"
 part17_revision = 6
-part17_patch = 0
+part17_patch = 1
 
 [loop]
 id = "loop.main-loop"
-hash = "7151b5740066fea43950d6d735184d55990d6ba906f7399b8c40e3a72242a01b"
+hash = "8bfa26407c39923fbe1bfe4a6a663f7b2e41ae35c765fc2efc5bc9af944df436"

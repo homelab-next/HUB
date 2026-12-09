@@ -1,7 +1,7 @@
 """The loop, end to end, on the five real libraries, twice round (tests/loop/run_loop.py; the report is tests/loop/REPORT.md).
 
 One walk is made for the whole class; each assertion is its own test method, so that a failure is its own line. All five libraries are at
-patch 5.2 and no test is an expected failure: the siblings are read only and the story is not bent to hide a misfit, so a library that
+revision 6 patch 1 and no test is an expected failure: the siblings are read only and the story is not bent to hide a misfit, so a library that
 falls behind shows as a failing line. Skipped, with one printed reason, where a sibling is not beside this repository."""
 import json
 import re
@@ -147,38 +147,37 @@ class Loop(unittest.TestCase):
         self.assertEqual([r["effect"] for r in doc["read"] if r["id"] == "dec-c2-owner"], ["applied"])
         self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "lesson" and r["id"] == self.one.owner_lesson], ["applied"])
 
-    def test_the_decision_of_a_model_is_not_applied(self):
-        if run_loop.revision_6():
-            self.skipTest("revision 6 replaces the unlisted model decision by a delegated one: the revision 6 tests below say what holds")
+    def test_the_decision_of_a_model_under_no_entry_counts_for_nothing_and_changes_nothing(self):
         doc = data(self.d["plans-2"])
-        self.assertEqual([c for c in doc["changes"] if "dec-c2-model" in json.dumps(c)], [])
-        self.assertEqual([r for r in doc["read"] if r["id"] == "dec-c2-model" and r["effect"] == "applied"], [])
-
-    def test_the_decision_of_a_model_is_read_as_counting_for_nothing_and_its_proposal_still_waits(self):
-        if run_loop.revision_6():
-            self.skipTest("revision 6 replaces the unlisted model decision by a delegated one: the revision 6 tests below say what holds")
-        doc = data(self.d["plans-2"])
+        self.assertEqual([c for c in doc["changes"] if c["cause"].get("id") == "dec-c2-model"], [])
         self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "decision" and r["id"] == "dec-c2-model"], ["counts-for-nothing"])
-        waiting = [r for r in doc["proposed"] if r["cause"]["kind"] == "lesson" and r["cause"]["id"] == self.one.model_lesson]
-        self.assertEqual(len(waiting), 1)
-        self.assertEqual(self.items["plans-2"][waiting[0]["id"]]["state"], "proposed")
-        self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "lesson" and r["id"] == self.one.model_lesson], ["proposed"])
+        [why] = [u["why"] for u in doc["unused"] if u["name"] == "dec-c2-model.toml"]
+        self.assertTrue(why.startswith("counts for nothing: the decision names no list"), why)
 
-    def test_in_the_cycle_2_plan_two_rows_wait_for_a_decision_and_the_leads_and_looks_are_read_rows_noted(self):
-        """Two proposals wait: the model's (its decision counts for nothing) and LEARN's "Look at retiring STEP" (nobody decided it)."""
-        if run_loop.revision_6():
-            self.skipTest("revision 6 replaces the unlisted model decision by a delegated one: the revision 6 tests below say what holds")
+    def test_in_the_cycle_2_plan_one_row_waits_for_a_decision_and_the_leads_and_looks_are_read_rows_noted(self):
+        """One proposal waits, LEARN's "Look at retiring STEP": a delegate's decision on it is stopped by a restraint and nobody else decided it."""
         doc = data(self.d["plans-2"])
         learn = data(self.d["learn-1"])["items"]
-        waits = [r for r in doc["for_a_person"] if r.get("kind") != "attention"]
+        waits = [r for r in doc["for_a_person"] if r.get("kind") not in ("attention", "gap")]
         self.assertEqual([(r["kind"], r["id"]) for r in waits], [("proposal", r["id"]) for r in doc["proposed"]])
-        self.assertEqual(len(waits), 2)
-        self.assertEqual({r["cause"]["id"] for r in doc["proposed"]}, {self.one.model_lesson, self.one.retire_lesson})
+        self.assertEqual(len(waits), 1)
+        self.assertEqual([r["id"] for r in doc["for_a_person"] if r.get("kind") == "gap" and r["id"] == "GAP-same-item"], ["GAP-same-item"])
+        self.assertEqual({r["cause"]["id"] for r in doc["proposed"]}, {self.one.retire_lesson})
         leads = sorted(i["id"] for i in learn if i.get("for") == "plans" and i["kind"] != "proposal")
         self.assertTrue(leads)
         self.assertEqual(sorted(r["id"] for r in doc["read"] if r["kind"] == "lesson" and r["effect"] == "noted"), leads)
         self.assertEqual(sorted(r["id"] for r in doc["for_a_person"] if r.get("kind") == "attention"), leads)
         self.assertEqual(sorted(i["id"] for i in doc["items"] if i["state"] == "proposed"), sorted(r["id"] for r in doc["proposed"]))
+
+    def test_the_retire_proposal_and_the_accepted_prerequisite_on_the_same_step_name_each_other_and_are_one_gap(self):
+        doc = data(self.d["plans-2"])
+        retire = next(r for r in doc["proposed"] if r["cause"]["id"] == self.one.retire_lesson)
+        added = next(c for c in doc["changes"] if c["cause"].get("id") == "dec-c2-owner")
+        [gap] = [g for g in doc["gaps"] if g["text"] == "these concern the same item and may not all be wanted"]
+        self.assertEqual(sorted(gap["items"]), sorted([retire["id"], added["item"]]))
+        step = next(i for i in doc["items"] if i["id"] == "STEP-0001")
+        named = sorted(b["id"] for b in step["beside"] if b["label"] == "Also about this item")
+        self.assertEqual(named, sorted(gap["items"]))
 
     def test_in_strat2tasks_cycle_2_document_no_task_was_made_from_a_lead(self):
         doc = data(self.d["s2t-2"])
@@ -198,7 +197,7 @@ class Loop(unittest.TestCase):
                 doc = data(self.d[label])
                 rows = [i for i in doc["items"] if i["kind"] == "row" and i["state"] == "current"]
                 [gap] = [g for g in doc["gaps"] if g["id"] == "GAP-nointent"]
-                bare = sorted(i["id"] for i in rows if "Intent grade" not in [b["label"] for b in i["beside"]])
+                bare = sorted(i["id"] for i in rows if "Intent" not in [b["label"] for b in i["beside"]])
                 self.assertEqual(sorted(gap["items"]), bare)
                 self.assertTrue(bare and len(bare) < len(rows))
                 self.assertIn(f"ROW-plans-{self.step_of[run_loop.NO_OUTCOME]}", bare)
@@ -359,8 +358,6 @@ class Loop(unittest.TestCase):
     KEPT = ("outcomes", "outcomes-2", "issues", "decisions")             # the records the walk writes, committed beside the documents
 
     def test_the_committed_case_folder_is_what_the_walk_makes(self):
-        if run_loop.revision_6():
-            self.skipTest("the five libraries report revision 6: tests/loop/expected/ is the revision 5.2 walk and must be regenerated first")
         hashes = json.loads((EXPECTED / "catalogue-hashes.json").read_text(encoding="utf-8"))
         now = {r["name"]: r["sha256"] for r in data(self.d["plans-1"])["built_from"] if r["kind"] == "catalogue"}
         if hashes != now:
@@ -373,18 +370,11 @@ class Loop(unittest.TestCase):
                 self.assertEqual((self.one.work / path.relative_to(EXPECTED / "inputs")).read_bytes(), path.read_bytes(), str(path.relative_to(EXPECTED)))
 
 
-    # ---- revision 6: the second cycle with a list of authorized actions and a level (only while ALL five libraries report revision 6)
-    def need_revision_6(self):
-        why = run_loop.pending_reason()
-        if why:
-            print(why, file=sys.stderr)
-            self.skipTest(why)
-
+    # ---- revision 6: the second cycle with a list of authorized actions and a level 
     def read_rows(self, label):
         return {r["id"]: r for r in data(self.d[label])["read"] if r["kind"] == "decision"}
 
     def test_revision_6_a_delegates_decision_counts_and_is_applied_with_the_list_named(self):
-        self.need_revision_6()
         row = self.read_rows("plans-2")["dec-c2-delegate"]
         self.assertEqual(row["effect"], "applied")
         self.assertEqual(row["under"], {"entry": "ACT-01", "level": "routine"})
@@ -393,21 +383,21 @@ class Loop(unittest.TestCase):
         self.assertTrue(all(any(a.get("kind") == "record" and a.get("id") == "ACT-01" for a in c.get("also", [])) for c in applied))
 
     def test_revision_6_a_delegates_decision_below_the_level_counts_for_nothing_and_the_owners_counts(self):
-        self.need_revision_6()
         rows = self.read_rows("plans-2")
         self.assertEqual(rows["dec-c2-below"]["effect"], "counts-for-nothing")
         self.assertEqual(rows["dec-c2-owner"]["effect"], "applied")
         self.assertNotIn("under", rows["dec-c2-owner"])
 
     def test_revision_6_a_delegates_decision_a_never_restraint_stops_counts_for_nothing(self):
-        self.need_revision_6()
         row = self.read_rows("plans-2")["dec-c2-restrained"]
         self.assertEqual(row["effect"], "counts-for-nothing")
         self.assertNotIn("under", row)
+        [why] = [u["why"] for u in data(self.d["plans-2"])["unused"] if u["name"] == "dec-c2-restrained.toml"]
+        self.assertIn("restraint RST-01 applies: never", why)
+        self.assertEqual(self.read_rows("plans-2").get("dec-c2-restrained", {}).get("effect"), "counts-for-nothing")
         self.assertEqual(self.read_rows("plans-2")["dec-c2-owner"]["effect"], "applied")          # the owner's counts whatever the restraint says
 
     def test_revision_6_the_whole_walk_still_replays_byte_for_byte(self):
-        self.need_revision_6()
         self.assertTrue(all(self.report["same"].values()))
 
 

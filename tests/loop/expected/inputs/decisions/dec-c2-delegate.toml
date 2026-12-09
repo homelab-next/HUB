@@ -1,0 +1,21 @@
+# phase-decision/1: a decision about one item, made under a list of authorized actions. It names the item, not the document it was read in.
+schema = "phase-decision/1"
+id = "dec-c2-delegate"   # a plain token you choose, used once among the proposals and decisions handed in
+decision = "accept"   # accept, reject
+reason = ""   # one line; required for reject
+by = "model:helper"   # a model's decision counts for nothing, unless a list of authorized actions allows it (see [under])
+made_at = "2026-12-21T10:30:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+origin = "delegated"   # directed, recommended-approved, recommended-modified, recommended-rejected, delegated
+as_role = "loop-manager"   # the role you claim to hold: a stated claim, not checked here
+
+[about]
+library = "learn"
+item = "PRP-0003"
+item_sha256 = "12997f1834d4a566fce20defbb9ac6933b326be67f4bfb6dec9dad9cab97c5ba"
+# proposal = ""   # the ID of the proposed row this accepts or rejects
+
+[under]   # the list and the entry this is made under, and the level in force when this form was made
+actions = "ACTIONS-0001"
+actions_sha256 = "cad6e4a38287e67a1853e424eac95251b4701db9b3bd056d745ed81fd95151d1"
+entry = "ACT-01"
+level = "routine"

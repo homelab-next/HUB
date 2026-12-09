@@ -4,10 +4,12 @@ id = "dec-c2-model"   # a plain token you choose, used once among the proposals 
 decision = "accept"   # accept, reject
 reason = ""   # one line; required for reject
 by = "model:helper"   # a model's decision counts for nothing
-made_at = "2026-12-21T10:30:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+made_at = "2026-12-21T10:20:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+# origin = ""   # optional: directed, recommended-approved, recommended-modified, recommended-rejected, delegated; left out it reads as `not stated`
+# as_role = ""   # optional: the role you claim to hold, a plain token
 
 [about]
 library = "learn"
-item = "PRP-0003"
-item_sha256 = "02eaa4acdc5ce5011c4e816a9fc5a9d1fe121e2e8be3d354929ed70b479cc232"
+item = "PRP-0002"
+item_sha256 = "e5c4a2a6690055247ce471d5d49033a525443135a4ada7210aba062b193ce9a3"
 # proposal = ""   # the ID of the proposed row this accepts or rejects

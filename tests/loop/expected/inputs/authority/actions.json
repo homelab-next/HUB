@@ -1,0 +1,55 @@
+{
+ "action": [
+  {
+   "change": "plan-first",
+   "checked_by": "hub decide check",
+   "decision": "accept",
+   "from_level": "routine",
+   "id": "ACT-01",
+   "library": "plans",
+   "role": "loop-manager",
+   "tell": "now",
+   "what": "Accept a lesson that plans a step first"
+  },
+  {
+   "change": "add-prerequisite",
+   "checked_by": "hub decide check",
+   "decision": "accept",
+   "from_level": "raised",
+   "id": "ACT-02",
+   "library": "plans",
+   "role": "loop-manager",
+   "tell": "after",
+   "what": "Accept a lesson that adds a prerequisite"
+  },
+  {
+   "change": "other",
+   "checked_by": "hub decide check",
+   "decision": "accept",
+   "from_level": "routine",
+   "id": "ACT-03",
+   "library": "plans",
+   "role": "loop-manager",
+   "tell": "now",
+   "what": "Accept a lesson that asks for something else, at once"
+  }
+ ],
+ "id": "ACTIONS-0001",
+ "issued_by": "person:owner",
+ "levels": [
+  "routine",
+  "raised"
+ ],
+ "made_at": "2026-12-09T09:00:00Z",
+ "restraint": [
+  {
+   "change": "other",
+   "checked_by": "hub decide check",
+   "id": "RST-01",
+   "library": "plans",
+   "never": true,
+   "what": "No delegate decides a lesson that asks for something else"
+  }
+ ],
+ "schema": "hub-actions/1"
+}

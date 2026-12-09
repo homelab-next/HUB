@@ -5,9 +5,11 @@ decision = "accept"   # accept, reject
 reason = ""   # one line; required for reject
 by = "person:owner"   # a model's decision counts for nothing
 made_at = "2026-12-21T10:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+# origin = ""   # optional: directed, recommended-approved, recommended-modified, recommended-rejected, delegated; left out it reads as `not stated`
+# as_role = ""   # optional: the role you claim to hold, a plain token
 
 [about]
 library = "learn"
 item = "PRP-0002"
-item_sha256 = "2cd8e2ef8a3b31f4487a188718ce4b443395839a7d131193a1f3fd37df77ef6a"
+item_sha256 = "e5c4a2a6690055247ce471d5d49033a525443135a4ada7210aba062b193ce9a3"
 # proposal = ""   # the ID of the proposed row this accepts or rejects
