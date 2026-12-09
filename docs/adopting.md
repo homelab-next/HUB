@@ -665,11 +665,27 @@ and with no list handed in nothing changes for a document: a model's decision co
         "as_role": "loop-manager", "about": {"library": "learn", "item": "PRP-0001", "item_sha256": "<the lesson's hash>"},
         "under": {"actions": "ACTIONS-0001", "actions_sha256": "<the list's hash>", "entry": "ACT-01", "level": "routine"}}
 
-   PLANS reads the lesson's `Change` row (`add-prerequisite`), finds that the row is to its item STEP-0003 of kind `step`, and asks
-   `counts(dec-1, {"library": "plans", "kind": "step", "change": "add-prerequisite"}, inputs)`. Step 1 does not apply (a model); a list is there; `under` names it by ID and hash; a person issued it;
+   The lesson names the existing step in its `concerns` (`"concerns": ["plans:STEP-0003"]`), so the item the decision concerns is STEP-0003, of kind `step`, though the row the lesson becomes is a new
+   limit (6.1, P1: section 12). PLANS reads the lesson's `Change` row (`add-prerequisite`) and asks
+   `counts(dec-1, {"library": "plans", "kinds": ["step"], "change": "add-prerequisite"}, inputs)`. Step 1 does not apply (a model); a list is there; `under` names it by ID and hash; a person issued it;
    no restraint matches; the entry fits (decision `accept`, library `plans`, kind `step`, change `add-prerequisite`, role `loop-manager`); the level in force is `routine` (the level record is not
    later than `made_at`), which is not below `from_level`; `under.level` is `routine`. The answer is `(True, "allowed by ACT-01 at level routine", <the entry>)`. Raise the entry's `from_level`
    to `raised` and it is `(False, "the level in force, routine, is below raised, the lowest level the entry ACT-01 allows", None)` (the wording is `records.delegation`'s: copy it, never write your own).
    The lesson then stays proposed, the read row is `counts-for-nothing`, and the `unused` row names the reason.
 8. **What HUB does with it** (you write none of it): `hub case add CASE authority`, the hand-in rules `authority:actions` and `authority:level`, `hub decide check` and `hub decide who`, a notice
    (`phase-notice/1`) for `tell = "now"`, and a status page that lists what was decided under delegation. A row a delegate may decide does not stop `hub loop run`; one only the owner may decide does.
+
+## 12. What changed from 6.0 to 6.1 (`part17_patch: 1`)
+
+For a library's builder. The designer's rulings P1 to P9 (`docs/revision-6.md`, section 10) on what the five libraries found. Take HUB's `phasedoc.py`, `records.py`, `inputs.py`, `registry.py`, `contract-17.md` again and say `part17_patch: 1`.
+
+1. **P1, which item a decision concerns.** For a decision about a lesson, ask `phasedoc.delegation_of(data, decision, lessons, token, every)` (it does the lookup) or do it yourself: (1) each entry `<your token>:<ID>` of the lesson's `concerns` that names an item of your document (or of the earlier document of yours it carries from); (2) failing that, the item of your row the lesson became. Hand `records.counts` the KINDS: `{"library": <your token>, "kinds": [<kind of each item>], "change": <the lesson's Change word>}`. A lesson that adds a prerequisite to STEP-0003 concerns the step (kind `step`), though the row it becomes is a new limit. An entry then allows the decision only if every item fits; none found: an entry that gives an `about_kind` does not fit. `kind` still works for one kind.
+2. **P2, LEARN.** A lesson about an existing item of the module it is for names it in `concerns` as `<token>:<ID>`. A `beside` row alone is not enough.
+3. **P3, the same-item rule.** `Also about this item` rows are `{label, id, text}`: `id` is the ID of another row in THIS document (a `proposed` row, or the item a `changes` row is about), `text` its text, and NO `input`. Both checkers check the id. Make them and the gap afresh for every document; never carry them from the earlier one (drop them from the carried `beside` rows). The gap's `items` are the row IDs.
+4. **P4, which rows.** Rows that came from lessons or proposals and are in this document: waiting, applied in this document, or applied earlier and still carried. Raise the gap only while at least one still waits.
+5. **P5, one wording.** The `unused` row of a decision that does not count is `counts for nothing: ` and the reason `counts` gave, word for word, with a list or without one. The older words "a decision counts only when a person made it" are gone. Both checkers compare.
+6. **P6, a decision not whole.** If `records.problems(decision)` finds a fault, do not ask `counts`: list it under `unused` with `fault: true` and the problem (`the decision is not whole: ...`), and write no `read` row for it.
+7. **P7.** A decision whose lesson is not handed in is read as before; ask `counts` only when the lesson is there to say what it concerns.
+8. **P8, the kit.** It fails a module that leaves a list or level record under `unused`; its same-item rule hands in two lessons that become NEW items and name an existing one in `concerns`, then a later document that must hold no row carried from the earlier one; its delegation rules say `not run: <why>` where `phase.lessons` is `none`; its below-the-level rule also hands in a decision that is not whole.
+9. **P9, the form.** The plain `hub decision new` form offers `origin` and `as_role` in comments (HUB's form; if you print your own, do the same).
+
