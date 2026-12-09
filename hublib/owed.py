@@ -4,7 +4,7 @@ Read from the case alone: the last run, the loop, and what `needs_back` of the l
 module prepares, a person or an agent does the work and writes the records, and this checks that they are there and well formed.
 """
 
-from . import handin, inputs, records, registry as registry_module
+from . import authority, handin, inputs, records, registry as registry_module
 from .text import shown
 
 OUTCOMES, LEDGER, DECISIONS = "outcomes", "ledger", "decisions"
@@ -74,16 +74,64 @@ def owed(case, loop, step, doc, check_ledger=None):
             rows.append({"what": LEDGER, "by": by, "items": [{"id": "ledger", "text": _line(text)}], "count": 1})
     if DECISIONS in step.needs_back:
         named = handin.decisions_about(case, reg)
+        lessons = {}                                  # an item that came from a lesson is decided by a decision about that lesson (the lesson's own ID)
+        for r in doc.data.get("proposed", []):
+            cause = r.get("cause") if isinstance(r, dict) and isinstance(r.get("cause"), dict) else {}
+            if cause.get("kind") == "lesson" and isinstance(cause.get("id"), str):
+                lessons[r.get("item") or r.get("id")] = cause["id"]
+        spoken = _counted_lessons(case, reg) if lessons else set()
         waiting = [i for i in doc.data.get("items", []) if i.get("state") == "proposed" and isinstance(i.get("id"), str)
-                   and (doc.token, i["id"]) not in named]
+                   and (doc.token, i["id"]) not in named and lessons.get(i["id"]) not in spoken]
         if waiting:
-            rows.append({"what": DECISIONS, "by": by, "items": [{"id": i["id"], "text": _line(i.get("text"))} for i in waiting[:ROWS_CAP]],
-                         "count": len(waiting)})
+            rows += _decision_rows(case, doc, waiting, by, reg)
     return rows
 
 
+def _counted_lessons(case, reg):
+    """The IDs of the lessons a decision that COUNTS names (a person's, or a delegate's under a list at the level in force)."""
+    loaded, live = authority.case_inputs(case, reg)
+    found = set()
+    for _, rec in inputs.read_all([case.root / "records" / "decisions"], reg).records(records.DECISION):
+        about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
+        if isinstance(about.get("item"), str) and not records.problems(rec) and authority.verdict(rec, loaded, live, reg)[1]["counts"]:
+            found.add(about["item"])
+    return found
+
+
+def _decision_rows(case, doc, waiting, by, reg):
+    """The rows owed for the decisions that wait (revision 6). With no list of authorized actions in the case, one row, as before: every waiting row
+    is the owner's. With one, the rows a delegate may decide at the level in force are a row of their own (`delegable`, with who may and under which
+    entry), which does NOT stop `hub loop run`; those only the owner may decide are the other row (`owner_only`), which does."""
+    def row(items, **more):
+        return {"what": DECISIONS, "by": by, "items": [{"id": i["id"], "text": _line(i.get("text"))} for i in items[:ROWS_CAP]], "count": len(items), **more}
+    loaded, live = authority.case_inputs(case, reg)
+    if not records._authority(loaded)[0]:
+        return [row(waiting)]
+    live[doc.token] = doc
+    owner, delegate, may = [], [], []
+    for item in waiting:
+        found = authority.who(doc, item["id"], loaded, live, reg)
+        if found["may"]:
+            delegate.append(item)
+            may += [m for m in found["may"] if m not in may]
+        else:
+            owner.append(item)
+    out = []
+    if owner:
+        out.append(row(owner, owner_only=True))
+    if delegate:
+        out.append(row(delegate, delegable=True, may=[{"role": m["role"], "entry": m["entry"], "tell": m["tell"], "assumed": m["assumed"]} for m in may]))
+    return out
+
+
 def say(row):
-    """One line of what is owed: `owed outcomes by operator (person): 1 item(s)`."""
+    """One line of what is owed: `owed outcomes by operator (person): 1 item(s)`. A decision a delegate may make is `owed decisions by <role> (may decide
+    under <entry>), or the owner`; once a list is in the case, one only the owner may make is `owed decisions by the owner`."""
+    if row.get("delegable"):
+        who = ", ".join(f"{'any role' if m['role'] == '*' else _line(m['role'])} (may decide under {_line(m['entry'])})" for m in row["may"])
+        return f"owed {row['what']} by {who}, or the owner"
+    if row.get("owner_only"):
+        return f"owed {row['what']} by the owner"
     by = f" by {_line(row['by']['role'])} ({row['by']['shape']})" if row.get("by") else " by nobody named"
     return f"owed {row['what']}{by}"
 
@@ -106,7 +154,7 @@ def next_answer(case, loop, check_ledger=None):
         left = [{"what": "document", "by": step.doer, "items": [{"id": "document", "text": "the document of the last run is not in the case"}],
                  "count": 1}]
     base = {"allowed": allowed, "last": step.id, "owed": left}
-    if left:
+    if [r for r in left if not r.get("delegable")]:                   # a row a delegate may decide does not stop the loop
         return {"answer": "owed", **base}
     if not allowed:
         return {"answer": "done", **base}
@@ -117,12 +165,10 @@ def next_answer(case, loop, check_ledger=None):
 
 def text_of(answer):
     """The lines `hub loop next` prints."""
-    if answer["answer"] == "run":
-        return f"run {answer['step']}\n"
-    if answer["answer"] == "done":
-        return "done\n"
-    if answer["answer"] == "choose":
-        return "choose " + ", ".join(answer["steps"]) + "\n"
+    waiting = [r for r in answer["owed"] if r.get("delegable")] if answer["answer"] != "owed" else []
+    if answer["answer"] != "owed":
+        head = {"run": f"run {answer.get('step')}", "done": "done", "choose": "choose " + ", ".join(answer.get("steps", []))}[answer["answer"]]
+        return head + "\n" + "".join(f"(not stopping) {say(r)}: {r['count']} item(s)\n" for r in waiting)
     lines = []
     for row in answer["owed"]:
         lines.append(say(row))

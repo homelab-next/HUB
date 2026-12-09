@@ -6,7 +6,7 @@ is not open, decisions and attention are different lists, and what was asked, do
 
 import re
 
-from . import danger, inputs, owed as owed_module, records, registry as registry_module
+from . import authority as authority_module, danger, inputs, owed as owed_module, records, registry as registry_module
 from .text import one_line, shown
 
 COMMAND = "[a command: see the document]"
@@ -53,12 +53,14 @@ def _plural(n, word):
 def _decisions(case, reg):
     """{(module token, item id): [(record id, counts)]} for the decision records of the case."""
     found = {}
+    loaded, live = authority_module.case_inputs(case, reg)
     for _, rec in inputs.read_all([case.root / "records" / "decisions"], reg).records(records.DECISION):
         about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
         module = reg.find(about.get("library"))
+        counted = authority_module.verdict(rec, loaded, live, reg)[1]["counts"] if not records.problems(rec) else records.counts(rec)[0]
         for key in ("item", "proposal"):
             if module is not None and isinstance(about.get(key), str):
-                found.setdefault((module["token"], about[key]), []).append((rec.get("id"), records.counts(rec)[0]))
+                found.setdefault((module["token"], about[key]), []).append((rec.get("id"), counted))
     return found
 
 
@@ -109,7 +111,9 @@ def _waiting(live, decisions, order):
             closed = any(r.get("effect") in CLOSING and r.get("id") in sources | ids for r in _dicts(doc.data.get("read")))
             if named and closed:
                 continue                                       # decided, and taken or turned down: not open
-            row = {"document": doc.name, "id": ident, "text": _s(text, 200), "decision": None}
+            held = next((r for r in _dicts(doc.data.get("proposed")) if r.get("id") == ident), None)
+            about = held.get("item") if held and isinstance(held.get("item"), str) else ident          # the item of the document the row concerns
+            row = {"document": doc.name, "id": ident, "text": _s(text, 200), "decision": None, "about": _s(about, 60)}
             if named:
                 counted = any(n[1] for n in named)
                 effects = {r.get("effect") for r in _dicts(doc.data.get("read")) if r.get("id") in ids}
@@ -283,7 +287,8 @@ def build(case, loop, commands=None):
         data["loop"] = {"id": _s(loop.id, 100), "title": _s(loop.title), "steps": [s.id for s in loop.steps]}
         answer = owed_module.next_answer(case, loop, None)
         data["standing"] = {"last": answer["last"], "next": answer["answer"], "step": answer.get("step"), "steps": answer.get("steps", []),
-                            "owed": [{"what": r["what"], "by": r["by"], "items": r["items"], "count": r["count"]} for r in answer["owed"]]}
+                            "owed": [{**{k: r[k] for k in ("what", "by", "items", "count")}, **{k: r[k] for k in ("delegable", "owner_only", "may") if k in r}}
+                                 for r in answer["owed"]]}
     else:
         notes.append("the loop of the case could not be read: where it stands is not known")
     for run in reversed(runs):
@@ -305,6 +310,7 @@ def build(case, loop, commands=None):
         data["documents"].append({"module": token, "name": doc.name, "made_at": doc.made_at, "items": len(_list(doc.data.get("items")))})
     decisions, outcomes = _decisions(case, reg), _outcomes(case, reg)
     data["waiting"], data["withdrawn"] = _waiting(live, decisions, order)
+    data["delegated"] = authority_module.delegated(case, reg)
     data["gaps"] = _gaps(order)
     data["attention"] = _attention(docs, order)
     data["work"] = {"plans": _plan_work(case, reg, docs, live, outcomes), "others": _other_work(reg, docs, live, outcomes)}
@@ -362,10 +368,26 @@ def text_of(data):
         lines += [f"  owed then: {o['what']}: {', '.join(o['items'])}" for o in moved["owed"]]
     lines.append("")
     lines.append("waiting for a decision:")
+    together = {}
     for r in data["waiting"]:
-        lines.append(f"  {r['document']}  {r['id']}  {r['text']}" + (f"  ({r['decision']})" if r["decision"] else ""))
+        together.setdefault((r["document"], r.get("about")), []).append(r)
+    for r in data["waiting"]:
+        same = together[(r["document"], r.get("about"))]
+        if len(same) < 2:
+            lines.append(f"  {r['document']}  {r['id']}  {r['text']}" + (f"  ({r['decision']})" if r["decision"] else ""))
+        elif r is same[0]:                                              # rows that concern the same item are listed together, once
+            lines.append(f"  {r['document']}  {len(same)} rows concern {r['about']} and may not all be wanted:")
+            lines += [f"    {x['id']}  {x['text']}" + (f"  ({x['decision']})" if x["decision"] else "") for x in same]
     if not data["waiting"]:
         lines.append("  none")
+    if data.get("delegated"):
+        lines.append("")
+        lines.append("decided under delegation (newest first):")
+        for d in data["delegated"][:10]:
+            lines.append(f"  {d['made_at']}  {d['by']} as {d['as_role'] or 'no role stated'}: {d['decision']} about {d['about']['item']} of {d['about']['library']}, "
+                         f"under {d['entry']} at level {d['level']}" + ("  (told at once)" if d["told_at_once"] else "  (the owner is told afterwards)" if d["tell"] == "after" else ""))
+        if len(data["delegated"]) > 10:
+            lines.append(f"  ... and {len(data['delegated']) - 10} more")
     if data["withdrawn"]:
         lines.append("  withdrawn by its sender, so not waiting:")
         lines += [f"    {r['document']}  {r['id']}  {r['text']}  (retired in {r['sender']})" for r in data["withdrawn"]]
