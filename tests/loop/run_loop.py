@@ -53,6 +53,11 @@ CYCLE1_OUTCOMES = {
     # "measure:unexplained-scheduled-tasks": no outcome at all
 }
 NO_OUTCOME = "measure:unexplained-scheduled-tasks"
+# the story's two constants for the intent grade (EVAL's INTENT GRADE; the stand-in scorer reads them, nothing else is chosen by hand):
+INTENT_MISSED = "hunt:T1053.005"          # done, and the scorer finds the intent not met: LEARN's lead "done, and it did not serve the intent"
+INTENT_MET_ANYWAY = "clear:T1053.005"     # not done, and the scorer finds the intent met all the same: LEARN's lead and its proposal to retire the step
+INTENT_WHY = {INTENT_MISSED: "The hunt ran and its report is filed, but it did not name who creates the scheduled tasks, which the goal asked for.",
+              INTENT_MET_ANYWAY: "The scheduled tasks the goal worried about were found and explained by the hunt, so none had to be removed."}
 
 
 class Missing(Exception):
@@ -194,11 +199,30 @@ class Walk:
         return write_text(folder / f"{ident}.toml", text)
 
     # ---- the stand-in scorer -------------------------------------------------------------------------------------------
+    @staticmethod
+    def intent(rec, detail):
+        """The stand-in scorer's intent grade of one work row: (word, why). See `fill_ledger`."""
+        if rec is None:
+            return "cannot tell", "no outcome was handed in"
+        if detail == INTENT_MISSED:
+            return "does not meet intent", INTENT_WHY[detail]
+        if detail == INTENT_MET_ANYWAY:
+            return "meets intent", INTENT_WHY[detail]
+        what = rec.get("what", "").replace('"', "'")
+        return {"done": ("meets intent", ""), "done-differently": ("meets intent", f"Done another way: {what}"),
+                "partly": ("partly meets intent", f"Only part was done: {what}"),
+                "not-done": ("does not meet intent", what or "Not done.")}.get(rec["result"], ("cannot tell", "the work was not applicable"))
+
     def fill_ledger(self, blank_text, guide_path, outcomes, plan_data, s2t_data, made_at, by):
-        """What a person or an agent does in real use: score each row of the blank ledger. This stand-in copies each outcome's result as the
-        score (`unknown` where nothing was handed in), gives a one-line reason where the rules ask for one, and scores each objective
-        `partly-met` with the rows read."""
+        """STANDS IN for a person or an agent, who in real use score each row of the blank ledger. This stand-in copies each outcome's result as
+        the score (`unknown` where nothing was handed in), gives a one-line reason where the rules ask for one, and scores each objective
+        `partly-met` with the rows read. It grades the intent of each work row by a FIXED rule that reads only the story's own data, never a
+        random choice: `done` is `meets intent`; `done-differently` is `meets intent` with the outcome's `what` as the why; `partly` is
+        `partly meets intent`; `not-done` is `does not meet intent`; nothing handed in is `cannot tell`, "no outcome was handed in". Two steps
+        are the story's constants and override the rule: INTENT_MISSED (done, `does not meet intent`) and INTENT_MET_ANYWAY (not done,
+        `meets intent`), so that both of LEARN's leads about a score and an intent that disagree appear."""
         blank = tomllib.loads(blank_text)
+        detail_of = {i["id"]: i["detail"] for i in plan_data["items"] if i["kind"] == "step"}
         by_item = {}
         for path in sorted(Path(outcomes).glob("*.toml")):
             rec = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -213,7 +237,7 @@ class Walk:
         item_rows = [r["row"] for r in blank.get("row", []) if r.get("kind", "row") == "row"]
         for row in blank.get("row", []):
             kind = row.get("kind", "row")
-            reason, evidence = "", []
+            reason, evidence, intent, intent_why = "", [], "", ""
             if kind == "row":
                 rec = by_item.get(row.get("item"))
                 score = rec["result"] if rec else "unknown"
@@ -221,6 +245,7 @@ class Walk:
                     reason, evidence = rec.get("what", ""), list(rec.get("evidence", []))
                 if score in ("done-differently", "partly", "not-applicable") and not reason:
                     reason = "As the operator wrote it."
+                intent, intent_why = self.intent(rec, detail_of.get(row.get("item"), ""))
             else:
                 measure = row.get("item")
                 if measure not in values:
@@ -235,6 +260,10 @@ class Walk:
                 lines.append(f'reason = "{reason}"')
             if evidence:
                 lines.append("evidence = [" + ", ".join(f'"{e}"' for e in evidence) + "]")
+            if intent:
+                lines.append(f'intent = "{intent}"')
+            if intent_why:
+                lines.append(f'intent_why = "{intent_why}"')
             lines.append("")
         for obj in blank.get("objective", []):
             lines += ["[[objective]]"] + [f'{k} = "{obj[k]}"' for k in ("row", "library", "item", "item_sha256", "row_sha256") if k in obj and obj[k] != ""]
@@ -288,7 +317,8 @@ def walk(root):
     wanted = [i for i in proposals if change(i) in ("add-prerequisite", "plan-first")]
     w.for_plans = [i["id"] for i in proposals]
     w.owner_lesson = sorted(wanted, key=lambda i: (change(i) != "add-prerequisite", i["id"]))[0]["id"]                                       # the lesson the owner accepts: a prerequisite or a step to plan first
-    w.model_lesson = next(i["id"] for i in proposals if i["id"] != w.owner_lesson)          # another proposal, which a model "accepts": it counts for nothing
+    w.model_lesson = next(i["id"] for i in proposals if i["id"] != w.owner_lesson and change(i) == "plan-first")          # a proposal to plan a step first, which a model "accepts": it counts for nothing
+    w.retire_lesson = next(i["id"] for i in proposals if i["text"].startswith("Look at retiring"))          # nobody decides this one: it waits in the next plan
     dec = w.work / "decisions"
     # the decisions are made with `hub decision new` on LEARN's document and name the LESSON item (library learn)
     w.record_check(w.decision(learn1, w.owner_lesson, "dec-c2-owner", "accept", OWNER, "2026-12-21T10:00:00Z", dec))

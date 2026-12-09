@@ -20,6 +20,8 @@ EXPECTED = REPO / "tests" / "loop" / "expected" / "case"
 OPENED = "2026-12-09T09:00:00Z"
 ORDER = ("s2t1", "goals1", "plans1", "eval1", "learn1", "s2t2", "goals2", "plans2", "eval2", "learn2", "goals3", "plans3")
 OWED_REASON, OWED_BY = "The step with no outcome is a known gap; the guide may still be made.", "person:lead-1"
+# the owner decides two of LEARN's three proposals for PLANS and leaves "Look at retiring STEP" undecided, and names the next step all the same
+OWED2_REASON, OWED2_BY = "The proposal to retire a step is left for later; the second cycle may start.", run_loop.OWNER
 MODULES = {"s2t": "strat2task", "goals": "goalslib", "plans": "planslib", "eval": "evallib", "learn": "learnlib"}
 STAND_IN = '''"""A tiny stand-in for a module's command: `describe --json` says what it is told; nothing else is done."""
 import json
@@ -253,13 +255,16 @@ class Proof(unittest.TestCase):
         change = lambda i: next((r["text"] for r in i.get("shown", []) if r["label"] == "Change"), "")
         wanted = [i for i in proposals if change(i) in ("add-prerequisite", "plan-first")]
         owner_lesson = sorted(wanted, key=lambda i: (change(i) != "add-prerequisite", i["id"]))[0]["id"]
-        model_lesson = next(i["id"] for i in proposals if i["id"] != owner_lesson)
+        model_lesson = next(i["id"] for i in proposals if i["id"] != owner_lesson and change(i) == "plan-first")
+        cls.retire_proposal = next(i["id"] for i in proposals if i["text"].startswith("Look at retiring"))          # nobody decides it
         dec = w.work / "decisions"
         w.record_check(w.decision(learn1, owner_lesson, "dec-c2-owner", "accept", run_loop.OWNER, "2026-12-21T10:00:00Z", dec))
         w.record_check(w.decision(learn1, model_lesson, "dec-c2-model", "accept", run_loop.MODEL, "2026-12-21T10:30:00Z", dec))
         w.record_check(w.decision(s2t1, "T-07", "dec-c2-confirm", "accept", "person:lead-1", "2026-12-21T11:00:00Z", dec))
         cls.ok("case", "add", cls.case, "decisions", *sorted(dec.glob("*.toml")))
         cls.say["after-decisions"] = cls.next("after-decisions")
+        cls.ok("loop", "step", cls.case, "--commands", cls.table, "--made-at", T["s2t2"], "--step", "s2t-2", "--owed-anyway", OWED2_REASON, "--by", OWED2_BY)
+        cls.made = [d.name for d in sorted((cls.case / "documents").glob("*.md"))]
         cls.run_loop("plans-2")
         cls.say["after-plan-2"] = cls.next("after-plan-2")
         plans2 = cls.case / "documents" / next(n for n in cls.made if n.startswith("PLANS_20261222"))
@@ -324,11 +329,13 @@ class Proof(unittest.TestCase):
         say = self.say["after-learn-1"]
         self.assertEqual(say["answer"], "owed")
         [row] = say["owed"]
-        self.assertEqual((row["what"], row["by"]["role"], row["count"]), ("decisions", "owner", 2))
+        self.assertEqual((row["what"], row["by"]["role"], row["count"]), ("decisions", "owner", 3))
         self.assertTrue(all(i["id"].startswith("PRP-") for i in row["items"]))
 
-    def test_with_the_decisions_in_cycle_2_goes_on(self):
-        self.assertEqual((self.say["after-decisions"]["answer"], self.say["after-decisions"]["step"]), ("run", "s2t-2"))
+    def test_with_two_of_three_decisions_one_is_still_owed_and_the_owner_names_the_next_step(self):
+        say = self.say["after-decisions"]
+        self.assertEqual((say["answer"], say["allowed"], [(r["what"], r["count"]) for r in say["owed"]]), ("owed", ["s2t-2"], [("decisions", 1)]))
+        self.assertEqual([i["id"] for i in say["owed"][0]["items"]], [self.retire_proposal])
 
     def test_the_second_plan_owes_the_outcomes_of_its_open_steps(self):
         say = self.say["after-plan-2"]
@@ -411,12 +418,12 @@ class Proof(unittest.TestCase):
 
     def test_the_last_override_is_on_the_page_with_its_reason_and_who_said_so(self):
         text = self.page()
-        self.assertIn(f"reason: {OWED_REASON}", text)
-        self.assertIn(OWED_BY, text)
+        self.assertIn(f"reason: {OWED2_REASON}", text)
+        self.assertIn(OWED2_BY, text)
         self.assertIn("a stated claim, not checked", text)
         moved = json.loads(self.hub("case", "status", self.case, "--json")[1])["data"]["moved_on"]
-        self.assertEqual((moved["step"], moved["reason"], moved["by"]), ("eval-1", OWED_REASON, OWED_BY))
-        self.assertEqual(moved["owed"], [{"what": "outcomes", "items": [self.steps1[run_loop.NO_OUTCOME]]}])
+        self.assertEqual((moved["step"], moved["reason"], moved["by"]), ("s2t-2", OWED2_REASON, OWED2_BY))
+        self.assertEqual(moved["owed"], [{"what": "decisions", "items": [self.retire_proposal]}])
 
     def test_the_page_of_the_doc_is_the_page_the_command_prints(self):
         doc = (REPO / "docs" / "running-a-loop.md").read_text(encoding="utf-8")
@@ -455,34 +462,34 @@ class Proof(unittest.TestCase):
 
     def test_the_accepted_proposal_is_absent_and_the_one_a_model_decided_still_waits(self):
         data, text = self.data(), self.page()
-        self.assertNotIn("PRP-0001", text)
+        self.assertNotIn("PRP-0002", text)          # the owner's accepted proposal ("Add to the prerequisites")
         self.assertNotIn("Add to the prerequisites", text)
-        self.assertEqual([r["id"] for r in data["waiting"]], ["STEP-0010"])
+        self.assertEqual([r["id"] for r in data["waiting"]], ["STEP-0011"])
         self.assertEqual(data["waiting"][0]["decision"], "a decision was handed in and did not count")
         self.assertIn("(a decision was handed in and did not count)", text)
-        self.assertEqual(data["withdrawn"], [])
+        self.assertEqual([r["id"] for r in data["withdrawn"]], ["STEP-0010"])          # "Look at retiring": nobody decided it, and LEARN retired it in cycle 2
 
     def test_a_proposal_its_sender_retired_and_no_decision_names_is_withdrawn_not_waiting(self):
         copy = tmp(self) / "copy"
         run_loop.copy_tree(self.case, copy)
         os.remove(copy / "records" / "decisions" / "dec-c2-model.toml")
         data = json.loads(self.hub("case", "status", copy, "--json")[1])["data"]
-        self.assertEqual(([r["id"] for r in data["waiting"]], [r["id"] for r in data["withdrawn"]]), ([], ["STEP-0010"]))
+        self.assertEqual(([r["id"] for r in data["waiting"]], [r["id"] for r in data["withdrawn"]]), ([], ["STEP-0010", "STEP-0011"]))
         text = self.hub("case", "status", copy)[1]
         self.assertIn("withdrawn by its sender", text)
 
     def test_attention_is_a_count_for_each_sender_with_the_first_three(self):
         data, text = self.data(), self.page()
-        self.assertEqual(sorted((g["from"], g["count"]) for g in data["attention"]), [("learn", 6), ("learn", 10)])
+        self.assertEqual(sorted((g["from"], g["count"]) for g in data["attention"]), [("learn", 6), ("learn", 12)])
         for g in data["attention"]:
             self.assertEqual(len(g["rows"]), g["count"])     # the data holds every row
         self.assertEqual(len(re.findall(r"^    (?:LED|LOK)-\d+  ", text, re.M)), 6)
-        self.assertIn("10 from learn, read by PLANS_20261223T110000Z.md; the first three:", text)
+        self.assertIn("12 from learn, read by PLANS_20261223T110000Z.md; the first three:", text)
 
     def test_the_case_totals_count_each_plan_item_once_by_its_id(self):
         plans = self.data()["work"]["plans"]
         self.assertEqual((plans["asked"], plans["done"], plans["no_work_owed"], plans["left"], plans["dropped"]), (12, 9, 0, 3, 0))
-        self.assertEqual([r["id"] for r in plans["rows"]], ["STEP-0012", "STEP-0011", "STEP-0013"])
+        self.assertEqual([r["id"] for r in plans["rows"]], ["STEP-0013", "STEP-0012", "STEP-0014"])
         self.assertEqual(len(plans["done_and_dropped"]), 3)  # done by an outcome, and dropped by the third plan as no longer serving a goal
         done_by_record = {"STEP-0001", "STEP-0002", "STEP-0003", "STEP-0004", "STEP-0005", "STEP-0006"}   # the six steps of the earlier plans
         self.assertTrue(done_by_record <= {i["id"] for p in [self.case / "documents" / "PLANS_20261212T090000Z.md"]
@@ -492,9 +499,9 @@ class Proof(unittest.TestCase):
     def test_a_task_is_told_by_the_steps_of_every_plan_that_carried_it(self):
         # By hand, from the committed case. Steps current in some plan, by what they stand on (`rests_on` or `concerns`):
         #   T-01: STEP-0002        T-02: STEP-0001        T-03: STEP-0004, STEP-0005        T-04: STEP-0005
-        #   T-06: STEP-0008 (plans 1 and 2) and STEP-0012 (plan 3)        T-05, T-07: no step of any plan
-        # Outcomes `done`: STEP-0001 to STEP-0009 (the plan figures above: 9 done). STEP-0012 has none and is current in the live plan.
-        # So T-01 to T-04 are done (every carrying step is done); T-06 is in hand (STEP-0008 done, STEP-0012 open); T-05 and T-07 are not planned.
+        #   T-06: STEP-0008 (plans 1 and 2) and STEP-0013 (plan 3)        T-05, T-07: no step of any plan
+        # Outcomes `done`: STEP-0001 to STEP-0009 (the plan figures above: 9 done). STEP-0013 has none and is current in the live plan.
+        # So T-01 to T-04 are done (every carrying step is done); T-06 is in hand (STEP-0008 done, STEP-0013 open); T-05 and T-07 are not planned.
         [s2t] = self.data()["work"]["others"]
         self.assertEqual((s2t["module"], s2t["asked"]), ("s2t", 7))
         states = {t["id"]: t for t in s2t["tasks"]}
@@ -502,12 +509,12 @@ class Proof(unittest.TestCase):
                          {"T-01": "done", "T-02": "done", "T-03": "done", "T-04": "done", "T-05": "not planned", "T-06": "in hand", "T-07": "not planned"})
         self.assertEqual({k: [x["id"] for x in v["steps"]] for k, v in states.items()},
                          {"T-01": ["STEP-0002"], "T-02": ["STEP-0001"], "T-03": ["STEP-0004", "STEP-0005"], "T-04": ["STEP-0005"], "T-05": [],
-                          "T-06": ["STEP-0008", "STEP-0012"], "T-07": []})
-        self.assertEqual(states["T-06"]["open_steps"], ["STEP-0012"])
+                          "T-06": ["STEP-0008", "STEP-0013"], "T-07": []})
+        self.assertEqual(states["T-06"]["open_steps"], ["STEP-0013"])
         self.assertEqual([x["done"] for x in states["T-06"]["steps"]], [True, False])
         text = self.page()
         self.assertIn("s2t (S2T_20261222T090000Z.md): asked 7: done 4, in hand 1, dropped with its steps 0, not planned 2", text)
-        self.assertIn("    in hand  T-06  (open: STEP-0012)", text)
+        self.assertIn("    in hand  T-06  (open: STEP-0013)", text)
         self.assertIn("    not planned  T-05", text)
         self.assertIn("    not planned  T-07", text)
         for done in ("T-01", "T-02", "T-03", "T-04"):                     # a task with all its steps done is not listed
@@ -524,8 +531,8 @@ class Proof(unittest.TestCase):
 
     def test_the_json_holds_every_row_whole(self):
         data = self.data()
-        self.assertEqual(len(data["gaps"]), 7)
-        self.assertEqual(sum(g["count"] for g in data["attention"]), 16)
+        self.assertEqual(len(data["gaps"]), 8)
+        self.assertEqual(sum(g["count"] for g in data["attention"]), 18)
 
     def test_the_page_is_about_one_screen_and_a_row_that_belongs_is_not_dropped(self):
         lines = self.page().splitlines()

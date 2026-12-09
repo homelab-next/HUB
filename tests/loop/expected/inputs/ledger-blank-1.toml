@@ -2,8 +2,9 @@
 # `reason` where the rules ask for one, name the `evidence` relied on, and say who scored and when.
 # Allowed words. item rows: done, done-differently, partly, not-done, not-applicable, unknown; measure rows: met, not-met, no-value, no-target, unknown; objectives: met, partly-met, not-met, unknown.
 # `eval check LEDGER GUIDE` checks the form only; it never says a score is right.
+# Intent grade, for each piece of work (`intent`): meets intent, partly meets intent, does not meet intent, cannot tell.
 schema = "eval-ledger/1"
-guide = "97662c5faaa7f55db4fec3df05785b999906a6c089faf4c448a4432aa56d4873"   # the data hash of the guide this was made from
+guide = "4c59598ea11606f6993fd8ad945c03ab46d116e62f5f83ac23f30fb55e931931"   # the data hash of the guide this was made from
 by = "person:"   # who scored: person:, model: or persona:, then a name
 made_at = "2026-12-17T10:00:00Z"   # when it was scored, UTC, YYYY-MM-DDTHH:MM:SSZ
 
@@ -16,6 +17,8 @@ item_sha256 = "3699bb14112f935f2b30b2982f01be702a34423ad9b17e3b0063f0dba05f09fc"
 row_sha256 = "1427af8fb45be8a537b26e49deb630544db3f21ff14af51a35be81e6c0b2de24"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -27,6 +30,8 @@ item_sha256 = "7188f5fe382c0f058fab764bf4114737d16cf5138d3b80664f6890f846226b17"
 row_sha256 = "443268af2a9a3a2fed2cf400c33c7223d28fbd4d38f840470c9fa85184d7a786"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -38,6 +43,8 @@ item_sha256 = "a46a0b520dd5125e6fe50aca9452ebe24ebd1bbaa2554fd02c133b51ae0cd73c"
 row_sha256 = "fec1d2337bcb4e3c2aee47410f67e9d9c68d97e056b824e6690b6f005dbd229a"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -49,6 +56,8 @@ item_sha256 = "74d479d06a0d32a4789ea37218845cc58c50ea69018487bf9ab9cedcd168bd8d"
 row_sha256 = "ccae4487362c24c2b205098113d336c02577bcbb99ca83d78ecbe2971acc8424"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -60,6 +69,8 @@ item_sha256 = "6ebd2f3fe97494525098d1af84daffac2e9cafa86eef47538993e900bbfcf0af"
 row_sha256 = "7e7ca8be7804404761bd77c1cd155fa25142f84a1c7762b5e6dbd756ac115c37"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -71,6 +82,8 @@ item_sha256 = "833a4cb2967f593872ba08b15b6700060bc2b47f5d7d246e2fa53639525a3d45"
 row_sha256 = "c3a5ce7906d0c77bc312551e143f069c24690cc893000953bd5ea13091a0259d"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -82,6 +95,8 @@ item_sha256 = "cabe25cd43fc0e2dcb59b24ba870bd01dcdd07ab45393abb42cbf830f31231c0"
 row_sha256 = "fca1c0c706f0a0eb2886ece36be54008c7e469188f6e5e25c06b4e6ac471320b"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -93,6 +108,8 @@ item_sha256 = "bb9b5c50e5b72272e678484fa3d9099ad020b91a8f18780f90a050593f023454"
 row_sha256 = "32f65632d27f264b526ccf3ac50b7183aabc78b7edcf0d8fa05a1aeebabd266b"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]
@@ -104,6 +121,8 @@ item_sha256 = "c008278f3e4b4606e1d3341cae4a296096c1e0705c288aa72ccf04d92e58aa1e"
 row_sha256 = "66c5b8d17bef875772642e174048f6b3e82a38fae2c7c0f61a380b70f922d0ac"
 score = ""
 reason = ""   # one line; required for not-applicable, done-differently, partly
+intent = ""   # one of: meets intent, partly meets intent, does not meet intent, cannot tell; a different question from the score
+intent_why = ""   # one line; required for partly meets intent, does not meet intent, cannot tell
 evidence = []   # hashes and name:place locators only
 
 [[row]]

@@ -160,18 +160,19 @@ class Loop(unittest.TestCase):
         self.assertEqual(self.items["plans-2"][waiting[0]["id"]]["state"], "proposed")
         self.assertEqual([r["effect"] for r in doc["read"] if r["kind"] == "lesson" and r["id"] == self.one.model_lesson], ["proposed"])
 
-    def test_in_the_cycle_2_plan_one_row_waits_for_a_decision_and_the_leads_and_looks_are_read_rows_noted(self):
+    def test_in_the_cycle_2_plan_two_rows_wait_for_a_decision_and_the_leads_and_looks_are_read_rows_noted(self):
+        """Two proposals wait: the model's (its decision counts for nothing) and LEARN's "Look at retiring STEP" (nobody decided it)."""
         doc = data(self.d["plans-2"])
         learn = data(self.d["learn-1"])["items"]
         waits = [r for r in doc["for_a_person"] if r.get("kind") != "attention"]
         self.assertEqual([(r["kind"], r["id"]) for r in waits], [("proposal", r["id"]) for r in doc["proposed"]])
-        self.assertEqual(len(waits), 1)
-        self.assertEqual(doc["proposed"][0]["cause"]["id"], self.one.model_lesson)       # the model's proposal: its decision counts for nothing
+        self.assertEqual(len(waits), 2)
+        self.assertEqual({r["cause"]["id"] for r in doc["proposed"]}, {self.one.model_lesson, self.one.retire_lesson})
         leads = sorted(i["id"] for i in learn if i.get("for") == "plans" and i["kind"] != "proposal")
         self.assertTrue(leads)
         self.assertEqual(sorted(r["id"] for r in doc["read"] if r["kind"] == "lesson" and r["effect"] == "noted"), leads)
         self.assertEqual(sorted(r["id"] for r in doc["for_a_person"] if r.get("kind") == "attention"), leads)
-        self.assertEqual([i["id"] for i in doc["items"] if i["state"] == "proposed"], [doc["proposed"][0]["id"]])
+        self.assertEqual(sorted(i["id"] for i in doc["items"] if i["state"] == "proposed"), sorted(r["id"] for r in doc["proposed"]))
 
     def test_in_strat2tasks_cycle_2_document_no_task_was_made_from_a_lead(self):
         doc = data(self.d["s2t-2"])
@@ -183,6 +184,59 @@ class Loop(unittest.TestCase):
         self.assertEqual([i["id"] for i in doc["items"] if i["state"] == "proposed"], [])
         self.assertEqual([(c["item"], c["cause"]["kind"]) for c in doc["changes"]], [("T-07", "decision")])         # the one change is the person's confirmation
         self.assertEqual({i["id"] for i in doc["items"]} - {i["id"] for i in data(self.d["s2t-1"])["items"]}, set())
+
+    # ---- the intent grade (EVAL's INTENT GRADE, read by LEARN)
+    def test_eval_lays_an_intent_beside_each_work_row_or_lists_the_row_in_the_one_gap_for_rows_with_no_intent_handed_in(self):
+        for label in ("eval-1", "eval-2"):
+            with self.subTest(label):
+                doc = data(self.d[label])
+                rows = [i for i in doc["items"] if i["kind"] == "row" and i["state"] == "current"]
+                [gap] = [g for g in doc["gaps"] if g["id"] == "GAP-nointent"]
+                bare = sorted(i["id"] for i in rows if "Intent" not in [b["label"] for b in i["beside"]])
+                self.assertEqual(sorted(gap["items"]), bare)
+                self.assertTrue(bare and len(bare) < len(rows))
+                self.assertIn(f"ROW-plans-{self.step_of[run_loop.NO_OUTCOME]}", bare)
+
+    def test_the_stand_in_scorer_grades_the_intent_by_its_stated_rule_and_all_four_words_appear(self):
+        rows = {r["row"]: r for r in self.ledger_rows("ledger-1.toml")["row"] if r["kind"] == "row"}
+        by = {d: rows[f"ROW-plans-{s}"] for d, s in self.step_of.items() if f"ROW-plans-{s}" in rows}
+        self.assertEqual(len(by), 9)
+        for detail, (result, *_rest) in run_loop.CYCLE1_OUTCOMES.items():
+            word = by[detail]["intent"]
+            if detail == run_loop.INTENT_MISSED:
+                self.assertEqual((result, word), ("done", "does not meet intent"))
+            elif detail == run_loop.INTENT_MET_ANYWAY:
+                self.assertEqual((result, word), ("not-done", "meets intent"))
+            else:
+                self.assertEqual(word, {"done": "meets intent", "done-differently": "meets intent", "partly": "partly meets intent"}[result], detail)
+            if word != "meets intent":
+                self.assertTrue(by[detail]["intent_why"], detail)
+        self.assertEqual(by[run_loop.NO_OUTCOME]["intent"], "cannot tell")
+        self.assertEqual(by[run_loop.NO_OUTCOME]["intent_why"], "no outcome was handed in")
+        self.assertEqual({r["intent"] for r in by.values()}, {"meets intent", "partly meets intent", "does not meet intent", "cannot tell"})
+
+    def test_learns_headline_counts_the_four_intent_words(self):
+        for label, name in (("learn-1", "ledger-1.toml"), ("learn-2", "ledger-2.toml")):
+            with self.subTest(label):
+                words = [r["intent"] for r in self.ledger_rows(name)["row"] if r["kind"] == "row" and r.get("intent")]
+                want = "Intent graded: " + ", ".join(f"{words.count(w)} {w}" for w in ("meets intent", "partly meets intent", "does not meet intent", "cannot tell")) + "."
+                self.assertIn(want, data(self.d[label])["headline"])
+
+    def test_learn_leads_a_done_step_whose_intent_was_not_met_and_proposes_to_retire_a_step_whose_intent_was_met_without_it(self):
+        learn = data(self.d["learn-1"])["items"]
+        missed, anyway = self.step_of[run_loop.INTENT_MISSED], self.step_of[run_loop.INTENT_MET_ANYWAY]
+        [lead] = [i for i in learn if i["kind"] == "lead" and i["text"].startswith(f"{missed} of plans was done, and it did not serve the intent")]
+        self.assertEqual((lead.get("for"), lead.get("asks"), lead["state"]), ("plans", "attention", "current"))
+        self.assertIn("Intent", [b["label"] for b in lead["beside"]])
+        [lead2] = [i for i in learn if i["kind"] == "lead" and i["text"].startswith(f"The intent of {anyway} of plans was met without this work")]
+        self.assertEqual((lead2.get("for"), lead2.get("asks")), ("plans", "attention"))
+        [prop] = [i for i in learn if i["kind"] == "proposal" and i["text"] == f"Look at retiring {anyway}: its intent was met without it"]
+        self.assertEqual((prop.get("for"), prop.get("asks"), prop["id"]), ("plans", "change", self.one.retire_lesson))
+        doc = data(self.d["plans-2"])
+        attention = {r["id"]: r["text"] for r in doc["for_a_person"] if r.get("kind") == "attention"}
+        self.assertIn(lead["id"], attention)
+        self.assertTrue(attention[lead["id"]].startswith(f"{missed} of plans was done"))
+        self.assertIn(f"Take or leave: {prop['text']}", [r["text"] for r in doc["for_a_person"] if r.get("kind") == "proposal"])
 
     def test_hub_missing_names_exactly_the_one_step_that_has_no_outcome(self):
         self.assertEqual([r["id"] for r in self.one.missing1["data"]["missing"]], [self.step_of[run_loop.NO_OUTCOME]])

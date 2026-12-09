@@ -95,48 +95,51 @@ what is owed and by whom:
   nothing
 
 moved on with work owed (the last time):
-  step eval-1, made at 2026-12-17T09:00:00Z, by person:lead-1 (a stated claim, not checked)
-  reason: The step with no outcome is a known gap; the guide may still be made.
-  owed then: outcomes: STEP-0003
+  step s2t-2, made at 2026-12-22T09:00:00Z, by person:owner (a stated claim, not checked)
+  reason: The proposal to retire a step is left for later; the second cycle may start.
+  owed then: decisions: PRP-0001
 
 waiting for a decision:
-  PLANS_20261223T110000Z.md  STEP-0010  Plan first, before STEP-0007: The owners of the other three privileged groups are not named.  (a decision was handed in and did not count)
+  PLANS_20261223T110000Z.md  STEP-0011  Plan first, before STEP-0007: The owners of the other three privileged groups are not named.  (a decision was handed in and did not count)
+  withdrawn by its sender, so not waiting:
+    PLANS_20261223T110000Z.md  STEP-0010  Look at retiring STEP-0001: its intent was met without it  (retired in LEARN_20270106T090000Z.md)
 
 gaps a person can close:
   LEARN_20270106T090000Z.md  GAP-no-item-plans  1 issues for plans name no library item, so the lead names none. To close it: name the item in each issue
   LEARN_20270106T090000Z.md  GAP-why-no-value  no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
   LEARN_20270106T090000Z.md  GAP-why-plans-credential-store-reads  credential-store-reads of plans: not done, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
   EVAL_20270105T090000Z.md  GAP-issue-plans-1b228e90  Issue, no item (unclear): The weekly check has no agreed owner. To close it: read it
+  EVAL_20270105T090000Z.md  GAP-nointent  no intent was handed in for these rows To close it: hand in the goal, effect or objective document its plan item rests on, or a Strat2Task-style document that names the task's objective
   EVAL_20270105T090000Z.md  GAP-novalue  no value was recorded for these measures To close it: hand in an outcome or a Strat2Task-style outcome that records a value
   EVAL_20270105T090000Z.md  GAP-score  Score the ledger: no row has a score. To close it: [a command: see the document], then fill it
   S2T_20261222T090000Z.md  GAP-parent-effect  Records with no effect above them: nothing says what they serve To close it: link each to an effect
 
 for attention (no decision asked):
   6 from learn, read by S2T_20261222T090000Z.md; the first three:
-    LED-0009  Look into creators-named of s2t.
-    LED-0010  Look into credential-hunts-run of s2t.
-    LED-0011  Look into groups-restricted of s2t.
-  10 from learn, read by PLANS_20261223T110000Z.md; the first three:
-    LED-0002  Look into STEP-0001 of plans.
-    LED-0003  Look into STEP-0004 of plans.
-    LED-0004  Look into STEP-0007 of plans.
+    LED-0010  Look into creators-named of s2t.
+    LED-0011  Look into credential-hunts-run of s2t.
+    LED-0012  Look into groups-restricted of s2t.
+  12 from learn, read by PLANS_20261223T110000Z.md; the first three:
+    LED-0002  The intent of STEP-0001 of plans was met without this work as planned: look at whether the step is still needed.
+    LED-0003  STEP-0002 of plans was done, and it did not serve the intent: look at whether the plan asked for the right thing.
+    LED-0004  Look into STEP-0004 of plans.
 
 newest document of each module:
-  eval    EVAL_20270105T090000Z.md  (40 items)
+  eval    EVAL_20270105T090000Z.md  (53 items)
   goals   GOALS_20261223T100000Z.md  (9 items)
-  learn   LEARN_20270106T090000Z.md  (24 items)
-  plans   PLANS_20261223T110000Z.md  (9 items)
+  learn   LEARN_20270106T090000Z.md  (27 items)
+  plans   PLANS_20261223T110000Z.md  (10 items)
   s2t     S2T_20261222T090000Z.md  (14 items)
 
 asked, done, left (for the case, each item counted once):
   plans: asked 12, done 9, no work owed 0, left 3
-    left  STEP-0012  Local Account (hunt:T1136.001)
-    left  STEP-0011  Privileged Account Management (harden:M1026)
-    left  STEP-0013  Record count at the weekly check
+    left  STEP-0013  Local Account (hunt:T1136.001)
+    left  STEP-0012  Privileged Account Management (harden:M1026)
+    left  STEP-0014  Record count at the weekly check
     3 done items also dropped by the live plan, so not counted as dropped: STEP-0008 (no-longer-serves-a-goal); STEP-0007 (no-longer-serves-a-goal); STEP-0009 (no-longer-serves-a-goal)
   s2t (S2T_20261222T090000Z.md): asked 7: done 4, in hand 1, dropped with its steps 0, not planned 2
     not planned  T-05
-    in hand  T-06  (open: STEP-0012)
+    in hand  T-06  (open: STEP-0013)
     not planned  T-07
 ```
 
