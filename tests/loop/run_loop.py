@@ -401,7 +401,7 @@ def walk(root):
     plan2 = read_json(plans2)
     todo = [i for i in plan2["items"] if i["kind"] == "step" and i["state"] == "current" and not i.get("lane")]
     for n, step in enumerate(todo, 1):
-        w.record_check(w.outcome(plans2, step["id"], f"out-c2-{n}", "done", "", [f"report:c2-{n}"], None, f"2027-01-0{2 + (n % 3)}T10:00:00Z", out2))
+        w.record_check(w.outcome(plans2, step["id"], f"out-c2-{n}", "done", "", [f"report:c2-{n}"], None, f"2026-12-22T{12 + n}:00:00Z", out2))
     w.todo2 = [i["id"] for i in todo]
     eval2 = w.phase("eval-2", "eval", [plans2, s2t2, out1, out2, iss1, ledger1, eval1], T["eval2"], cycle=2, extra=["--rows-from", "plans"])
     code, blank2, err = w.call("ledger-new-2", "eval", ["ledger", "new", eval2, "--made-at", T["ledger2"]], cycle=2)

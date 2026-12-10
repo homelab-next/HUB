@@ -1,17 +1,17 @@
 # phase-outcome/1: what was done about one item. Written once; a correction is a new record naming the old one.
 schema = "phase-outcome/1"
-id = "out-9aebda88"   # filled in: a plain token, so that a module can cite this record by it
-document = "495ff48b1a02b32ed2123b0d604fc7531e63175f3f44b10394bca48805cb5e0c"   # the data hash of the document acted on: a hint
+id = "out-98a35022"   # filled in: a plain token, so that a module can cite this record by it
+document = "1c6cdde8eac0e862e7e99efdbec8c66b354e18f90048ec0bd7709287cea55a0b"   # the data hash of the document acted on: a hint
 result = "done"   # done, done-differently, partly, not-done, not-applicable
 what = ""   # one line; required for done-differently and partly
 evidence = ["report:c2-2"]   # hashes and locators only
 by = "person:operations-role"   # who acted
-made_at = "2027-01-04T10:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
+made_at = "2026-12-22T14:00:00Z"   # UTC, YYYY-MM-DDTHH:MM:SSZ
 
 [item]
 library = "plans"
 id = "STEP-0003"
-sha256 = "c008278f3e4b4606e1d3341cae4a296096c1e0705c288aa72ccf04d92e58aa1e"
+sha256 = "76afa39963a5d5d70ef1a30c1d0cc180322e4625be64c4a11f1c29596adfec75"
 
 # a value is written on the outcome of the act that produced it, once:
 # [[values]]

@@ -299,7 +299,7 @@ class Proof(unittest.TestCase):
         out2 = w.work / "outcomes-2"
         todo = [i for i in plan2["items"] if i["kind"] == "step" and i["state"] == "current" and not i.get("lane")]
         for n, step in enumerate(todo, 1):
-            w.record_check(w.outcome(plans2, step["id"], f"out-c2-{n}", "done", "", [f"report:c2-{n}"], None, f"2027-01-0{2 + (n % 3)}T10:00:00Z", out2))
+            w.record_check(w.outcome(plans2, step["id"], f"out-c2-{n}", "done", "", [f"report:c2-{n}"], None, f"2026-12-22T{12 + n}:00:00Z", out2))
         cls.ok("case", "add", cls.case, "outcomes", *sorted(out2.glob("*.toml")))
         cls.run_loop("eval-2")
         cls.say["after-guide-2"] = cls.next("after-guide-2")
@@ -533,8 +533,7 @@ class Proof(unittest.TestCase):
     def test_each_finding_is_weighed_by_the_rank_GOALS_gave_the_line(self):
         got = {(f["rule"], f["about"]["item"]): (f["priority"], f["response"]) for f in self.record["findings"]}
         self.assertEqual(got, {("not-converging", "STEP-0001"): (1, "ask"), ("not-converging", "STEP-0002"): (1, "ask"), ("not-converging", "STEP-0004"): (2, "tell"),
-                               ("work-on-a-superseded-plan", "STEP-0007"): (2, "tell"), ("work-on-a-superseded-plan", "STEP-0008"): (2, "tell"),
-                               ("work-on-a-superseded-plan", "STEP-0011"): (2, "tell"), ("not-converging", "STEP-0013"): (3, "note")})
+                               ("work-on-a-superseded-plan", "STEP-0008"): (2, "tell"), ("not-converging", "STEP-0013"): (3, "note")})
         self.assertEqual(self.record["used"]["source"], "the default")
         self.assertEqual(self.record["used"]["ranks"], [1, 2, 3])
         late = next(f for f in self.record["findings"] if f["about"]["item"] == "STEP-0008")
@@ -545,7 +544,7 @@ class Proof(unittest.TestCase):
 
     def test_the_findings_told_wrote_a_notice_each_and_the_dry_run_wrote_nothing(self):
         told = [f for f in self.record["findings"] if f["response"] == "tell"]
-        self.assertEqual(len(told), 4)
+        self.assertEqual(len(told), 2)
         notices = {p.name for p in (self.case / "records" / "notices").glob("ntc-ori-*.toml")}
         self.assertEqual(notices, {f"ntc-{f['id']}.toml" for f in told})
         self.assertEqual(sorted(p.name for p in (self.case / "records" / "orient").iterdir()), [*self.orient_files, "orient-20270111T090000Z.json"])
