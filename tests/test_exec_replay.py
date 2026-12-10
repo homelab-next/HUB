@@ -127,6 +127,23 @@ class Replay(unittest.TestCase):
         code, out, err = inproc(["case", "replay", bare.case, "--out", tmp(self) / "r2", "--dry-run"])
         self.assertNotIn("not run again", out)
 
+    def test_the_executions_line_is_printed_when_replay_of_the_case_fails_too(self):
+        s, run, launched = walked(self)
+        line = "2 execution(s) are not run again: hub exec replay checks their records"
+        folder = tmp(self)
+        write(folder, "x", "y")                                                         # --out not empty: replay stops, exit 2
+        code, out, err = inproc(["case", "replay", s.case, "--out", folder])
+        self.assertEqual(code, 2)
+        self.assertIn(line, out + err)
+        code, said, err = inproc_json(["case", "replay", s.case, "--out", folder])
+        self.assertIn(line, json.dumps(said))
+        victim = next((s.case / "runs").iterdir()) if (s.case / "runs").is_dir() else None   # a run record that cannot be used: replay exits 1
+        if victim is not None:
+            victim.write_text("not json\n", encoding="utf-8")
+            code, out, err = inproc(["case", "replay", s.case, "--out", tmp(self) / "r3"])
+            self.assertNotEqual(code, 0)
+            self.assertIn(line, out + err)
+
 
 if __name__ == "__main__":
     unittest.main()

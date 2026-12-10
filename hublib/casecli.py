@@ -189,7 +189,10 @@ def run(args, as_json, fail, done):
             return done(full, {"lines": lines, "dry_run": True}, "".join(f"{l}\n" for l in lines), as_json)
         commands = runner.load_commands(getattr(args, "commands", None), getattr(args, "context", None))
         if full == "case replay":
-            code, lines = runner.replay(case, args.out, commands, getattr(args, "context", None))
+            try:
+                code, lines = runner.replay(case, args.out, commands, getattr(args, "context", None))
+            except runner.Stop as error:                                                # the line is told when the replay could not run too
+                raise runner.Stop(error.code, *(error.lines or [str(error)]), *_executions_line(case))
             lines = [*lines, *_executions_line(case)]
             return _lines(full, code, lines, as_json, fail, done)
         loop = case.loop()
