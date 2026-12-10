@@ -17,6 +17,7 @@ The whole suite takes about a minute. Standard library only. Set `PYTHONDONTWRIT
 | `test_two_checkers.py` | `phasedoc.check` and `hublib.lint` agree on problem-or-not: the examples, the reference module, its twenty-one broken variants, a seeded generator of documents with one-break mutations (`HUB_TWO=N`, `HUB_TWO_START=K`), and mutated documents from the fuzz |
 | `test_lint*.py`, `lintdata.py` | the independent checker against documents built by hand from the contract, a break of each rule, and every leaf of each document changed one at a time |
 | `test_fuzz.py` | a seeded fuzz of hostile input through `parse`, `check`, the record readers, the inputs reader and the command |
+| `test_exec_*.py`, `tests/exec/` | the executor: records, table, adapters (the one module that starts a process), the pure request, the gate against an independent oracle, run, launch, telling, replay, `loop run --launch` and the example; every adapter is the stand-in of `examples/adapters/standin.py`, which acts on nothing |
 | `test_docs.py` | every README command runs with the exit it says; the docs name what they must |
 | `test_privacy.py`, `test_tmp_hygiene.py` | no private data in any file or in the history; no test makes or removes a folder except through `tests/support.py` |
 
@@ -29,6 +30,8 @@ test ends. `TMPDIR` names where they go; the default is the memory-backed tempor
 
 **The examples.** `python3 -m tests.make_examples FOLDER` makes the case folder by running the reference module (the folder must not exist). To
 refresh the shipped ones after a change to the renderer, make them into a new folder and replace `hublib/data/examples`; the test then holds them.
+
+**The executor example.** `python3 -m tests.make_exec_example FOLDER` makes `examples/cases/exec-demo` by running the code with the stand-in adapter (the folder must not exist); `test_exec_example.py` holds the shipped one byte for byte.
 
 **The contract test.** `tests/test_contract.py` is the family's file, unchanged but for its `RUN` and `MCP` lines (HUB has no MCP server).
 `CONTRACT_WRITE_SHAPES=1` rewrites `tests/contract_shapes.json`; commit it. A key that goes away or changes type fails until the schema's number goes up.

@@ -186,7 +186,7 @@ def build():
         "schema": DESCRIBE, "contract": 1, "library": TOKEN, "version": __version__,
         "title": "Human-agent Unified Broker, slice 2: the phase-document contract, the registry, the conformance kit, the case, the loop and the runner",
         "schemas": {
-            "library-answer/1": {"private": False, "maps": []},
+            "library-answer/1": {"private": False, "maps": [], "legacy_keys": ["data.gate.loadout.effect", "data.request.action.effect"]},   # `effect` is a key of the executor's own records (hub-exec-request/1), named before the family rule
             DESCRIBE: {"private": False, "maps": []},
             phasedoc.SCHEMA: {"private": True, "form": "markdown", "maps": [], "hash": {"field": "sha256", "without": ["sha256"]}},
             **{schema: {"private": True, "form": "toml", "maps": [], "hash": None} for schema in sorted(records.KEYS)},

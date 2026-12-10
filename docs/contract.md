@@ -497,3 +497,46 @@ from a document, a loop or a record as hostile data and is one printable line; n
 | `made_at` | the time given by the caller |
 | `files` | each `{name, sha256, done, why, by}`: `name` is the file's name if it is one plain token, else `x-` and 16 hex digits of the hash of the name (parts of a path joined by `/`); `sha256` is null where the file was not read; `done` is `filed`, `refused`, `kept` (handed in and not on a form) or `set aside`; `why` is one line; `by` is the record's maker, a stated claim set beside the role of the brief |
 | `still_owed` | each `{what, count, items}` still owed for the step after the take-back |
+
+## Appendix to part 17: the executor (`docs/executor.md`)
+
+Five records of HUB's own, in the registry under the module `hub`, and one kind of notice. The three the hub writes are JSON (`hub-exec-request/1` in
+`exec/requests/<id>.json`, `hub-exec/1` in `exec/runs/<id>.json`, `hub-exec-event/1` in `exec/events/<exe id>.<seq>.json`); the two an adapter writes are
+what `describe` and every other verb print, as one line of JSON on standard output (`hub-adapter/1`, `hub-adapter-answer/1`). Every text in them was read as hostile
+data and is one printable line; no path of the machine and no clock time but the one given is in them. The answer an adapter printed is kept byte for byte in
+`exec/answers/`; what an action handed back is copied to `exec/out/<exe id>/`; a claim is the file `exec/claims/<request id>`, made new and never removed.
+
+### `hub-exec-request/1`
+
+`schema`, `id` (`req-` and twelve digits of `sha256`), `case`, `kind` (`launch` or `action`), `word` (what an entry's `change` must equal), `verb` (`start`, `do`,
+`undo`), `step`, `adapter` (`{name, kind, version, describe_sha256}`), `doer` (`{role, shape, group}` or null), `brief` (`{id, folder}` or null), `action` (`{id,
+loadout, effect, reversible, gate, label, named}` or null), `for`, `by`, `as_role`, `role_is` (one of three phrases), `reason`, `evidence`, `params`, `inputs`
+(each `{name, path, kind, sha256}`), `made_at`, `sha256` (of every other key but `id`).
+
+### `hub-exec/1`
+
+`schema`, `id` (`exe-` and the twelve digits of its request's id), `case`, `made_at`, `request` (`{id, sha256}`), `kind`, `word`, `verb`, `step`, `adapter`, `gate`
+(`{verdict: "go", passed_by, reason, decisions, entry, list, level, level_record, tell, loop_mode, loadout}`), `told` (`{when, notices}`), `handed`, `command`
+(`{adapter, arguments}`, with `<request>`, `<in>`, `<back>`, `<out>`, `<case>` for every path), `exit`, `answer` (`{file, sha256, ok, state, handle, note}`),
+`outputs` (`{kept, set_aside}`), `state`, `notes`, and `problem` only where the call failed.
+
+### `hub-exec-event/1`
+
+`schema`, `id` (`evt-`, the twelve digits, `-`, `seq`), `exec` (`{id, sha256}`), `case`, `seq`, `what` (`status` or `stop`), `made_at`, `by` (stop only: a stated
+claim), `reason`, `exit`, `answer` (`{file, sha256, ok, state, note}`), `ended`.
+
+### `hub-adapter/1` and `hub-adapter-answer/1`
+
+`describe` prints `schema`, `name`, `version`, `kind` (`launch`, `act`, `notify`), `contract` (the whole number 1), `shapes`, `actions`, `verbs`. Every other verb prints
+`schema`, `verb`, `ok`, `state`, `handle`, `note`, `files`. Any other key, a key missing, a state the verb does not have, more than 64 KiB or no answer in time makes the
+answer not usable, and the state recorded is `not known: the adapter may have run`.
+
+### `phase-notice/1` with `kind = "execution"`
+
+`schema`, `kind`, `id` (`ntc-`, twelve digits, `-before` or `-after`), `about` (`{library: "hub", item: <request id>, item_sha256}`), `by`, `as_role`, `under`,
+`made_at`, `text`. Written into `records/notices/` before the adapter is called (`tell = "now"`) and after its answer.
+
+### What the doer records gain
+
+`hub-brief/1` gains `may_act`: each `{action, effect, reversible, gate, verdict, entry, level, tell}` for an action of the kit of the brief's role (`[]` with no kit); a brief
+that has no such key is still read. `hub-back/1` gains `launch` (the `exe-` id) where the take-back was made with `hub doer back --launch`; the key is absent otherwise.

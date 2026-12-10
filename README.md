@@ -57,6 +57,13 @@ hub loop rules examples/loops/main-loop.toml
 hub exec adapters   # the table of adapters (--adapters FILE): none is listed here, so nothing can be started
 hub exec launch examples/cases/demo --made-at 2026-12-09T09:00:00Z --dry-run   # exit 1: no launcher is listed; a dry run starts nothing and writes nothing
 hub exec act examples/cases/demo --action action.isolate-workstation --reason "an intruder is active" --by model:helper --as-role incident-responder --made-at 2026-12-09T09:00:00Z --dry-run   # exit 1
+hub exec launch examples/cases/exec-demo --made-at 2026-12-13T12:00:00Z --adapters examples/adapters/adapters.toml --dry-run   # a dry run starts nothing and writes nothing
+hub exec run examples/cases/exec-demo req-e12f93d783b6 --made-at 2026-12-13T12:00:00Z --adapters examples/adapters/adapters.toml --dry-run
+hub exec status examples/cases/exec-demo exe-8c18522afdbe
+hub exec stop examples/cases/exec-demo exe-8c18522afdbe --made-at 2026-12-13T12:00:00Z --by person:owner --adapters examples/adapters/adapters.toml --dry-run
+hub exec who examples/cases/exec-demo req-e12f93d783b6
+hub exec form examples/cases/exec-demo req-e12f93d783b6
+hub exec replay examples/cases/exec-demo --dry-run
 hub doer brief examples/cases/demo --made-at 2026-12-09T09:00:00Z --dry-run   # exit 3: nothing is owed yet
 hub doer back examples/cases/demo examples/loops --made-at 2026-12-09T09:00:00Z --dry-run   # exit 3
 hub case new --store examples --id demo-2 --loop examples/loops/main-loop.toml --opened-at 2026-12-09T09:00:00Z --dry-run
@@ -75,9 +82,13 @@ page, the blank forms, the data as `hub-brief/1`, copies of the document and the
 did with what came back. Nothing launches, calls or runs a doer: whoever holds the brief starts the work. The two records (`hub-brief/1`, `hub-back/1`) are at the end
 of `docs/contract.md`; "Handing a step to a doer" in `docs/running-a-loop.md` shows both pages as printed.
 
-The executor (`docs/executor.md`) is being built in steps. So far: five records of its own (`hub-exec-request/1`, `hub-exec/1`, `hub-exec-event/1`, `hub-adapter/1`,
-`hub-adapter-answer/1`), the table of adapters (`hub exec adapters`: the only programs the hub may start, listed by the operator, never named by a loop file, a document or a
-list) and the one module that starts one. Requests are made and shown with `--dry-run` (`hub exec launch`, `hub exec act`); nothing is started by a command yet.
+The executor (`docs/executor.md`) starts a doer or does one action on a real system, and only through a program the operator lists in the hub's own table of adapters
+(`--adapters FILE`; never a loop file, a document or a list). Each call is ONE call of one verb of one adapter: the hub never waits for it, polls it or tries it again.
+`hub exec launch` and `hub exec act` make a request and ask the gate (a person's decision, or a delegate's under an entry of the list of authorized actions, a level and
+the brake); on a go, `hub exec run` makes the call and writes `hub-exec/1`, the answer as it was printed and what came back. `status --ask` and `stop` call a launcher once
+and write an event; `hub doer back --launch EXE` takes what a launch wrote back as any other hand-in; `hub loop run --launch` launches at the stop, then stops;
+`hub exec replay CASE --out DIR` makes every record again without calling an adapter and compares byte for byte. `examples/adapters/` holds a stand-in that acts on nothing,
+a table that lists it and `examples/cases/exec-demo`, which `tests/make_exec_example.py` makes by running the code. The records are at the end of `docs/contract.md`.
 
 Exit codes are the family's: 0 done; 3 done with a note (a hand-edited text, for example); 1 refused or a failed check; 2 input it does not know.
 With `--json` a command prints one `library-answer/1` and nothing else, and no failure is a traceback.

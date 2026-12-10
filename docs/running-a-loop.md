@@ -393,3 +393,21 @@ the loop cannot go on yet
 The one step still owed is the one whose outcome came back stale, so the loop does not go on until a person chooses to (`--owed-anyway`, section 3). The same hand-off ran for
 the scoring step (one agent, a ledger) and for the lessons step (decisions: a delegate's that counts under `ACT-01`, one that does not, and one about another module's
 document, refused here and filed with `hub case add`). `docs/doers.md` is the design.
+
+## 8. Starting a doer, and what comes back
+
+Section 7 hands a step over as files and starts nobody. When the operator lists a launcher in the hub's table of adapters, the hub can start the doer itself, one call, and
+stop. The shipped table is `examples/adapters/adapters.toml` (a stand-in that acts on nothing; a command word that begins `./` is read from the folder of the table file) and the shipped
+case is `examples/cases/exec-demo`, made by `python3 -m tests.make_exec_example FOLDER`. Nothing here waits, polls or tries again.
+
+```sh
+hub exec launch CASE --made-at TIME --adapters TABLE --by model:conductor --as-role loop-manager --entry ACT-L-01   # one `start`; the gate first
+hub exec status CASE EXE --ask --made-at TIME --adapters TABLE                                                   # one `status` and one event
+hub doer back CASE --launch EXE --made-at TIME                                                                   # takes what the launch wrote into back/ as any hand-in
+hub exec stop CASE EXE --made-at TIME --by person:owner --adapters TABLE                                         # one `stop`; no decision is needed
+hub loop run CASE --made-at T1 --made-at T2 --launch --adapters TABLE --commands FILE                            # runs, and at the stop launches once; never waits
+hub exec replay CASE --out DIR                                                                                   # every record made again, no adapter called
+```
+
+`automation_mode = "semi"` in the loop file lets a delegate's go start a doer under an entry of the list of authorized actions; `manual` asks a person every time. The status page
+has a section `executions`, `hub loop next` names the launcher, and a brief lists `may_act`. `docs/executor.md` is the design; the records are at the end of `docs/contract.md`.
