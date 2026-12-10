@@ -151,6 +151,9 @@ COMMANDS = (
     _command("doer back", ANSWER, ["case", "folder", "step", "made-at", "dry-run", "json"],
              ["doer", "back", DEMO_CASE, "examples/loops", "--made-at", "2026-12-09T09:00:00Z", "--dry-run", "--json"],
              ["doer", "back", "no-such-case", "x", "--made-at", "2026-12-09T09:00:00Z", "--json"]),
+    # the executor (docs/executor.md): what may be started is only what the hub's own table lists
+    _command("exec adapters", ANSWER, ["adapters", "context", "dry-run", "json"], ["exec", "adapters", "--json"],
+             ["exec", "adapters", "--adapters", "no-such-table.toml", "--json"]),
     _command("loop rules", ANSWER, ["loop", "json"], ["loop", "rules", CASE_LOOP, "--json"], ["loop", "rules", "no-such-loop.toml", "--json"]),
 )
 

@@ -102,3 +102,36 @@ def changed(record, path, value):
 
 DELETE = object()
 
+
+# ---------------------------------------------------------------- the stand-in adapter and a table that lists it
+
+import os
+import sys
+from pathlib import Path
+
+from tests import support
+from tests.exec.standin_source import SOURCE
+
+
+def standin(test, name="standin", kind="act", **env):
+    """(folder, script path, a function that gives the lines of its mark): the stand-in written into a new temp folder of the test."""
+    folder = support.tmp(test)
+    script = folder / f"{name}.py"
+    script.write_text(SOURCE, encoding="utf-8")
+    return folder, script
+
+
+def table_text(entries, unreviewed=None):
+    """TOML text of a table of adapters: entries are (kind, name, script, seconds, pass_env)."""
+    lines = []
+    for kind, name, script, seconds, env in entries:
+        lines += [f"[{kind}.{name}]", f'command = ["{sys.executable}", "{script}"]', f"seconds = {seconds}", "pass_env = [" + ", ".join(f'"{e}"' for e in env) + "]", ""]
+    if unreviewed is not None:
+        lines += ["[limits]", f"unreviewed = {unreviewed}", ""]
+    return "\n".join(lines)
+
+
+def marks(script):
+    """The lines the stand-in left in its mark file (none where it was never called)."""
+    path = Path(script).parent / "mark"
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []

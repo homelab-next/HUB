@@ -54,6 +54,7 @@ hub loop run examples/cases/demo --dry-run
 hub orient examples/cases/demo --made-at 2026-12-09T09:00:00Z --dry-run
 hub progress new hublib/data/examples/case/NOTES_20261215T090000Z.md NOTE-001
 hub loop rules examples/loops/main-loop.toml
+hub exec adapters   # the table of adapters (--adapters FILE): none is listed here, so nothing can be started
 hub doer brief examples/cases/demo --made-at 2026-12-09T09:00:00Z --dry-run   # exit 3: nothing is owed yet
 hub doer back examples/cases/demo examples/loops --made-at 2026-12-09T09:00:00Z --dry-run   # exit 3
 hub case new --store examples --id demo-2 --loop examples/loops/main-loop.toml --opened-at 2026-12-09T09:00:00Z --dry-run
@@ -71,6 +72,10 @@ A step is handed to a doer as files and taken back as files (`docs/doers.md`): `
 page, the blank forms, the data as `hub-brief/1`, copies of the document and the loadout); `hub doer back CASE FOLDER --made-at TIME` says, file by file, what it
 did with what came back. Nothing launches, calls or runs a doer: whoever holds the brief starts the work. The two records (`hub-brief/1`, `hub-back/1`) are at the end
 of `docs/contract.md`; "Handing a step to a doer" in `docs/running-a-loop.md` shows both pages as printed.
+
+The executor (`docs/executor.md`) is being built in steps. So far: five records of its own (`hub-exec-request/1`, `hub-exec/1`, `hub-exec-event/1`, `hub-adapter/1`,
+`hub-adapter-answer/1`), the table of adapters (`hub exec adapters`: the only programs the hub may start, listed by the operator, never named by a loop file, a document or a
+list) and the one module that starts one. Nothing is started by a command yet.
 
 Exit codes are the family's: 0 done; 3 done with a note (a hand-edited text, for example); 1 refused or a failed check; 2 input it does not know.
 With `--json` a command prints one `library-answer/1` and nothing else, and no failure is a traceback.

@@ -16,7 +16,7 @@ from .canon import dumps
 from .contract import TOKEN
 from .text import safe_id, shown
 
-COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop", "decide", "progress", "orient", "doer")
+COMMANDS = ("check", "show", "outcome", "issue", "proposal", "decision", "record", "registry", "describe", "missing", "case", "loop", "decide", "progress", "orient", "doer", "exec")
 
 
 class Unreadable(Exception):
@@ -74,6 +74,8 @@ def parser():
     sub.add_parser("describe", parents=[common], help="what the library emits")
     from . import casecli
     casecli.add_parsers(sub, common, Parser)
+    from .executor import cli as executor_cli
+    executor_cli.add_parsers(sub, common, Parser)
     return top
 
 
@@ -270,6 +272,9 @@ def _run(args, as_json):
         from . import progress
         text = progress.form(data.get("library", ""), item["id"], item.get("sha256", ""))
         return _done(full, {"schema": progress.PROGRESS, "text": text}, text, as_json)
+    if command == "exec":
+        from .executor import cli as executor_cli
+        return executor_cli.run(args, f"exec {args.verb}", as_json, _fail, _done)
     if command in ("case", "loop", "decide", "orient", "doer"):
         from . import casecli
         return casecli.run(args, as_json, _fail, _done)
