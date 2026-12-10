@@ -119,3 +119,42 @@ class Docs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoAdvisoryRuleIsCalledEnforced(unittest.TestCase):
+    """docs/orient.md section 5: no page calls anything enforced unless a named check of this hub enforces it. The narrowest form: a sentence of a
+    document that names, in backticks, a step key or a list entry that `hub loop rules` shows as `checked by nothing`, and says `enforced`, is a
+    failure unless the sentence also says it is not (never, not, no, nothing, advisory, unless)."""
+
+    def advisory(self):
+        import json
+        from hublib import rules
+        found = {k for k, v in rules.STEP.items() if v == rules.NOTHING}
+        for path in (REPO / "examples").rglob("*.json"):
+            try:
+                listing = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if isinstance(listing, dict):
+                found |= {r["id"] for r in rules.of_actions(listing) if r["advisory"] and r["id"]}
+        return {one for one in found if "." in one or "-" in one}                           # a plain word (`name`, `action`) is too common to name a rule
+
+    def sentences(self):
+        for path in [REPO / "README.md", *sorted((REPO / "docs").glob("*.md"))]:
+            for paragraph in re.split(r"\n\s*\n", path.read_text(encoding="utf-8")):
+                for sentence in re.split(r"(?<=[.;:])\s+", " ".join(paragraph.split())):
+                    yield path.name, sentence
+
+    def test_a_sentence_naming_an_advisory_rule_does_not_call_it_enforced(self):
+        ids = self.advisory()
+        self.assertIn("doer.group", ids)
+        hits = []
+        for name, sentence in self.sentences():
+            if not re.search(r"\benforc(ed|es|ement)\b|\bchecked\b(?! by nothing)", sentence, re.I):
+                continue
+            if re.search(r"\b(never|not|no|nothing|advisory|unless|neither|cannot)\b", sentence, re.I):
+                continue
+            for one in ids:
+                if f"`{one}`" in sentence:
+                    hits.append(f"{name}: {one}: {sentence[:160]}")
+        self.assertEqual(hits, [])
