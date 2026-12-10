@@ -157,9 +157,10 @@ class Launch(unittest.TestCase):
         folder = s.case / "briefs" / "only_20261212T100000Z"
         os.symlink("/etc/hostname", folder / "link")
         self.assertEqual(s.x("launch", s.case, "--made-at", AT, "--dry-run", want=(1,))[0], 1)
-        os.unlink(folder / "link")
-        write(folder, "a‮b.txt", "x")
-        self.assertEqual(s.x("launch", s.case, "--made-at", AT, "--dry-run", want=(1,))[0], 1)
+        t = Scene(self)
+        t.brief()
+        write(t.case / "briefs" / "only_20261212T100000Z", "a‮b.txt", "x")
+        self.assertEqual(t.x("launch", t.case, "--made-at", AT, "--dry-run", want=(1,))[0], 1)
 
 
 class Act(unittest.TestCase):
