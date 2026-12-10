@@ -178,7 +178,7 @@ language = "python"
 status = "built"
 title = "Loops, operating instructions, actions, domain knowledge, objectives, utilities and tools: records, decisions and kits"
 aliases = []
-schemas = ["loadout-decision/1", "loadout-group-kit/1", "loadout-kit/1", "loadout-record/1"]
+schemas = ["loadout-decision/1", "loadout-group-kit/1", "loadout-kit/1", "loadout-persona-kit/1", "loadout-record/1"]
 [module.kinds]
 loop = "loop\\.[a-z0-9-]+@[0-9]+"
 sop = "sop\\.[a-z0-9-]+@[0-9]+"
