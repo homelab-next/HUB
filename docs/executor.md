@@ -413,3 +413,28 @@ Each has the answer this design assumes. Saying otherwise changes the lines name
     Recommended: yes: they are LOADOUT's stated cautions and nothing else reads them.
 12. **The work folder is outside the case, under the store (`work/<case>/<exe>/`), and the hub never deletes one.** Recommended: yes; clearing them is a
     person's.
+
+## Choices made while building
+
+Where the spec was unclear, the reading closest to the rules of section 1 was taken. Steps 1 to 5 (records, adapters, requests, the gate, the oracle).
+
+- The hash of a request (`sha256`) is over every key except `id` and `sha256`; `id` is `req-` and its first twelve digits, so it cannot be inside what it is made from.
+- A request made in a dry run is provisional: `adapter.version` and `adapter.describe_sha256` are null, the form allows that, and the gate refuses to run one (E1).
+- `gate.verdict(request, case, at, adapter, unreviewed)` stays pure by taking what `describe` answered as an argument (`adapter`); `None` means not asked, and E2 is then `not checked in a dry run`.
+- `hub exec adapters` calls `describe` of each listed adapter once and exits 3 when one is not usable; with `--dry-run` it lists the table and calls nothing; with no table it says so and exits 0.
+- `describe` runs in the folder of the table file; `pass_env` may not name `PATH`, `HOME`, `TZ`, `LC_ALL` or `PYTHONDONTWRITEBYTECODE`; a value of a variable `pass_env` names is replaced by `(hidden)` in what is shown of an adapter's standard error.
+- The test that no other module starts a process allows `runner.py`, `conformance.py` (the kit, older than this slice) and `executor/adapters.py`; any other `hublib` module that imports `subprocess` or calls a starter fails it.
+- Which adapter declares an action is known only by `describe`, so a dry run with several launchers (or several action adapters) and no `--adapter NAME` is exit 2; `hub exec act` takes `--adapter NAME`, which in a real run must also declare the action.
+- Files of a brief folder are hashed by their bytes; the loadout record is hashed as the brief names it (the family's file hash), and `inputs` and `action.loadout` give the same hash.
+- `action` of a request is read from a `loadout-kit/1` row: `label` is the row's `state`, `effect` its `action_effect`, `reversible` is true for `true`, false for `false` and null for anything else (`unknown`); a role record with no rows gives only `named`.
+- `hub-exec/1` `outputs` is `{kept, set_aside}` (both lists, empty for a launch) and the members of `answer` are null where no answer was kept.
+- `role_is` is worked out when the request is made, from the launch's request in `exec/requests/`; E5g does not rely on it: it compares the decision's `as_role` with the launch's `doer.role` or the refs of its group.
+- A decision a person files is not asked E5d (time) or E5e to E5h, as E5a says; only two-person is, and an action whose kit gives no gate is unknown, so a person's go on it needs two people.
+- `hub exec who` and `hub exec form` take `--made-at`; with none, "now" is the newest time any record the gate rests on holds (no clock is read). They read a request by id from `exec/requests/` or from a request file, because requests are filed only from step 6.
+- A delegate's `reject` under an entry that allows `reject` passes E5 and the gate answers `rejected`.
+- In a dry run a decision the caller states (`--by`, `--as-role`, `--entry`) is made in memory, with `origin = "delegated"` and a `reason` that says how its entry was found, judged by the gate and written nowhere.
+- The gate's answer carries `rule` (which of E1 to E7 decided) and `notes`; for `ask` its reason is the newest delegate decision's failing reason, or `no decision about this request is filed`.
+- `hub exec gate` is added to the checks `hub decide rules` knows now; `hub exec run`, `replay` and `review` come with their steps.
+- The level record E4 rests on is the newest person-set one whatever its time: a request given a time earlier than it is refused.
+- The independent oracle (`tests/exec/oracle.py`) covers a launch with no `group`, and the seeded comparison holds verdict, rule, entry, maker and the entries that may decide, not the words of the reasons.
+- `hub exec launch`, `act`, `who` and `form` are in the README but not yet in `hub describe`: a described command needs an example that runs, and those come with the example adapters (step 11).

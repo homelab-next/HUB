@@ -45,7 +45,12 @@ def decision(ident="dec-1", by="model:helper", word="accept", at=DEC_AT, role="i
 
 
 def passing_action():
-    return {"at": AT, "unreviewed": 5, "request": {}, "list": actions(), "levels": [level()], "decisions": [decision()], "loop": {"automation_mode": "semi", "gate": None},
+    return {"at": AT, "unreviewed": 5,
+            "request": {"made_at": REQ_AT, "by": "model:helper", "as_role": "incident-responder", "reason": "an intruder is active",
+                        "adapter": {"name": "containment", "kind": "act", "version": "1.0", "describe_sha256": make.H},
+                        "action": {"id": ACTION, "loadout": {"name": "kit.toml", "sha256": make.H2}, "effect": "changes", "reversible": True, "gate": "none",
+                                   "label": "approved-stated", "named": True}},
+            "list": actions(), "levels": [level()], "decisions": [decision()], "loop": {"automation_mode": "semi", "gate": None},
             "adapter": {"found": True, "usable": True, "describe_sha256": make.H, "shapes": [], "actions": [ACTION], "verbs": ["describe", "do", "undo"]},
             "claim": False, "runs": [], "reviews": [], "launches": []}
 
@@ -54,7 +59,7 @@ def passing_launch():
     s = passing_action()
     s["list"] = actions(action=[entry(about_kind="launch", change="agent-desk", from_level="routine", role="loop-manager", id="ACT-L-01")], restraint=[])
     s["levels"] = []
-    s["request"] = {"kind": "launch", "word": "agent-desk", "verb": "start", "step": "only", "adapter": {"name": "agent-desk", "kind": "launch", "version": "1.0", "describe_sha256": make.H},
+    s["request"] = {"made_at": REQ_AT, "kind": "launch", "word": "agent-desk", "verb": "start", "step": "only", "adapter": {"name": "agent-desk", "kind": "launch", "version": "1.0", "describe_sha256": make.H},
                     "doer": {"role": "agent-r", "shape": "single-agent", "group": None}, "brief": {"id": "brf-1", "folder": "briefs/only_20261210T100000Z"}, "action": None,
                     "by": "model:conductor", "as_role": "loop-manager", "reason": None, "evidence": [], "params": {}, "inputs": []}
     s["decisions"] = [decision(entry_id="ACT-L-01", role="loop-manager", level_word="routine")]
