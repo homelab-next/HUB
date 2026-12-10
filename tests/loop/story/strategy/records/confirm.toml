@@ -1,13 +1,13 @@
 [[confirm]]
 id = "E-01"
-sha256 = "93e69aaa86bda29929b2f1bf112b7b8ca38fd7bba78b744b082453ee2cf2da18"
+sha256 = "d64bb084819574d74153e38dcbe24fc3461ad3fc4e920db90b75eb34f1a8804d"
 by = "lead-1"
 date = "2026-12-05"
 scheme = 3
 
 [[confirm]]
 id = "E-02"
-sha256 = "c08e71f2d426a7d48efaefcd8ac0f45999ddc0ac13a358d39da169a5cecdb6f6"
+sha256 = "982d3fd8b00c34a9bbf94691d3711262ad980bf60c2de4888f95e930e11190c3"
 by = "lead-1"
 date = "2026-12-05"
 scheme = 3
@@ -70,7 +70,7 @@ scheme = 3
 
 [[confirm]]
 id = "E-03"
-sha256 = "f84dbec5299ab158022b669a2c24b62239c71dd6684f9b69e12635ec06a2dfc9"
+sha256 = "3562f0fa44236be6e51d3ee24cd266d1fa7420d3efba439b7cfb66e88f9a9843"
 by = "lead-1"
 date = "2026-12-05"
 scheme = 3

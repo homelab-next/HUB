@@ -224,6 +224,12 @@ class Walk:
                          **{'result__=__""': f'result = "{result}"', 'what__=__""': f'what = "{what}"',
                             "evidence__=__[]": "evidence = [" + ", ".join(f'"{e}"' for e in evidence) + "]", 'by__=__"person:"': f'by = "{OPERATOR}"',
                             'made_at__=__""': f'made_at = "{made_at}"'})
+        ready = re.search(r'^id = "([^"]+)"', text, re.M)
+        seen = self.__dict__.setdefault("outcome_ids", set())
+        if ready and ready.group(1) in seen:                 # a step's form makes one id for the step: a second outcome of it is given its own, as a person may
+            text = text.replace(f'id = "{ready.group(1)}"', f'id = "{ident}"', 1)
+            ready = re.search(r'^id = "([^"]+)"', text, re.M)
+        seen.add(ready.group(1) if ready else ident)
         if value:
             measure, number, unit, how = value
             text += f'\n[[values]]\nmeasure = "{measure}"\nvalue = {number}\nunit = "{unit}"\nhow = "{how}"\n'

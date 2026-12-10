@@ -175,7 +175,7 @@ asked, done, left (for the case, each item counted once):
   plans: asked 13, done 10, no work owed 0, left 3
     left  STEP-0013  Local Account (hunt:T1136.001)
     left  STEP-0012  Privileged Account Management (harden:M1026)
-    left  STEP-0014  Record new local accounts not noticed within a day, counted at the weekly check
+    left  STEP-0014  Record unnoticed new local accounts
     4 done items also dropped by the live plan, so not counted as dropped: STEP-0008 (no-longer-serves-a-goal); STEP-0007 (no-longer-serves-a-goal); STEP-0009 (no-longer-serves-a-goal); STEP-0011 (no-longer-serves-a-goal)
   s2t (S2T_20261222T090000Z.md): asked 7: done 4, in hand 1, dropped with its steps 0, not planned 2
     not planned  T-05
@@ -237,7 +237,7 @@ hub doer back CASE FOLDER --made-at 2026-12-14T12:00:00Z
 
 The folder holds `brief.md` (one page), `forms/` (a blank form for every record owed, with the item and its hash filled in), `brief.json` (the same content as data:
 `hub-brief/1`, for a harness that lives outside the hub) and `copies/` (the document to work from, and the loadout for the role if the case holds one under
-`inputs/loadout/`, byte for byte). `--out DIR` writes a second copy of the folder to hand over whole. `hub loop next` names the brief once it is written, and says how to
+`inputs/loadout/`, byte for byte; also the limits records the case holds and the LEARN documents that name an item the brief owes, which the page lists). `--out DIR` writes a second copy of the folder to hand over whole. `hub loop next` names the brief once it is written, and says how to
 write one before. The status page lists a brief under `handed out` while the loop has not moved past its step and something is still owed for it. The page of the brief,
 as written for the plans step of the story (a person). It carries what the document says of each item (its goal, its why, its detail and its rows), the words a
 `result` may take, the case's name and, where the loop file states `waits_for` words, those words; it says that who the folder goes to is not the hub's to say, and that no time is
@@ -256,7 +256,8 @@ The loop waits for: Every step of the plan has an outcome, or a reason there is 
 
 ## The document to work from
 
-The document is `copies/PLANS_20261212T090000Z.md` (data hash 14e897600e90); it is a copy, byte for byte. What it says of each item is below, so you need not open it.
+The document is `copies/PLANS_20261212T090000Z.md` (data hash 4edd3e638eb4); it is a copy, byte for byte. What it says of each item is below, so you need not open it.
+Also copied, byte for byte, because they bear on the items: `copies/limits.toml`. The limits are what the plan's items wait on; a lesson is the reasons of a proposal that names an item.
 
 ## What is owed
 
@@ -274,7 +275,7 @@ The document is `copies/PLANS_20261212T090000Z.md` (data hash 14e897600e90); it 
   - Module: HARDEN
   - Role: Infrastructure Support
   - Order: 3×5 + 2×4 − 1×2 = 21; mini-loop 3 of 4; after STEP-0005
-- `STEP-0006` (outcome, hash b61ea83c5d96): Record credential-store reads by a standard account, counted at the weekly check
+- `STEP-0006` (outcome, hash 1c91e1576603): Record credential-store reads by standard accounts
   - Goal: By the end of the first quarter of 2027: A standard account cannot read the credential store on a workstation. [GOAL-LOE-0002-E-02]
   - Why: hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0002-E-02 has a measure to record
   - Detail: measure:credential-store-reads
@@ -294,7 +295,7 @@ The document is `copies/PLANS_20261212T090000Z.md` (data hash 14e897600e90); it 
   - Module: CLEAR
   - Role: Incident Response
   - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 2 of 4
-- `STEP-0003` (outcome, hash 76afa39963a5): Record scheduled tasks with no known owner, counted at the weekly check
+- `STEP-0003` (outcome, hash 13906f57669c): Record unowned scheduled tasks
   - Goal: By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]
   - Why: hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0001-E-01 has a measure to record
   - Detail: measure:unexplained-scheduled-tasks
@@ -314,7 +315,7 @@ The document is `copies/PLANS_20261212T090000Z.md` (data hash 14e897600e90); it 
   - Module: HARDEN
   - Role: no task names it
   - Order: 3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 3 of 4
-- `STEP-0009` (outcome, hash 9088b730a948): Record new local accounts not noticed within a day, counted at the weekly check
+- `STEP-0009` (outcome, hash 2a2d0d6db126): Record unnoticed new local accounts
   - Goal: By the end of the first quarter of 2027: A new local account on a workstation is noticed within a day. [GOAL-LOE-0002-E-03]
   - Why: hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0002-E-03 has a measure to record
   - Detail: measure:unnoticed-local-accounts
@@ -369,7 +370,7 @@ a name is shown as itself only when it is one plain token. In the story the fold
 an item the brief did not ask for, an outcome for the step with no outcome that carries a stale hash, a plain note, a link and a file with a hostile name. As printed:
 
 ```
-take-back for plans-1, brief brf-633e51b17423
+take-back for plans-1, brief brf-4a43bb8941ba
   x-ce77e0c4784a7a2d  set aside: its name is not one plain token (a hidden name, a separator or `..` is never accepted)
   iss-c1-owner.toml  filed as an issue in records/issues  (by person:operations-role)
   iss-c1-owners.toml  filed as an issue in records/issues  (by person:operations-role)
