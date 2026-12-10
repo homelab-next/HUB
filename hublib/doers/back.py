@@ -158,7 +158,7 @@ def _still(case, loop, step, doc, covered):
     return rows
 
 
-def take(case, loop, want, folder, made_at, dry=False):
+def take(case, loop, want, folder, made_at, dry=False, launch=None):
     """Returns (data or None, notes): `data` is the hub-back/1 record with `lines` (the page) and `still_owed`. Raises CaseError."""
     if not is_time(made_at):
         raise CaseError("--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller: nothing here reads a clock", 2)
@@ -237,6 +237,8 @@ def take(case, loop, want, folder, made_at, dry=False):
     still = _still(case, loop, step, doc, {} if not dry else covered)
     record = {"schema": BACK, "id": "bak-" + sha256([case.id, step.id, brief["id"], made_at, [[f["name"], f["sha256"], f["done"]] for f in clean]])[:12],
               "case": case.id, "step": step.id, "brief": brief["id"], "made_at": made_at, "files": clean, "still_owed": still}
+    if launch is not None:                                       # taken from the back/ folder of a launch (docs/executor.md, section 9)
+        record["launch"] = launch
     if not dry:
         target = case.root / FOLDER / f"{stamped}.json"
         os.makedirs(target.parent, exist_ok=True)

@@ -370,6 +370,8 @@ def kind_of(relative):
         return "answer" if relative.endswith(".json") else "document"
     if parts[0] == "records" and len(parts) > 2:
         return "record:" + parts[1]
+    if parts[0] == "exec" and len(parts) > 2:
+        return {"requests": "exec-request", "claims": "exec-claim", "runs": "exec", "answers": "exec-answer", "out": "exec-out", "events": "exec-event"}.get(parts[1], "other")
     return {"inputs": "input", "catalogues": "catalogue", "runs": "run", "briefs": "brief", "backs": "back"}.get(parts[0], "other")
 
 

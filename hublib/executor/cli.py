@@ -43,6 +43,17 @@ def add_parsers(sub, common, Parser):
     run.add_argument("request", help="a request's id in the case")
     run.add_argument("--copy-out", metavar="DIR", help="a folder that exists: the files the adapter handed back are copied there too")
     run.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
+    status = group.add_parser("status", parents=[common, table, dry], help="the executions of a case; with --ask, ONE call of a launcher's `status` and one event")
+    status.add_argument("case")
+    status.add_argument("exe", nargs="?", help="a launch's id")
+    status.add_argument("--ask", action="store_true", help="call `status` once (without it nothing is called)")
+    status.add_argument("--made-at", help="a real UTC time, given by the caller (needed with --ask)")
+    stop = group.add_parser("stop", parents=[common, table, dry], help="ask a launcher to stop a launch: ONE call of `stop` and one event; no decision is needed")
+    stop.add_argument("case")
+    stop.add_argument("exe")
+    stop.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
+    stop.add_argument("--by", required=True, metavar="PRINCIPAL", help="who asked (a stated claim)")
+    stop.add_argument("--reason", help="one line")
     who = group.add_parser("who", parents=[common], help="who may decide a request now: the owner always, and each entry that would allow a delegate")
     who.add_argument("case")
     who.add_argument("request", help="a request's id in the case, or a request file")
@@ -270,6 +281,9 @@ def run(args, full, as_json, fail, done):
             answer, decision, dnote = judge(case, request, args, table)
             data, lines = dry_run(case, request, adapter, full, answer, decision, dnote)
             return done(full, data, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
+        if full in ("exec status", "exec stop"):
+            case = case_module.Case.open(args.case)
+            return status_or_stop(case, table, args, full, as_json, fail, done)
         if full == "exec run":
             case = case_module.Case.open(args.case)
             try:
@@ -295,6 +309,28 @@ def run(args, full, as_json, fail, done):
     except table_module.TableError as error:
         return fail(full, "bad-input", error.problems[0], as_json, problems=error.problems[1:])
     raise ValueError(full)
+
+
+def status_or_stop(case, table, args, full, as_json, fail, done):
+    """`hub exec status CASE [EXE] [--ask --made-at TIME]` and `hub exec stop CASE EXE --made-at TIME --by P [--reason TEXT]`."""
+    from . import view
+    try:
+        if full == "exec status" and not args.ask:
+            if args.exe is not None:
+                run_module.launch_of(case, args.exe)
+            data = view.build(case, table)
+            lines = view.lines(data, args.exe)
+            return done(full, {"executions": data, "asked": False}, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
+        if full == "exec status" and (args.exe is None or args.made_at is None):
+            return fail(full, "bad-input", "--ask needs a launch (EXE) and --made-at TIME", as_json, problems=[])
+        record, lines = run_module.event(case, table, args.exe, "status" if full == "exec status" else "stop", args.made_at,
+                                         getattr(args, "by", None), getattr(args, "reason", None), args.dry_run)
+    except run_module.RunError as error:
+        return fail(full, "rejected" if error.code == 1 else "bad-input", error.lines[0], as_json, problems=error.lines[1:])
+    code = 0 if record is None or record["answer"]["ok"] else 1
+    if code == 1:
+        return fail(full, "rejected", lines[0], as_json, problems=lines[1:])
+    return done(full, {"event": record, "dry_run": record is None}, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
 
 
 def dry_of_request(case, request, table, args, full, as_json, done):

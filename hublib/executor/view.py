@@ -1,0 +1,202 @@
+"""What a case says of its executions (docs/executor.md, sections 6, 7 and 9): the section of `hub case status`, the lines of `hub exec status`, the owed
+rows of `hub loop next` and the line it adds at a stop. Reading only: nothing here starts anything or writes anything, and no clock is read (the time a
+request is judged at is the newest time any record it rests on holds).
+
+Everything read from the case is hostile data and is shown as one printable line.
+"""
+
+from .. import records as spine
+from ..text import shown
+from . import gate as gate_module, request as request_module, store, table as table_module
+
+NOT_ENDED = "not known to have ended"
+REVIEW_WORDS = ("waiting", "accepted", "rejected")
+
+
+def _s(value, cap=200):
+    return shown(value if isinstance(value, str) else "", cap)[0]
+
+
+def now(case, request, facts):
+    """The newest time any record the request rests on holds: what `now` is where no time is given and no clock is read."""
+    times = [request["made_at"], *[f.value["made_at"] for f in facts.lists + facts.levels], *[r["made_at"] for r, _ in facts.decisions]]
+    return max(times)
+
+
+def who_words(who):
+    """`owed by the owner (why)` or `owed by <role> (may decide under <entry>), or the owner`."""
+    if who and who["may"]:
+        roles = ", ".join(f"{'any role' if m['role'] == '*' else _s(m['role'], 60)} (may decide under {_s(m['entry'], 60)})" for m in who["may"])
+        return f"owed by {roles}, or the owner"
+    why = f" ({_s('; '.join(who['why'][:2]), 200)})" if who and who["why"] else ""
+    return "owed by the owner" + why
+
+
+def waiting(case, facts, unreviewed):
+    """[{request, kind, word, by, as_role, reason, who, made_at}] of the requests filed that no claim and no execution answers and that the gate
+    would answer `ask` now, in the order of `made_at` then `id`."""
+    ran = {r["request"]["id"] for _, r in store.runs(case)} | set(store.claims(case))
+    found = []
+    for _, request in sorted(store.requests(case), key=lambda r: (r[1]["made_at"], r[1]["id"])):
+        if request["id"] in ran:
+            continue
+        answer = gate_module.verdict(request, case, now(case, request, facts), adapter=None, unreviewed=unreviewed, facts=facts)
+        if answer["verdict"] != "ask":
+            continue
+        found.append({"request": request["id"], "kind": request["kind"], "word": request["word"], "by": request["by"], "as_role": request["as_role"],
+                      "reason": answer["reason"], "who": answer["who"], "made_at": request["made_at"], "step": request["step"]})
+    return found
+
+
+def _reviews(facts):
+    """{(item, item_sha256): [(made_at, sha, decision)]} of the reviews by a person: only a person's review counts."""
+    found = {}
+    for decision, digest in facts.decisions:
+        if spine.PERSON.fullmatch(decision["by"]):
+            found.setdefault((decision["about"].get("item"), decision["about"].get("item_sha256")), []).append((decision["made_at"], digest, decision))
+    return found
+
+
+def restraint_text(run):
+    """The restraint a person may file to stop the entry that allowed an execution: one line, as TOML, for the person to put in a newer list."""
+    kind = "launch" if run["kind"] == "launch" else "action"
+    entry = run["gate"]["entry"] or "ENTRY"
+    return (f'[[restraint]] id = "RST-{_s(entry, 40)}-NEW" what = "Stop {_s(run["word"], 80)} after a review said it should not have been done" '
+            f'library = "hub" about_kind = "{kind}" change = "{_s(run["word"], 100)}" never = true checked_by = "hub exec gate"')
+
+
+def build(case, table=None):
+    """The executions of a case: {launched, waiting, delegated, claims}, each a list of plain rows (see `lines`)."""
+    unreviewed = table.unreviewed if table is not None else gate_module.BRAKE_DEFAULT
+    facts = gate_module.Facts(case)
+    runs = store.runs(case)
+    requests = {r["id"]: r for _, r in store.requests(case)}
+    out = {"launched": [], "waiting": [], "delegated": [], "claims": []}
+    for _, run in sorted(runs, key=lambda r: (r[1]["made_at"], r[1]["id"])):
+        if run["kind"] == "launch" and not store.ended(case, run):
+            doer = (requests.get(run["request"]["id"]) or {}).get("doer") or {}
+            stops = [e for _, e in store.events_of(case, run["id"]) if e["what"] == "stop" and not e["ended"]]
+            out["launched"].append({"exec": run["id"], "step": run["step"], "adapter": run["adapter"]["name"], "role": _s(doer.get("role"), 100) or "?",
+                                    "shape": _s(doer.get("shape"), 20) or "?", "made_at": run["made_at"], "state": run["state"], "stop_asked": bool(stops)})
+    out["waiting"] = waiting(case, facts, unreviewed)
+    held = _reviews(facts)
+    for _, run in runs:
+        gate = run["gate"]
+        if gate["passed_by"] != "an entry":
+            continue
+        digest = spine.sha256_of(run)
+        reviews = sorted(held.get((run["id"], digest), []), key=lambda r: (r[0], r[1]))
+        review = {"state": "waiting", "by": None}
+        if reviews:
+            decision = reviews[-1][2]
+            review = {"state": "accepted" if decision["decision"] == "accept" else "rejected", "by": decision["by"]}
+        maker = next((d for d in gate["decisions"] if d["passes"]), None) or {"by": "?"}
+        notices = run["told"]["notices"]
+        failed = [n for n in notices if n["delivery"].startswith("not delivered")]
+        how = "not delivered" if failed else {"now": "told at once", "after": "listed here"}.get(run["told"]["when"], "listed here")
+        as_role = (requests.get(run["request"]["id"]) or {}).get("as_role") or "?"
+        row = {"exec": run["id"], "made_at": run["made_at"], "word": run["word"], "kind": run["kind"], "state": run["state"], "by": maker["by"], "as_role": _s(as_role, 100),
+               "entry": gate["entry"], "level": gate["level"], "told": how, "tell": run["told"]["when"], "review": review,
+               "reason": _s((requests.get(run["request"]["id"]) or {}).get("reason"), 200) or None,
+               "evidence": list((requests.get(run["request"]["id"]) or {}).get("evidence") or [])[:20], "notices": [{"id": n["id"], "delivery": n["delivery"]} for n in notices]}
+        if review["state"] == "rejected":
+            row["restraint"] = restraint_text(run)
+        out["delegated"].append(row)
+    out["delegated"].sort(key=lambda r: (r["made_at"], r["exec"]), reverse=True)                 # newest first, then the stable sort below
+    out["delegated"].sort(key=lambda r: (0 if r["told"] == "not delivered" else 1, 0 if r["review"]["state"] == "waiting" else 1,
+                                         0 if r["tell"] == "now" else 1))
+    done = {r["request"]["id"] for _, r in runs}
+    out["claims"] = [c for c in store.claims(case) if c not in done]
+    return out
+
+
+def empty(data):
+    return not any(data[k] for k in ("launched", "waiting", "delegated", "claims"))
+
+
+def lines(data, only=None):
+    """The section of the page, as lines (`executions: none` where there is nothing)."""
+    if empty(data):
+        return ["executions: none"]
+    out = ["executions:"]
+    for row in data["launched"]:
+        if only and row["exec"] != only:
+            continue
+        out.append(f"  launched  {row['exec']}  {_s(row['step'], 60)} by {_s(row['adapter'], 60)} for {row['role']} ({row['shape']}), {row['made_at']}, {NOT_ENDED}"
+                   + ("; stop asked, not confirmed" if row["stop_asked"] else ""))
+    for row in [] if only else data["waiting"]:
+        asker = f"asked by {row['by']} as {_s(row['as_role'], 60)}" if row["by"] else "asked by nobody named"
+        out.append(f"  waiting   {row['request']}  {row['kind']} {_s(row['word'], 100)} {asker}: {who_words(row['who'])}"
+                   + (f" ({_s(row['reason'], 160)})" if row["who"] and row["who"]["may"] else ""))
+    mine = [r for r in data["delegated"] if not only or r["exec"] == only]
+    if mine:
+        out.append("  ran under delegation:")
+        for row in mine:
+            review = {"waiting": "waiting", "accepted": f"accepted by {_s(row['review']['by'], 100)}", "rejected": f"rejected by {_s(row['review']['by'], 100)}"}[row["review"]["state"]]
+            out.append(f"    {row['made_at']}  {row['exec']}  {_s(row['word'], 100)}  {_s(row['state'], 60)}  {row['by']} as {row['as_role']} under {_s(row['entry'], 60)} "
+                       f"at level {_s(row['level'], 60)}  ({row['told']})  review: {review}")
+            if row["reason"]:
+                out.append(f"      reason: {row['reason']}" + (f"; evidence: {', '.join(_s(e, 70) for e in row['evidence'][:3])}" if row["evidence"] else ""))
+            for n in row["notices"]:
+                if n["delivery"].startswith("not delivered"):
+                    out.append(f"      notice {n['id']}: {_s(n['delivery'], 260)}")
+            if row.get("restraint"):
+                out.append(f"      a person rejected it: to stop this entry, file a newer list with this restraint: {row['restraint']}")
+    for claim in [] if only else data["claims"]:
+        out.append(f"  claimed, no record  {claim}: the adapter may or may not have run; a person looks")
+    return out
+
+
+def view_events(case, exe):
+    """The lines of the events of one launch."""
+    return [f"  event {e['id']} {e['what']} at {e['made_at']}: {_s(e['answer']['state'], 40) or 'no usable answer'}" + (" (ended)" if e["ended"] else "")
+            for _, e in store.events_of(case, exe)]
+
+
+# ------------------------------------------------------------------------------------------------------------------ owed rows and the line of `loop next`
+
+def owed_rows(case):
+    """The owed rows `what = "executions"` for the requests that wait: those only the owner may decide stop the loop (`owner_only`); those an entry
+    would let a delegate decide do not (`delegable`, with who may), as for decisions. Read the way `hub exec who` reads them; the brake is the default one."""
+    if not case.plain_files("exec/requests"):
+        return []
+    rows = waiting(case, gate_module.Facts(case), gate_module.BRAKE_DEFAULT)
+    owner, delegate, may = [], [], []
+    for row in rows:
+        item = {"id": row["request"], "text": _s(f"{row['kind']} {row['word']} asked by {row['by'] or 'nobody named'}", 200)}
+        if row["who"] and row["who"]["may"]:
+            delegate.append(item)
+            may += [{"role": m["role"], "entry": m["entry"], "tell": m["tell"], "assumed": []} for m in row["who"]["may"] if not any(x["entry"] == m["entry"] for x in may)]
+        else:
+            owner.append(item)
+    out = []
+    if owner:
+        out.append({"what": "executions", "by": None, "items": owner[:50], "count": len(owner), "owner_only": True})
+    if delegate:
+        out.append({"what": "executions", "by": None, "items": delegate[:50], "count": len(delegate), "delegable": True, "may": may})
+    return out
+
+
+def next_line(case, loop, answer, adapters=None, context=None):
+    """The line `hub loop next` adds after the brief line at a stop where a doer is needed, or None."""
+    from ..doers import cli as doers_cli
+    if answer.get("answer") != "owed" or not any(r["what"] in doers_cli.ASKED for r in answer["owed"]) or not answer.get("last"):
+        return None
+    step = loop.by_id.get(answer["last"])
+    if step is None or step.doer is None:
+        return None
+    if request_module.person_step(step):
+        return "launch: nothing to launch: the doer is a person"
+    runs = [r for _, r in store.runs(case) if r["kind"] == "launch" and r["step"] == step.id]
+    live = [r for r in runs if not store.ended(case, r)]
+    if live:
+        run = sorted(live, key=lambda r: (r["made_at"], r["id"]))[-1]
+        return f"launched: {run['id']} by {_s(run['adapter']['name'], 60)} at {run['made_at']}, {NOT_ENDED}"
+    try:
+        table = table_module.read(adapters, context)
+    except table_module.TableError as error:
+        return f"launch: the table of adapters cannot be used: {_s(error.problems[0], 160)}"
+    launchers = table.of("launch")
+    if not launchers:
+        return f"launch: no launcher is listed for {step.doer['shape']}"
+    return "launch: hub exec launch CASE --made-at TIME (" + " or ".join(a.name for a in launchers) + ")"

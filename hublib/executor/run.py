@@ -386,3 +386,67 @@ def _write_notice(case, note):
     relative = tell.file_name(note)
     _new(case.root / relative, tell.render(note))
     return relative
+
+
+# ------------------------------------------------------------------------------------------------------------------ events: status and stop
+
+ENDED = ("finished", "failed", "stopped")
+
+
+def launch_of(case, exe):
+    """(the record of a launch, its request) or a RunError."""
+    if not xr.EXE.fullmatch(exe or ""):
+        raise RunError(2, "the execution is an exe- id: exe- and twelve hex digits")
+    found = store.run_of(case, exe)
+    if found is None or found["kind"] != "launch":
+        raise RunError(1, f"no launch {safe_id(exe)} is recorded in this case")
+    return found, store.request_of(case, found["request"]["id"])
+
+
+def event(case, table, exe, what, at, by=None, reason=None, dry=False):
+    """ONE call of a launcher's `status` or `stop` on a recorded launch, and one event written about it. The hub never asks twice in a call and never
+    asks on its own. Returns (the event or None, lines); in a dry run nothing is called and nothing is written. Raises RunError."""
+    if not case_module.is_time(at):
+        raise RunError(2, "--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller: nothing here reads a clock")
+    if what == "stop":
+        if not (isinstance(by, str) and spine.PRINCIPAL.fullmatch(by)):
+            raise RunError(2, "--by is person:, model: or persona: and a name (who asked: a stated claim)")
+        if reason is not None and not (is_one_line(reason, 200) and reason):
+            raise RunError(2, "--reason is one printable line of 1 to 200 characters")
+    launch, request = launch_of(case, exe)
+    adapter = table.find("launch", launch["adapter"]["name"])
+    if adapter is None:
+        raise RunError(1, f"the launcher {safe_id(launch['adapter']['name'])} is not in the table of adapters: nothing is called")
+    handle = launch["answer"]["handle"]
+    if handle is None:
+        raise RunError(1, f"{exe} has no handle (the adapter gave none): there is nothing to ask about")
+    seq = len(store.events_of(case, exe)) + 1
+    if dry:
+        return None, [f"dry run: {what} would be called ONCE on {exe} through {adapter.name} (at most {adapter.seconds} seconds)",
+                      f"it would write exec/events/{exe}.{seq}.json and exec/answers/{exe}.{what}.{seq}.json", "nothing was started and nothing was written"]
+    work = store.work_folder(case, exe)
+    cwd = work if work.is_dir() else describe_dir(table)
+    called = (adapters_module.status if what == "status" else adapters_module.stop)(adapter, handle, cwd, [*places_of(case), str(work)])
+    relative = f"exec/answers/{exe}.{what}.{seq}.json"
+    if not _new(case.root / relative, called.raw):
+        raise RunError(1, f"{relative} exists: nothing is written over it")
+    info = answer_info(called, relative, called.raw)
+    code = called.exit if -1 <= called.exit <= 255 else -1
+    note = {"file": relative, "sha256": info["sha256"], "ok": info["ok"], "state": info["state"], "note": info["note"]}
+    record = {"schema": xr.EVENT, "id": f"evt-{exe[4:]}-{seq}", "exec": {"id": exe, "sha256": spine.sha256_of(launch)}, "case": case.meta["id"], "seq": seq,
+              "what": what, "made_at": at, "by": by if what == "stop" else None, "reason": reason if what == "stop" else None, "exit": code, "answer": note,
+              "ended": info["state"] in ENDED}
+    problems = xr.event_problems(record)
+    if problems:
+        raise RunError(1, "the event is not whole (" + problems[0] + ")")
+    if not _new(case.root / "exec" / "events" / f"{exe}.{seq}.json", dumps(record).encode("utf-8")):
+        raise RunError(1, "an event of that number exists: nothing is written over it")
+    case_module.write_index(case)
+    words = {"running": "it is still running", "finished": "it finished", "failed": "it failed", "stopped": "it is stopped", "unknown": "the adapter does not know"}
+    lines = [f"{what} called once on {exe}: " + (words[info["state"]] if info["state"] else "no usable answer") + (f": {info['note']}" if info["note"] else "")]
+    if what == "stop" and info["state"] not in ("stopped", "finished", "failed"):
+        lines.append("stop asked, not confirmed")
+    if called.problem:
+        lines.append(f"problem: {shown(called.problem, 200)[0]}")
+    lines.append(f"event {record['id']} written")
+    return record, lines

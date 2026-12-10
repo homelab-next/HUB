@@ -29,7 +29,19 @@ def run(case, args, full, as_json, done):
         text = f"{word} {folder}: {len(data['files']) + 1} file(s) for {data['role']} ({data['shape']})\n" \
                + "".join(f"  owed {o['kind']} {o['item']}\n" for o in data["owed"][:20])
         return done(full, {"brief": data, "folder": folder, "dry_run": args.dry_run}, text, as_json, notes=notes, incomplete=False)
-    data, notes = back_module.take(case, loop, args.step, args.folder, args.made_at, dry=args.dry_run)
+    folder, step, launch = args.folder, args.step, None
+    if args.launch is not None:
+        from ..executor import run as run_module, store
+        if folder is not None:
+            raise CaseError("give a FOLDER or --launch EXE, not both", 2)
+        try:
+            found, _ = run_module.launch_of(case, args.launch)
+        except run_module.RunError as error:
+            raise CaseError(error.lines[0], error.code)
+        folder, launch, step = str(store.work_folder(case, args.launch) / "back"), args.launch, step or found["step"]
+    elif folder is None:
+        raise CaseError("give a FOLDER of what came back, or --launch EXE", 2)
+    data, notes = back_module.take(case, loop, step, folder, args.made_at, dry=args.dry_run, launch=launch)
     if data is None:
         return done(full, {"back": None, "dry_run": args.dry_run}, f"nothing taken back: {notes[0]}\n", as_json, notes=notes)
     lines = data.pop("lines")

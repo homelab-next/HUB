@@ -28,7 +28,7 @@ class Scene(Doing):
     """A case with a launcher `agent-desk` and an action adapter `containment`, and a notifier `owner-line` where asked."""
 
     def __init__(self, test, shape="single-agent", role="agent-r", group=None, loop_mode="semi", notifier=False, unreviewed=None, act_mode="ok",
-                 launch_mode="ok", notify_mode="ok", extra_act=()):
+                 launch_mode="ok", notify_mode="ok", extra_act=(), launch_extra=None, shapes="single-agent,curated-swarm,graph"):
         super().__init__(test, role=role, shape=shape, group=group, extra=f'automation_mode = "{loop_mode}"\n' if loop_mode else "")
         self.folder = tmp(test)
         self.mark = {k: self.folder / f"mark-{k}" for k in ("launch", "act", "notify")}
@@ -37,7 +37,7 @@ class Scene(Doing):
         def common(kind, name, mode, **more):
             config = write(self.folder, f"{kind}.config.json", {"kind": kind, "name": name, "mode": mode, "mark": str(self.mark[kind]), "look": str(notices), **more})
             return [str(sys.executable), str(STANDIN), "--config", str(config)]
-        text = [f"[launch.agent-desk]\ncommand = {toml_list(common('launch', 'agent-desk', launch_mode, shapes='single-agent,curated-swarm,graph', note='started'))}\nseconds = 10\n",
+        text = [f"[launch.agent-desk]\ncommand = {toml_list(common('launch', 'agent-desk', launch_mode, shapes=shapes, note='started', **(launch_extra or {})))}\nseconds = 10\n",
                 f"[act.containment]\ncommand = {toml_list(common('act', 'containment', act_mode, actions=','.join([ACTION, *extra_act])))}\nseconds = 10\n"]
         if notifier:
             text.append(f"[notify.owner-line]\ncommand = {toml_list(common('notify', 'owner-line', notify_mode))}\nseconds = 10\n")
@@ -82,6 +82,19 @@ class Scene(Doing):
 
     def record(self, relative):
         return json.loads((self.case / relative).read_text(encoding="utf-8"))
+
+    def launch_list(self):
+        """A list with one entry that lets a model of the role `loop-manager` launch through `agent-desk` from the lowest level."""
+        return gatecase.actions(action=[gatecase.entry(id="ACT-L-01", about_kind="launch", change="agent-desk", from_level="routine", role="loop-manager",
+                                                       what="Start the doer of a step through the launcher")], restraint=[])
+
+    def launch(self, *more, at=REQ_AT, want=(0, 3), by="model:conductor", role="loop-manager", entry="ACT-L-01"):
+        args = ["launch", self.case, "--made-at", at]
+        if by:
+            args += ["--by", by, "--as-role", role]
+        if entry:
+            args += ["--entry", entry]
+        return self.x(*args, *more, want=want)
 
     def person_decision(self, request, word="accept", by="person:owner", at="2026-12-13T10:10:00Z", ident=None):
         body = {"schema": "phase-decision/1", "id": ident or f"dec-p-{word}-{at[11:13]}{at[14:16]}", "decision": word, "reason": "looked at it", "by": by, "made_at": at,

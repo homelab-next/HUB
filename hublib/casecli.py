@@ -61,7 +61,8 @@ def add_parsers(sub, common, Parser):
     brief.add_argument("--out", help="a folder that exists: a copy of the brief folder is written there too, to hand over whole")
     back = doer.add_parser("back", parents=[common, dry], help="take a folder of what came back, file by file")
     back.add_argument("case")
-    back.add_argument("folder")
+    back.add_argument("folder", nargs="?", help="a folder of what came back (or --launch)")
+    back.add_argument("--launch", metavar="EXE", help="in place of FOLDER: take the back/ folder of a launch of `hub exec launch` (writes no event; may be called more than once)")
     back.add_argument("--step")
     back.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
     loop = sub.add_parser("loop", parents=[common], help="run a loop over a case").add_subparsers(dest="verb", parser_class=Parser,
