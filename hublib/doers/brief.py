@@ -15,8 +15,9 @@ from ..text import is_time, safe_id, shown
 from . import curated_swarm, graph, person, single_agent
 
 BRIEF = "hub-brief/1"
-KEYS = ("schema", "id", "case", "step", "role", "shape", "made_at", "ask", "document", "owed", "may_decide", "restraints", "rules", "loadout", "members", "group", "files")
-OLD_KEYS = tuple(k for k in KEYS if k != "group")
+KEYS = ("schema", "id", "case", "step", "role", "shape", "made_at", "ask", "document", "owed", "may_decide", "restraints", "rules", "loadout", "group", "files")
+# a brief.json made before `group` (or when `members` was still written) is still read
+OLDER_KEYS = (set(KEYS) | {"members"}, (set(KEYS) | {"members"}) - {"group"})
 OWED_KEYS = ("kind", "item", "item_sha256", "text", "about", "who", "form")
 ABOUT_CAP = 10
 FOLDER = "briefs"
@@ -78,7 +79,7 @@ def briefs(case, step_id):
 def readable(data):
     """Whether a brief.json read from the case has the form this module wrote (it is hostile data too)."""
     try:
-        return (data.get("schema") == BRIEF and set(data) in (set(KEYS), set(OLD_KEYS)) and isinstance(data["step"], str) and isinstance(data["id"], str)
+        return (data.get("schema") == BRIEF and (set(data) == set(KEYS) or set(data) in OLDER_KEYS) and isinstance(data["step"], str) and isinstance(data["id"], str)
                 and isinstance(data["owed"], list) and all(isinstance(o, dict) and set(o) == set(OWED_KEYS) for o in data["owed"])
                 and all(all(isinstance(o[k], str) for k in OWED_KEYS if k != "about") and isinstance(o["about"], list) for o in data["owed"])
                 and isinstance(data["document"], dict) and isinstance(data["role"], str) and isinstance(data["shape"], str))
@@ -87,7 +88,7 @@ def readable(data):
 
 
 def find_loadout(case, role):
-    """{name, sha256, path, members} of the loadout the case holds for a role, or None. The case holds one when `inputs/loadout/` has a `loadout-kit/1`
+    """{name, sha256, path} of the loadout the case holds for a role, or None. The case holds one when `inputs/loadout/` has a `loadout-kit/1`
     whose `role` is the role (or `role.` and the role), or a `loadout-record/1` of kind `role` whose `id` is."""
     wanted = (role, f"role.{role}")
     for name, path in case.plain_files(LOADOUT):
@@ -97,9 +98,7 @@ def find_loadout(case, role):
         ident = record.get("role") if record.get("schema") == "loadout-kit/1" else record.get("id") \
             if record.get("schema") == "loadout-record/1" and record.get("kind") == "role" else None
         if ident in wanted:
-            members = record.get("members") if isinstance(record.get("members"), list) else []
-            return {"name": name, "sha256": case_module.file_hash(path), "path": path,
-                    "members": [_s(m, 100) for m in members if isinstance(m, str) and _s(m, 100)][:MEMBERS_CAP]}
+            return {"name": name, "sha256": case_module.file_hash(path), "path": path}
     return None
 
 
@@ -286,7 +285,7 @@ def build(case, loop, step, doc, made_at):
     data = {"schema": BRIEF, "id": "brf-" + sha256([case.id, step.id, made_at, doc.sha256])[:12], "case": case.id, "step": step.id, "role": role, "shape": shape,
             "made_at": made_at, "ask": _ask(case, step), "document": {"name": doc.name, "sha256": doc.sha256}, "owed": entries, "may_decide": may,
             "restraints": restraints, "rules": _rules(loop, step), "loadout": {"name": held["name"], "sha256": held["sha256"]} if held else None,
-            "members": held["members"] if held and shape in ("curated-swarm", "graph") else [], "group": group, "files": []}
+            "group": group, "files": []}
     files.update(ADAPTERS[shape].files(data))
     blobs = {name: (text if isinstance(text, bytes) else text.encode("utf-8")) for name, text in files.items()}
     data["files"] = [{"name": n, "sha256": sha256_bytes(blobs[n])} for n in sorted(blobs)]

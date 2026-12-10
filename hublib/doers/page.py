@@ -82,20 +82,12 @@ def back(data):
             "or with another hash than the one given, is refused with the reason. A file that is on no form is kept and listed for a person to place."]
 
 
-def members(data):
-    """The old stand-in reading: the `members` list a kit of the loadout names, said where no group record is used."""
-    group = data.get("group")
-    why = "this step names no group (`doer.group`)" if group is None else f"the group `{group['id']}` is not among the loadout inputs"
-    if not data["members"]:
-        return [f"{why}: the loadout names no members for this group."]
-    return [f"{why}, so the members the loadout's kit lists are shown:", *_bullets([f"`{m}`" for m in data["members"]])]
-
-
 def group(data, whole):
     """The part "The group": what the group record says, then `whole` (the shape's own sentence about who hands back)."""
     held = data.get("group")
     if held is None or not held["found"]:
-        return [*members(data), whole]
+        why = "this step names no group (`doer.group`)" if held is None else f"the group `{held['id']}` is not among the loadout inputs"
+        return [f"{why}.", whole]
     lines = [f"{held['title'] or held['id']} (`{held['id']}`)", f"Type: {held['type'] or 'not stated'}", f"Purpose: {held['purpose'] or 'not stated'}",
              f"Lead: `{held['lead']}`" if held["lead"] else "Lead: none named"]
     for m in held["members"]:

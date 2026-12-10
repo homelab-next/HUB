@@ -223,7 +223,7 @@ class Brief(unittest.TestCase):
                 self.assertEqual("## The group" in text, shape in ("curated-swarm", "graph"))
                 self.assertEqual("ONE set of records" in text, shape in ("curated-swarm", "graph"))
 
-    def test_a_loadout_record_of_LOADOUT_names_the_kit_of_a_role_and_a_standin_names_members(self):
+    def test_a_loadout_record_of_LOADOUT_names_the_kit_of_a_role(self):
         real = REPO.parent / "LOADOUT" / "loadoutlib" / "data" / "examples" / "records" / "role.evidence-clerk@1.json"
         s = Doing(self, role="evidence-clerk", shape="curated-swarm")
         text = real.read_text(encoding="utf-8") if real.is_file() else json.dumps({
@@ -233,19 +233,17 @@ class Brief(unittest.TestCase):
         data = s.brief()["data"]["brief"]
         self.assertEqual(data["loadout"]["name"], "role.evidence-clerk.json")
         self.assertRegex(data["loadout"]["sha256"], r"^[0-9a-f]{64}$")
-        self.assertEqual(data["members"], [])                                     # LOADOUT's role record names no members
         folder = s.case / "briefs" / "only_20261212T100000Z"
         self.assertEqual((folder / "copies" / "role.evidence-clerk.json").read_bytes(), (s.case / "inputs" / "loadout" / "role.evidence-clerk.json").read_bytes())
-        self.assertIn("the loadout names no members for this group.", (folder / "brief.md").read_text(encoding="utf-8"))
-        # a stand-in: the kit of a role may carry a `members` list of its own; it is still read where the step names no group
+        # a bare `members` list in a loadout kit is not used: the step names no group
         t = Doing(self, role="response-group", shape="curated-swarm")
         kit = {"schema": "loadout-kit/1", "library": "loadout", "role": "role.response-group", "members": ["role.triage-analyst", "role.evidence-clerk"]}
         write(t.case / "inputs" / "loadout", "kit.json", kit)
         data = t.brief()["data"]["brief"]
-        self.assertEqual(data["members"], ["role.triage-analyst", "role.evidence-clerk"])
+        self.assertNotIn("members", data)
         self.assertIsNone(data["group"])
         text = (t.case / "briefs" / "only_20261212T100000Z" / "brief.md").read_text(encoding="utf-8")
-        self.assertIn("`role.evidence-clerk`", text)
+        self.assertNotIn("`role.evidence-clerk`", text)
         self.assertIn("this step names no group (`doer.group`)", text)
 
     def swarm(self, group="group.sweep-cell", **files):
@@ -269,7 +267,6 @@ class Brief(unittest.TestCase):
         self.assertIn("- `role.evidence-clerk`, count 4: Each takes a slice of the list. | Kit: no kit for this member was handed in", part)
         self.assertEqual(part.count("grants nothing"), 1)
         self.assertIn("ONE set of records", part)
-        self.assertEqual(data["members"], [])
         self.assertEqual(data["files"] and any(f["name"] == "copies/group.sweep-cell.toml" for f in data["files"]), True)
 
     def test_a_group_kit_carries_the_members_kits_and_says_which_are_not_yet_held(self):
@@ -287,16 +284,15 @@ class Brief(unittest.TestCase):
         self.assertIn("persona A calm one: Speaks plainly.", part)
         self.assertIn("Kit: not yet in this loadout", part)
 
-    def test_no_group_or_an_unknown_group_is_said_in_one_line_and_the_old_reading_stays(self):
+    def test_no_group_or_an_unknown_group_is_said_in_one_line(self):
         _, data, text = self.swarm(group=None)
         self.assertIsNone(data["group"])
-        self.assertEqual(data["members"], [])
-        self.assertIn("this step names no group (`doer.group`): the loadout names no members for this group.", text)
+        self.assertIn("this step names no group (`doer.group`).", text)
         _, data, text = self.swarm(group="group.nowhere", **{"group.sweep-cell.toml": SWEEP_CELL})
         self.assertEqual(data["group"]["id"], "group.nowhere")
         self.assertFalse(data["group"]["found"])
         self.assertEqual(data["group"]["members"], [])
-        self.assertIn("the group `group.nowhere` is not among the loadout inputs: the loadout names no members for this group.", text)
+        self.assertIn("the group `group.nowhere` is not among the loadout inputs.", text)
 
     def test_every_text_of_a_group_record_is_one_printable_line_and_the_same_inputs_give_the_same_bytes(self):
         bad = SWEEP_CELL.replace('title = "Sweep cell"', 'title = "Sweep\\u001b[31m cell\\nSECOND"').replace("Each takes a slice of the list.", "ok\\r\\n## Forged")

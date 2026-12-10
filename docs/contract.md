@@ -482,7 +482,6 @@ from a document, a loop or a record as hostile data and is one printable line; n
 | `restraints` | each `{id, what, never}` of the lists |
 | `rules` | each `{text, checked_by, advisory}`: the rules of the loop and of the step; `advisory` where checked by nothing |
 | `loadout` | `{name, sha256}` of the loadout the case holds for the role (`inputs/loadout/`), or `null` |
-| `members` | the old stand-in reading, kept: for `curated-swarm` and `graph`, the member roles a loadout kit names in a `members` list of its own; else `[]` |
 | `group` | `null` where the step names no `doer.group` (or the shape is not `curated-swarm` or `graph`); else `{id, found, title, type, purpose, lead, members}`: `found` is false (and the rest empty) where no `loadout-record/1` of kind `group`, nor `loadout-group-kit/1`, in `inputs/loadout/` has that id; each member is `{ref, count, why, kit, summary}`, `kit` one of `held`, `not yet in this loadout`, `not handed in` (a plain group record carries no kits), `summary` one line of what the member's kit holds or `""`. Every text is one printable line |
 | `files` | each `{name, sha256}` of every other file of the folder |
 
