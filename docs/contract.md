@@ -510,7 +510,7 @@ data and is one printable line; no path of the machine and no clock time but the
 
 `schema`, `id` (`req-` and twelve digits of `sha256`), `case`, `kind` (`launch` or `action`), `word` (what an entry's `change` must equal), `verb` (`start`, `do`,
 `undo`), `step`, `adapter` (`{name, kind, version, describe_sha256}`), `doer` (`{role, shape, group}` or null), `brief` (`{id, folder}` or null), `action` (`{id,
-loadout, effect, reversible, gate, label, named}` or null), `for`, `by`, `as_role`, `role_is` (one of three phrases), `reason`, `evidence`, `params`, `inputs`
+loadout, action_effect, reversible, gate, label, named}` or null), `for`, `by`, `as_role`, `role_is` (one of three phrases), `reason`, `evidence`, `params`, `inputs`
 (each `{name, path, kind, sha256}`), `made_at`, `sha256` (of every other key but `id`).
 
 ### `hub-exec/1`
@@ -538,5 +538,5 @@ answer not usable, and the state recorded is `not known: the adapter may have ru
 
 ### What the doer records gain
 
-`hub-brief/1` gains `may_act`: each `{action, effect, reversible, gate, verdict, entry, level, tell}` for an action of the kit of the brief's role (`[]` with no kit); a brief
+`hub-brief/1` gains `may_act`: each `{action, action_effect, reversible, gate, verdict, entry, level, tell}` for an action of the kit of the brief's role (`[]` with no kit); a brief
 that has no such key is still read. `hub-back/1` gains `launch` (the `exe-` id) where the take-back was made with `hub doer back --launch`; the key is absent otherwise.

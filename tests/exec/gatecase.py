@@ -48,7 +48,7 @@ def passing_action():
     return {"at": AT, "unreviewed": 5,
             "request": {"made_at": REQ_AT, "by": "model:helper", "as_role": "incident-responder", "reason": "an intruder is active",
                         "adapter": {"name": "containment", "kind": "act", "version": "1.0", "describe_sha256": make.H},
-                        "action": {"id": ACTION, "loadout": {"name": "kit.toml", "sha256": make.H2}, "effect": "changes", "reversible": True, "gate": "none",
+                        "action": {"id": ACTION, "loadout": {"name": "kit.toml", "sha256": make.H2}, "action_effect": "changes", "reversible": True, "gate": "none",
                                    "label": "approved-stated", "named": True}},
             "list": actions(), "levels": [level()], "decisions": [decision()], "loop": {"automation_mode": "semi", "gate": None},
             "adapter": {"found": True, "usable": True, "describe_sha256": make.H, "shapes": [], "actions": [ACTION], "verbs": ["describe", "do", "undo"]},

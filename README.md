@@ -58,11 +58,11 @@ hub exec adapters   # the table of adapters (--adapters FILE): none is listed he
 hub exec launch examples/cases/demo --made-at 2026-12-09T09:00:00Z --dry-run   # exit 1: no launcher is listed; a dry run starts nothing and writes nothing
 hub exec act examples/cases/demo --action action.isolate-workstation --reason "an intruder is active" --by model:helper --as-role incident-responder --made-at 2026-12-09T09:00:00Z --dry-run   # exit 1
 hub exec launch examples/cases/exec-demo --made-at 2026-12-13T12:00:00Z --adapters examples/adapters/adapters.toml --dry-run   # a dry run starts nothing and writes nothing
-hub exec run examples/cases/exec-demo req-e12f93d783b6 --made-at 2026-12-13T12:00:00Z --adapters examples/adapters/adapters.toml --dry-run
+hub exec run examples/cases/exec-demo req-bfe0d2f79cb0 --made-at 2026-12-13T12:00:00Z --adapters examples/adapters/adapters.toml --dry-run
 hub exec status examples/cases/exec-demo exe-8c18522afdbe
 hub exec stop examples/cases/exec-demo exe-8c18522afdbe --made-at 2026-12-13T12:00:00Z --by person:owner --adapters examples/adapters/adapters.toml --dry-run
-hub exec who examples/cases/exec-demo req-e12f93d783b6
-hub exec form examples/cases/exec-demo req-e12f93d783b6
+hub exec who examples/cases/exec-demo req-bfe0d2f79cb0
+hub exec form examples/cases/exec-demo req-bfe0d2f79cb0
 hub exec replay examples/cases/exec-demo --dry-run
 hub doer brief examples/cases/demo --made-at 2026-12-09T09:00:00Z --dry-run   # exit 3: nothing is owed yet
 hub doer back examples/cases/demo examples/loops --made-at 2026-12-09T09:00:00Z --dry-run   # exit 3

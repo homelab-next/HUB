@@ -119,11 +119,11 @@ def _loadout_reason(request):
         return "nothing in the case describes this action for this role: unknown is read as destructive"
     if a["label"] != "approved-stated":
         return f"the kit does not call the action approved-stated (it says {_line(a['label'], 60) or 'nothing'})"
-    if a["effect"] == "changes":
+    if a["action_effect"] == "changes":
         if a["reversible"] is not True:
             return "the action changes things and the kit does not say it is reversible"
-    elif a["effect"] != "read-only":
-        return f"the action's effect is {_line(a['effect'], 60) or 'not stated'}: a delegate does not do it"
+    elif a["action_effect"] != "read-only":
+        return f"the action's effect is {_line(a['action_effect'], 60) or 'not stated'}: a delegate does not do it"
     if a["gate"] not in LEVEL_WORDS:
         return f"the action's gate is {_line(a['gate'], 60) or 'not stated'}: a person decides"
     return None
@@ -250,7 +250,7 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
         out["level"], _ = spine.level_in_force(listing.value, [f.value for f in facts.levels], at)
     out["loop_mode"] = facts.loop_words(request["step"])[0] if request["kind"] == "launch" else None
     if request["kind"] == "action":
-        out["loadout"] = {k: request["action"][k] for k in ("effect", "reversible", "gate", "label", "named")}
+        out["loadout"] = {k: request["action"][k] for k in ("action_effect", "reversible", "gate", "label", "named")}
     read, persons, delegates = [], [], []                                                                          # E5
     for decision, digest in facts.decisions:
         about = decision["about"]

@@ -178,7 +178,7 @@ class Act(unittest.TestCase):
         request = said["data"]["request"]
         self.assertEqual(xr.problems(request), [])
         self.assertEqual(request["action"], {"id": "action.isolate-workstation", "loadout": {"name": "kit.json", "sha256": request["inputs"][0]["sha256"]},
-                                             "effect": "changes", "reversible": True, "gate": "approve", "label": "approved-stated", "named": True})
+                                             "action_effect": "changes", "reversible": True, "gate": "approve", "label": "approved-stated", "named": True})
         self.assertEqual((request["kind"], request["verb"], request["word"], request["step"], request["for"]), ("action", "do", "action.isolate-workstation", None, None))
         self.assertEqual((request["by"], request["as_role"], request["reason"], request["evidence"], request["params"]),
                          ("model:helper", "incident-responder", "an intruder is active", ["a" * 64, "ticket:T-1"], {"host": "ws-01", "note": "one line"}))
@@ -193,20 +193,20 @@ class Act(unittest.TestCase):
     def test_an_undo_is_the_same_action_with_its_own_word_and_is_read_from_its_row(self):
         s = Scene(self)
         request = self.act(s, "--undo")[1]["data"]["request"]
-        self.assertEqual((request["word"], request["verb"], request["action"]["id"], request["action"]["effect"]), ("action.isolate-workstation:undo", "undo", "action.isolate-workstation", "changes"))
+        self.assertEqual((request["word"], request["verb"], request["action"]["id"], request["action"]["action_effect"]), ("action.isolate-workstation:undo", "undo", "action.isolate-workstation", "changes"))
         self.assertEqual(xr.problems(request), [])
 
     def test_no_kit_an_unnamed_action_and_a_role_record_are_read_the_cautious_way(self):
         s = Scene(self)
         a = self.act(s, kit=None)[1]["data"]["request"]["action"]
-        self.assertEqual(a, {"id": "action.isolate-workstation", "loadout": None, "effect": None, "reversible": None, "gate": None, "label": None, "named": None})
+        self.assertEqual(a, {"id": "action.isolate-workstation", "loadout": None, "action_effect": None, "reversible": None, "gate": None, "label": None, "named": None})
         s = Scene(self)
         write(s.case / "inputs" / "loadout", "role.json", ROLE_ONLY)
         a = self.act(s, kit=None)[1]["data"]["request"]["action"]
-        self.assertEqual((a["named"], a["effect"], a["label"], a["loadout"]["name"]), (True, None, None, "role.json"))
+        self.assertEqual((a["named"], a["action_effect"], a["label"], a["loadout"]["name"]), (True, None, None, "role.json"))
         s = Scene(self)
         a = self.act(s, kit={**KIT, "actions": []})[1]["data"]["request"]["action"]
-        self.assertEqual((a["named"], a["effect"], a["reversible"]), (False, None, None))
+        self.assertEqual((a["named"], a["action_effect"], a["reversible"]), (False, None, None))
         s = Scene(self)
         kit = {**KIT, "actions": [{"id": "action.isolate-workstation", "state": "draft\nx", "action_effect": "changes", "reversible": "unknown"}]}
         a = self.act(s, kit=kit)[1]["data"]["request"]["action"]

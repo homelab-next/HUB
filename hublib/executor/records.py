@@ -142,7 +142,7 @@ def _ref(v):
 ADAPTER_REF = _table({"name": _tok(60), "kind": _words("launch", "act"), "version": _null(_line(0, 60)), "describe_sha256": _null(_hex)})
 DOER = _table({"role": _line(1, 100), "shape": _words(*LOOP_SHAPES), "group": _null(_line(1, 100))})
 BRIEF = _table({"id": _tok(), "folder": _pat(RELATIVE, "a folder of the case")})
-ACTION = _table({"id": _tok(), "loadout": _null(_table({"name": _tok(), "sha256": _hex})), "effect": _null(_line(1, 60)), "reversible": _null(_bool),
+ACTION = _table({"id": _tok(), "loadout": _null(_table({"name": _tok(), "sha256": _hex})), "action_effect": _null(_line(1, 60)), "reversible": _null(_bool),
                  "gate": _null(_line(1, 60)), "label": _null(_line(1, 60)), "named": _null(_bool)})
 INPUT = _table({"name": _line(1, 200), "path": _pat(RELATIVE, "a path inside the case"), "kind": _tok(60), "sha256": _hex})
 
@@ -203,7 +203,7 @@ GATE = _table({"verdict": _words("go"), "passed_by": _words("a person", "an entr
                                           "passes": _bool, "reason": _line(1, 400)}), CAPS["decisions"]),
                "entry": _null(_tok()), "list": _null(_ref), "level": _null(_line(1, 100)), "level_record": _null(_ref), "tell": _null(_words("now", "after")),
                "loop_mode": _null(_line(1, 100)),
-               "loadout": _null(_table({"effect": _null(_line(1, 60)), "reversible": _null(_bool), "gate": _null(_line(1, 60)),
+               "loadout": _null(_table({"action_effect": _null(_line(1, 60)), "reversible": _null(_bool), "gate": _null(_line(1, 60)),
                                         "label": _null(_line(1, 60)), "named": _null(_bool)}))})
 TOLD = _table({"when": _words("now", "after", "not told: a person decided"),
                "notices": _list(_table({"id": _pat(NOTICE_ID, "ntc- and twelve hex digits and -before or -after"), "sha256": _hex,

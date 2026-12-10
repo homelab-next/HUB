@@ -41,7 +41,7 @@ class Gate(unittest.TestCase):
                          ("an entry", "ACT-BG-01", "emergency", "now", "ACTIONS-0002", "LEVEL-0002"))
         self.assertEqual(out["decisions"][0]["by_is"], "a stated claim, not authenticated")
         self.assertTrue(out["decisions"][0]["passes"])
-        self.assertEqual(out["loadout"], {"effect": "changes", "reversible": True, "gate": "none", "label": "approved-stated", "named": True})
+        self.assertEqual(out["loadout"], {"action_effect": "changes", "reversible": True, "gate": "none", "label": "approved-stated", "named": True})
 
     def test_with_no_list_every_request_asks_a_person_and_a_person_still_goes(self):
         s = g.passing_action()
@@ -59,7 +59,7 @@ class Gate(unittest.TestCase):
         s["decisions"] = [g.decision(by="person:owner")]
         s["levels"] = [g.level("routine")]
         s["list"] = g.actions(action=[], restraint=[{"id": "R", "what": "never", "library": "*", "never": True, "checked_by": "nothing"}])
-        s["request"] = {"action": {"id": g.ACTION, "loadout": None, "effect": "destructive", "reversible": False, "gate": "approve", "label": "draft", "named": False}}
+        s["request"] = {"action": {"id": g.ACTION, "loadout": None, "action_effect": "destructive", "reversible": False, "gate": "approve", "label": "draft", "named": False}}
         self.check(self.verdict(s), "go", "E6", "a person decided")
 
     def test_a_restraint_overrides_every_entry(self):
@@ -234,8 +234,8 @@ class Gate(unittest.TestCase):
         cases = [({"named": False}, "nothing in the case describes this action for this role: unknown is read as destructive"),
                  ({"named": None}, "nothing in the case describes this action for this role: unknown is read as destructive"),
                  ({"label": "draft"}, "the kit does not call the action approved-stated (it says draft)"), ({"label": None}, "the kit does not call the action approved-stated (it says nothing)"),
-                 ({"effect": "destructive"}, "the action's effect is destructive: a delegate does not do it"), ({"effect": None}, "the action's effect is not stated: a delegate does not do it"),
-                 ({"effect": "unknown-word"}, "the action's effect is unknown-word: a delegate does not do it"),
+                 ({"action_effect": "destructive"}, "the action's effect is destructive: a delegate does not do it"), ({"action_effect": None}, "the action's effect is not stated: a delegate does not do it"),
+                 ({"action_effect": "unknown-word"}, "the action's effect is unknown-word: a delegate does not do it"),
                  ({"reversible": False}, "the action changes things and the kit does not say it is reversible"), ({"reversible": None}, "the action changes things and the kit does not say it is reversible"),
                  ({"gate": "two-person"}, "the action's gate is two-person: a person decides"), ({"gate": None}, "the action's gate is not stated: a person decides")]
         for over, reason in cases:
@@ -243,7 +243,7 @@ class Gate(unittest.TestCase):
                 s = g.passing_action()
                 s["request"] = {"action": {**base, **over}}
                 self.check(self.verdict(s), ASK, "E6", reason)
-        for over in ({"effect": "read-only", "reversible": None}, {"effect": "read-only", "reversible": False, "gate": "approve"}, {"gate": "approve"}):
+        for over in ({"action_effect": "read-only", "reversible": None}, {"action_effect": "read-only", "reversible": False, "gate": "approve"}, {"gate": "approve"}):
             with self.subTest(over):
                 s = g.passing_action()
                 s["request"] = {"action": {**base, **over}}

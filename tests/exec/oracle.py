@@ -196,10 +196,10 @@ class Case:
 def loadout_ok(a):
     if a["named"] is not True or a["label"] != "approved-stated":
         return False
-    if a["effect"] == "changes":
+    if a["action_effect"] == "changes":
         if a["reversible"] is not True:
             return False
-    elif a["effect"] != "read-only":
+    elif a["action_effect"] != "read-only":
         return False
     return a["gate"] in ("none", "approve")
 

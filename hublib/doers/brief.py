@@ -216,7 +216,7 @@ def _may(case, doc, role, ids):
 
 
 def _may_act(case, role, made_at):
-    """[{action, effect, reversible, gate, verdict, entry, level, tell}] for each action of the kit of the brief's role (docs/executor.md, section 9): what
+    """[{action, action_effect, reversible, gate, verdict, entry, level, tell}] for each action of the kit of the brief's role (docs/executor.md, section 9): what
     the gate would answer the role now (`may run under <entry>`, or `asks a person: <why>`). A kit is LOADOUT's words, read the cautious way; with no kit,
     `[]`. Nothing is started and nothing is asked of an adapter: the request is a provisional one, judged at `made_at`."""
     held = find_loadout(case, role)
@@ -237,7 +237,7 @@ def _may_act(case, role, made_at):
         who = gate_module.who(request, facts, made_at, gate_module.BRAKE_DEFAULT)
         may = [m for m in who["may"] if m["role"] in ("*", role) and m["decision"] == "accept"]
         action = request["action"]
-        row = {"action": ident, "effect": action["effect"], "reversible": action["reversible"], "gate": action["gate"]}
+        row = {"action": ident, "action_effect": action["action_effect"], "reversible": action["reversible"], "gate": action["gate"]}
         if may:
             row.update(verdict=f"may run under {_s(may[0]['entry'], 60)}", entry=_s(may[0]["entry"], 60), level=_s(who["level"], 60) if who["level"] else None, tell=may[0]["tell"])
         else:

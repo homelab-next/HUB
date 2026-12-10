@@ -1,6 +1,6 @@
 {
  "action": {
-  "effect": "changes",
+  "action_effect": "changes",
   "gate": "none",
   "id": "action.isolate-workstation",
   "label": "approved-stated",
@@ -26,7 +26,7 @@
   "ticket:INC-1"
  ],
  "for": null,
- "id": "req-e12f93d783b6",
+ "id": "req-bfe0d2f79cb0",
  "inputs": [
   {
    "kind": "loadout",
@@ -43,7 +43,7 @@
  "reason": "an intruder is active on ws-01",
  "role_is": "a stated claim, not checked",
  "schema": "hub-exec-request/1",
- "sha256": "e12f93d783b64f6fa3f9cdc18c91cb1d7ecad717ebceaf0080832088df82ed3b",
+ "sha256": "bfe0d2f79cb0baededc4c45981d401bf295e8931362541b5f789de4895a76956",
  "step": null,
  "verb": "do",
  "word": "action.isolate-workstation"

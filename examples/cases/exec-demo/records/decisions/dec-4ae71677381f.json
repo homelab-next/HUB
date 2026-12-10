@@ -1,14 +1,14 @@
 {
  "about": {
-  "item": "req-e12f93d783b6",
-  "item_sha256": "e12f93d783b64f6fa3f9cdc18c91cb1d7ecad717ebceaf0080832088df82ed3b",
+  "item": "req-bfe0d2f79cb0",
+  "item_sha256": "bfe0d2f79cb0baededc4c45981d401bf295e8931362541b5f789de4895a76956",
   "library": "hub"
  },
  "as_role": "incident-responder",
  "by": "model:helper",
  "decision": "accept",
- "id": "dec-2f3c12c42595",
- "made_at": "2026-12-13T10:10:00Z",
+ "id": "dec-4ae71677381f",
+ "made_at": "2026-12-13T10:00:00Z",
  "origin": "delegated",
  "reason": "asked by the caller under ACT-BG-01, named by the caller",
  "schema": "phase-decision/1",
@@ -16,6 +16,6 @@
   "actions": "ACTIONS-0002",
   "actions_sha256": "b9411172947b1fa12508acf0296adf7d35f0681b5c69fb933a8165b3bb759856",
   "entry": "ACT-BG-01",
-  "level": "emergency"
+  "level": "routine"
  }
 }

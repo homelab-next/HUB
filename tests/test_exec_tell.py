@@ -215,7 +215,7 @@ class Surfaces(unittest.TestCase):
         rows = {r["action"]: r for r in data["may_act"]}
         self.assertEqual(sorted(rows), [ACTION])
         self.assertTrue(rows[ACTION]["verdict"].startswith("asks a person"), rows)
-        self.assertEqual((rows[ACTION]["effect"], rows[ACTION]["reversible"], rows[ACTION]["gate"]), ("changes", True, "none"))
+        self.assertEqual((rows[ACTION]["action_effect"], rows[ACTION]["reversible"], rows[ACTION]["gate"]), ("changes", True, "none"))
         page = (s.case / "briefs" / "only_20261212T100000Z" / "brief.md").read_text(encoding="utf-8")
         self.assertIn("## Acting on a real system", page)
         self.assertLess(page.index("## What you may decide yourself"), page.index("## Acting on a real system"))

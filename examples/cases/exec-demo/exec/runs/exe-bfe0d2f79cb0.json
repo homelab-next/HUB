@@ -6,7 +6,7 @@
   "version": "1.0"
  },
  "answer": {
-  "file": "exec/answers/exe-e12f93d783b6.do.json",
+  "file": "exec/answers/exe-bfe0d2f79cb0.do.json",
   "handle": null,
   "note": "the stand-in touched nothing",
   "ok": true,
@@ -32,19 +32,19 @@
     "by": "model:helper",
     "by_is": "a stated claim, not authenticated",
     "decision": "accept",
-    "id": "dec-2f3c12c42595",
+    "id": "dec-0a21a1fb61cc",
     "passes": true,
     "reason": "allowed by ACT-BG-01 at level emergency",
-    "sha256": "984e45284a0d8afd46549228a6508a2b3702375a6e01fde26d90c7c40989e36b"
+    "sha256": "4a26cacf18a1cb14c94ddeec9dec9d48fc304701df96baae46c35ad85d79c850"
    },
    {
     "by": "model:helper",
     "by_is": "a stated claim, not authenticated",
     "decision": "accept",
-    "id": "dec-ad651b6e1cf7",
+    "id": "dec-4ae71677381f",
     "passes": false,
     "reason": "the level in force, routine, is below emergency, the lowest level the entry ACT-BG-01 allows",
-    "sha256": "5089f467d146e6af3c0e48e07fae8de644228ac05ec0d687083e4ba47726c30e"
+    "sha256": "0b75ff44078bac9bca3c23f716aed9ce83f273bc7655f073c29e08da47c19c32"
    }
   ],
   "entry": "ACT-BG-01",
@@ -58,7 +58,7 @@
    "sha256": "b9411172947b1fa12508acf0296adf7d35f0681b5c69fb933a8165b3bb759856"
   },
   "loadout": {
-   "effect": "changes",
+   "action_effect": "changes",
    "gate": "none",
    "label": "approved-stated",
    "named": true,
@@ -73,10 +73,10 @@
  "handed": [
   {
    "name": "request.json",
-   "sha256": "22578c74cf152f17b573fe5684a3382dd2885216f7588d610100a93b6626eb6c"
+   "sha256": "44d8bd2c6376438b8d4287413a1089c303673941698e44a87c859463263bfa70"
   }
  ],
- "id": "exe-e12f93d783b6",
+ "id": "exe-bfe0d2f79cb0",
  "kind": "action",
  "made_at": "2026-12-13T10:10:00Z",
  "notes": [],
@@ -84,15 +84,15 @@
   "kept": [
    {
     "name": "do.txt",
-    "path": "exec/out/exe-e12f93d783b6/do.txt",
+    "path": "exec/out/exe-bfe0d2f79cb0/do.txt",
     "sha256": "d23362d758e6eb5b8b1506c2e844e914d63e94f9e98883b07ff3e87826dd76f8"
    }
   ],
   "set_aside": []
  },
  "request": {
-  "id": "req-e12f93d783b6",
-  "sha256": "e12f93d783b64f6fa3f9cdc18c91cb1d7ecad717ebceaf0080832088df82ed3b"
+  "id": "req-bfe0d2f79cb0",
+  "sha256": "bfe0d2f79cb0baededc4c45981d401bf295e8931362541b5f789de4895a76956"
  },
  "schema": "hub-exec/1",
  "state": "done",
@@ -101,13 +101,13 @@
   "notices": [
    {
     "delivery": "delivered",
-    "id": "ntc-e12f93d783b6-before",
-    "sha256": "a8489e0389a68224af3fb1da8a43b305455056239afabbea85744bb15c6b1885"
+    "id": "ntc-bfe0d2f79cb0-before",
+    "sha256": "0f8b3f4f43ee8bc55af0902a52a5556a8f97f52523f2aac1ee02b5bd2a5c5e6d"
    },
    {
     "delivery": "delivered",
-    "id": "ntc-e12f93d783b6-after",
-    "sha256": "f387f6656dc8cf6b110499093c4df83dc7309e043a0d37e698e24172f0e0235c"
+    "id": "ntc-bfe0d2f79cb0-after",
+    "sha256": "2aab43182474f70f43867d618751c96930d32d7b0182def982fa242290c956e1"
    }
   ],
   "when": "now"

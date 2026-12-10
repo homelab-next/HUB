@@ -142,7 +142,7 @@ def _kit(case, role, action_id):
     A kit is a `loadout-kit/1`; its `actions` rows say `state`, `action_effect`, `gate`, `reversible`. A role record (no rows) names the action or not. With no
     kit for the role every word is null."""
     held = brief_module.find_loadout(case, role)
-    out = {"id": action_id, "loadout": None, "effect": None, "reversible": None, "gate": None, "label": None, "named": None}
+    out = {"id": action_id, "loadout": None, "action_effect": None, "reversible": None, "gate": None, "label": None, "named": None}
     if held is None:
         return out, []
     out["loadout"] = {"name": held["name"], "sha256": held["sha256"]}
@@ -155,7 +155,7 @@ def _kit(case, role, action_id):
         out["named"] = row is not None
         if row is not None:
             word = lambda key: row[key] if isinstance(row.get(key), str) and is_one_line(row[key], 60) and row[key] else None
-            out.update(effect=word("action_effect"), gate=word("gate"), label=word("state"))
+            out.update(action_effect=word("action_effect"), gate=word("gate"), label=word("state"))
             out["reversible"] = True if row.get("reversible") in (True, "true") else False if row.get("reversible") in (False, "false") else None
     else:
         out["named"] = action_id in [r for r in rows if isinstance(r, str)]
