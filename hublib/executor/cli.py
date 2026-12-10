@@ -7,7 +7,7 @@ from .. import case as case_module
 from ..canon import dumps, sha256_bytes
 from ..text import safe_id
 from .. import records as spine
-from . import adapters as adapters_module, delegate, gate as gate_module, request as request_module, store, table as table_module
+from . import adapters as adapters_module, delegate, gate as gate_module, request as request_module, run as run_module, store, table as table_module
 
 
 def add_parsers(sub, common, Parser):
@@ -22,12 +22,12 @@ def add_parsers(sub, common, Parser):
     asker.add_argument("--by", metavar="PRINCIPAL", help="a model or a persona that asks, and whose go the gate judges (a person files a decision instead)")
     asker.add_argument("--as-role", metavar="ROLE", help="the role the asker claims (a stated claim)")
     asker.add_argument("--entry", metavar="ACT-ID", help="the entry of the list of authorized actions the asker's go is made under")
-    launch = group.add_parser("launch", parents=[common, table, dry, asker], help="start the doer of a step through a launcher of the table (so far: --dry-run only)")
+    launch = group.add_parser("launch", parents=[common, table, dry, asker], help="start the doer of a step through a launcher of the table: ONE call of its `start`")
     launch.add_argument("case")
     launch.add_argument("--step")
     launch.add_argument("--adapter", metavar="NAME", help="the launcher to use, where several are listed")
     launch.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
-    act = group.add_parser("act", parents=[common, table, dry, asker], help="do one action of an action adapter (so far: --dry-run only)")
+    act = group.add_parser("act", parents=[common, table, dry, asker], help="do one action of an action adapter: ONE call of its `do` (or `undo`)")
     act.add_argument("case")
     act.add_argument("--action", required=True, metavar="ID")
     act.add_argument("--undo", action="store_true")
@@ -36,7 +36,13 @@ def add_parsers(sub, common, Parser):
     act.add_argument("--evidence", action="append", default=[], metavar="E", help="a hash or a locator (repeat)")
     act.add_argument("--for", dest="for_exe", metavar="EXE", help="the launch the asker works under")
     act.add_argument("--adapter", metavar="NAME", help="the action adapter; in a dry run the one that is asked (with several listed)")
+    act.add_argument("--copy-out", metavar="DIR", help="a folder that exists: the files the adapter handed back are copied there too")
     act.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
+    run = group.add_parser("run", parents=[common, table, dry, asker], help="judge a request that is filed and, on a go, run it: ONE call of the adapter's verb")
+    run.add_argument("case")
+    run.add_argument("request", help="a request's id in the case")
+    run.add_argument("--copy-out", metavar="DIR", help="a folder that exists: the files the adapter handed back are copied there too")
+    run.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
     who = group.add_parser("who", parents=[common], help="who may decide a request now: the owner always, and each entry that would allow a delegate")
     who.add_argument("case")
     who.add_argument("request", help="a request's id in the case, or a request file")
@@ -190,8 +196,31 @@ def case_time(case, request, facts):
     return max(times)
 
 
+def _described(table, adapter, case):
+    """{version, describe_sha256} of what `describe` answered, once; RequestError where it is not usable (a request is made from what it says)."""
+    got, digest = adapters_module.describe(adapter, run_module.describe_dir(table), run_module.places_of(case))
+    if not got.usable:
+        raise request_module.RequestError(1, f"the adapter {safe_id(adapter.name)} is not usable: {got.problem}", "nothing was started")
+    return {"version": got.answer["version"], "describe_sha256": digest}, got.answer
+
+
+def _actor(table, args, case):
+    """The action adapter of a real run: `--adapter NAME`, the only one listed, or the one of several that declares the action (`describe` of each, once)."""
+    if args.adapter is not None or len(table.of("act")) <= 1:
+        return request_module.acting(table, args.adapter)
+    found = []
+    for one in table.of("act"):
+        got, _ = adapters_module.describe(one, run_module.describe_dir(table), run_module.places_of(case))
+        if got.usable and args.action in got.answer["actions"]:
+            found.append(one)
+    if len(found) != 1:
+        raise request_module.RequestError(1 if not found else 2, f"{'no' if not found else 'more than one'} listed action adapter declares {safe_id(args.action)}: nothing is started")
+    return found[0]
+
+
 def make(args, full, table):
-    """(case, request, adapter, note): the request this call makes, or the note that says why there is none. Raises RequestError."""
+    """(case, request, adapter, note): the request this call makes, or the note that says why there is none. In a real run `describe` is called once
+    and the request names what it said. Raises RequestError."""
     case = case_module.Case.open(args.case)
     if not case_module.is_time(args.made_at):
         raise request_module.RequestError(2, "--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller: nothing here reads a clock")
@@ -201,17 +230,32 @@ def make(args, full, table):
         if step is not None and request_module.person_step(step):
             return case, None, None, f"nothing to launch: the doer of {safe_id(step.id)} is a person; whoever holds the brief hands it over"
         adapter = request_module.launcher(table, args.adapter, args.dry_run)
-        request, note = request_module.launch_request(case, loop, args.step, adapter, args.by, args.as_role, args.made_at)
+        described = None if args.dry_run else _described(table, adapter, case)[0]
+        request, note = request_module.launch_request(case, loop, args.step, adapter, args.by, args.as_role, args.made_at, described)
         return case, request, adapter, note
-    adapter = request_module.acting(table, args.adapter)
+    adapter = request_module.acting(table, args.adapter) if args.dry_run else _actor(table, args, case)
+    described = None if args.dry_run else _described(table, adapter, case)[0]
     request = request_module.action_request(case, args.action, args.undo, request_module.read_params(args.params), args.reason, args.evidence, args.for_exe,
-                                            args.by, args.as_role, adapter, args.made_at)
+                                            args.by, args.as_role, adapter, args.made_at, described)
     return case, request, adapter, None
+
+
+def real(case, request, table, args, full, as_json, fail, done):
+    """Judge the request and, on a go, run it. The exit code: 0 the adapter said ok, 1 refused or failed, 3 the request asks a person."""
+    try:
+        outcome = run_module.run(case, request, table, args, args.made_at, getattr(args, "copy_out", None))
+    except run_module.RunError as error:
+        return fail(full, "rejected" if error.code == 1 else "bad-input", error.lines[0], as_json, problems=error.lines[1:])
+    text = "".join(f"{l}\n" for l in outcome.lines)
+    if outcome.code == 1:
+        said = outcome.data["exec"]["problem"] if outcome.data.get("exec") and outcome.data["exec"].get("problem") else outcome.data["gate"]["reason"]
+        return fail(full, "rejected", f"not run or not done: {said}", as_json, problems=outcome.lines)
+    return done(full, {**outcome.data, "exit": outcome.code}, text, as_json, incomplete=outcome.code == 3)
 
 
 def run(args, full, as_json, fail, done):
     try:
-        table = load(args) if full not in ("exec who", "exec form") else table_module.NONE
+        table = load(args) if full not in ("exec who", "exec form", "exec replay") else table_module.NONE
         if full in ("exec launch", "exec act"):
             try:
                 case, request, adapter, note = make(args, full, table)
@@ -222,10 +266,19 @@ def run(args, full, as_json, fail, done):
             if request is None:
                 return done(full, {"request": None, "started": False, "why": note}, note + "\nnothing was started and nothing was written\n", as_json, incomplete=True)
             if not args.dry_run:
-                return fail(full, "bad-input", "this build starts nothing: give --dry-run (running is not built yet)", as_json)
+                return real(case, request, table, args, full, as_json, fail, done)
             answer, decision, dnote = judge(case, request, args, table)
             data, lines = dry_run(case, request, adapter, full, answer, decision, dnote)
             return done(full, data, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
+        if full == "exec run":
+            case = case_module.Case.open(args.case)
+            try:
+                found = find_request(case, args.request)
+                if args.dry_run:
+                    return dry_of_request(case, found, table, args, full, as_json, done)
+                return real(case, found, table, args, full, as_json, fail, done)
+            except request_module.RequestError as error:
+                return fail(full, "rejected" if error.code == 1 else "bad-input", error.lines[0], as_json, problems=error.lines[1:])
         if full in ("exec who", "exec form"):
             case = case_module.Case.open(args.case)
             try:
@@ -242,6 +295,18 @@ def run(args, full, as_json, fail, done):
     except table_module.TableError as error:
         return fail(full, "bad-input", error.problems[0], as_json, problems=error.problems[1:])
     raise ValueError(full)
+
+
+def dry_of_request(case, request, table, args, full, as_json, done):
+    """`hub exec run CASE REQ --dry-run`: the verdict and what would be handed; nothing is started and nothing is written, not even `describe`."""
+    adapter = table.find(request["adapter"]["kind"], request["adapter"]["name"])
+    if adapter is None:
+        return done(full, {"dry_run": True, "request": request, "gate": None, "started": False}, f"dry run: the adapter {safe_id(request['adapter']['name'])} is not in the table of adapters: nothing could be started\n", as_json, incomplete=True)
+    if not case_module.is_time(args.made_at):
+        raise request_module.RequestError(2, "--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller")
+    answer, decision, dnote = judge(case, request, args, table)
+    data, lines = dry_run(case, request, adapter, full, answer, decision, dnote)
+    return done(full, data, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
 
 
 def who_or_form(case, args, full, as_json, fail, done):

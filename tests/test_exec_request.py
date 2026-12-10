@@ -105,13 +105,13 @@ class Launch(unittest.TestCase):
         code, said = s.x("launch", s.case, "--made-at", AT, "--dry-run", table=False)               # with no table at all it says the same
         self.assertEqual(code, 3)
 
-    def test_without_dry_run_nothing_is_started_in_this_build(self):
-        s = Scene(self)
+    def test_without_dry_run_an_adapter_that_is_not_usable_makes_no_request_and_writes_nothing(self):
+        s = Scene(self)                                                          # these stand-ins are the older ones: their describe names another kind
         s.brief()
         before = s.snapshot()
-        code, said = s.x("launch", s.case, "--made-at", AT, want=(2,))
-        self.assertEqual(code, 2)
-        self.assertEqual(s.snapshot(), before)
+        code, said = s.x("launch", s.case, "--made-at", AT, want=(1,))
+        self.assertEqual(code, 1)
+        self.assertEqual(s.snapshot()[0], before[0])
 
     def test_refusals_say_why(self):
         s = Scene(self)

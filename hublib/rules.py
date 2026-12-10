@@ -7,7 +7,7 @@ from . import loop as loop_module, records
 from .text import shown
 
 # the names of the checks this hub has, and nothing else
-CHECKS = ("hub orient", "hub decide check", "hub loop next", "hub loop run", "hub loop step", "hub loop reader", "hub case replay", "hub record check", "hub doer back", "hub exec gate")
+CHECKS = ("hub orient", "hub decide check", "hub loop next", "hub loop run", "hub loop step", "hub loop reader", "hub case replay", "hub record check", "hub doer back", "hub exec gate", "hub exec run")
 NOTHING = "nothing"
 
 # what enforces each key of a loop step today

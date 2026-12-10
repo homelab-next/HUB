@@ -68,9 +68,9 @@ doer = { role = "operator", shape = "person" }
 class Doing(Scene):
     """The scene of tests/test_orient.py with a run record, so the loop stands at the step `only`, which owes the outcomes of its three steps."""
 
-    def __init__(self, test, role="operator", shape="person", group=None):
+    def __init__(self, test, role="operator", shape="person", group=None, extra=""):
         super().__init__(test, loop_extra="", goals=None)
-        loop = write(self.work, "loop2.toml", LOOP % ("", role, shape, f', group = "{group}"' if group else ""))
+        loop = write(self.work, "loop2.toml", LOOP % (extra, role, shape, f', group = "{group}"' if group else ""))
         store = self.work / "store2"
         store.mkdir()
         code, _, err = inproc(["case", "new", "--store", store, "--id", "C-1", "--loop", loop, "--opened-at", OPENED])

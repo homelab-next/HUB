@@ -50,10 +50,26 @@ def run_of(case, exe_id):
     return next((r for _, r in runs(case) if r["id"] == exe_id), None)
 
 
-def ended(case, execution):
-    """Whether a launch has ended: an event says so, or its own state is not `started` (docs/executor.md, section 6)."""
+def ended(case, execution, at=None):
+    """Whether a launch has ended: an event says so, or its own state is not `started` (docs/executor.md, section 6). With `at`, only the events made
+    at or before that time are read (a replay asks as things stood when the execution ran)."""
     if execution["kind"] != "launch":
         return True
     if execution["state"] != "started":
         return True
-    return any(e["exec"]["id"] == execution["id"] and e["ended"] for _, e in events(case))
+    return any(e["exec"]["id"] == execution["id"] and e["ended"] and (at is None or e["made_at"] <= at) for _, e in events(case))
+
+
+def events_of(case, exe_id):
+    """[(name, event)] of the events of one launch, in the order of `seq`."""
+    return sorted(((n, e) for n, e in events(case) if e["exec"]["id"] == exe_id), key=lambda r: r[1]["seq"])
+
+
+def store_root(case):
+    """The store a case lives in: `<store>/cases/<id>/` makes `<store>`; a case anywhere else makes its own parent the store."""
+    return case.root.parent.parent if case.root.parent.name == "cases" else case.root.parent
+
+
+def work_folder(case, exe_id):
+    """`<store>/work/<case id>/<exe id>/`: outside the case, made new by the hub and never deleted by it."""
+    return store_root(case) / "work" / case.meta["id"] / exe_id

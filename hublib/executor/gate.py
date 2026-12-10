@@ -170,7 +170,7 @@ def passes(decision, digest, request, facts, at, unreviewed):
             refs = [m.get("ref") for m in found["data"].get("members", []) if isinstance(m, dict)] if found else []
         if decision.get("as_role") != doer["role"] and decision.get("as_role") not in refs:
             return False, "the role claimed is not the role the doer was launched in", entry
-        if store.ended(facts.case, run):
+        if store.ended(facts.case, run, at):
             return False, "the launch has ended", entry
     if unreviewed and waiting_for_review(facts, entry["id"]) >= unreviewed:
         return False, f"{unreviewed} or more executions under {_line(entry['id'], 60)} wait for a review by a person: the next asks a person", entry
@@ -208,7 +208,7 @@ def who(request, facts, at, unreviewed):
     return out
 
 
-def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=None):
+def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=None, claims=None):
     """The answer of the gate: {verdict, rule, reason, ...} for a request at the time `at`. `adapter` is what the caller learned of the adapter by
     `describe` (`{found, usable, describe_sha256, shapes, actions, verbs}`), or None where nothing was asked (a dry run: E2 is `not checked`).
     `unreviewed` is `limits.unreviewed` of the table (0: no brake)."""
@@ -241,7 +241,7 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
                 return end("refuse", "E2", f"the adapter does not declare the action {_line(request['action']['id'], 100)}")
             if request["verb"] == "undo" and "undo" not in adapter.get("verbs", []):
                 return end("refuse", "E2", "the adapter has no undo verb")
-    if request["id"] in store.claims(case):                                                                       # E3
+    if request["id"] in (store.claims(case) if claims is None else claims):                                       # E3
         return end("refuse", "E3", "this request was already run, or is being run")
     listing, record = facts.list_in_force, facts.level_record
     if at < request["made_at"] or (listing is not None and at < listing.value["made_at"]) or (record is not None and at < record.value["made_at"]):   # E4
