@@ -238,7 +238,13 @@ def _run(args, as_json):
         if record is None:
             return _fail(full, "rejected", "the file holds no readable record", as_json, problems=notes)
         from . import orient, progress
+        from .executor import records as executor_records
         own = {progress.PROGRESS: progress.problems, orient.ORIENT: orient.problems}
+        if executor_records.own(record):
+            problems = executor_records.problems(record)
+            if problems:
+                return _fail(full, "rejected", "the record fails its checks", as_json, problems=problems)
+            return _done(full, {"schema": record["schema"], "sha256": records.sha256_of(record), "counts": None, "problems": []}, "ok\n", as_json)
         if record.get("schema") in own or (record.get("schema") == records.NOTICE and record.get("kind") == orient.KIND):
             problems = (own.get(record.get("schema")) or orient.notice_problems)(record)
             if problems:

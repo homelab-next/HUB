@@ -1,0 +1,104 @@
+"""Builders of the records of the executor for the tests: whole records a test then changes one key of."""
+
+import copy
+
+from hublib.canon import sha256
+from hublib.executor import records as xr
+
+H = "ab" * 32
+H2 = "cd" * 32
+T = "2026-12-10T10:00:00Z"
+
+
+def request(**over):
+    """A whole hub-exec-request/1 for an action; `over` replaces keys, then id and sha256 are made again (give sha256= to keep a wrong one)."""
+    base = {"schema": xr.REQUEST, "case": "demo", "kind": "action", "word": "action.isolate-workstation", "verb": "do", "step": None,
+            "adapter": {"name": "containment", "kind": "act", "version": "1.0", "describe_sha256": H},
+            "doer": None, "brief": None,
+            "action": {"id": "action.isolate-workstation", "loadout": {"name": "kit.toml", "sha256": H2}, "effect": "changes", "reversible": True,
+                       "gate": "none", "label": "approved-stated", "named": True},
+            "for": None, "by": "model:helper", "as_role": "incident-responder", "role_is": "a stated claim, not checked", "reason": "an intruder is active",
+            "evidence": [H], "params": {"host": "ws-01"}, "inputs": [{"name": "kit.toml", "path": "inputs/loadout/kit.toml", "kind": "loadout", "sha256": H2}],
+            "made_at": T}
+    base.update({k: v for k, v in over.items() if k not in ("id", "sha256")})
+    return seal(base, over.get("sha256"))
+
+
+def seal(record, sha=None):
+    record = {k: v for k, v in record.items() if k not in ("id", "sha256")}
+    digest = xr.request_hash(record)
+    return {**record, "id": "req-" + digest[:12], "sha256": sha or digest}
+
+
+def launch(**over):
+    base = {"kind": "launch", "word": "agent-desk", "verb": "start", "step": "goals-2",
+            "adapter": {"name": "agent-desk", "kind": "launch", "version": "1.0", "describe_sha256": H},
+            "doer": {"role": "goals-writer", "shape": "single-agent", "group": None}, "brief": {"id": "goals-2_20261210T100000Z", "folder": "briefs/goals-2_20261210T100000Z"},
+            "action": None, "for": None, "by": None, "as_role": None, "reason": None, "evidence": [], "params": {},
+            "inputs": [{"name": "brief.md", "path": "briefs/goals-2_20261210T100000Z/brief.md", "kind": "brief-file", "sha256": H}]}
+    base.update(over)
+    return request(**base)
+
+
+def adapter(**over):
+    return {"schema": xr.ADAPTER, "name": "containment", "version": "1.0", "kind": "act", "contract": 1, "shapes": [], "actions": ["action.isolate-workstation"],
+            "verbs": ["describe", "do", "undo"], **over}
+
+
+def answer(**over):
+    return {"schema": xr.ANSWER, "verb": "do", "ok": True, "state": "done", "handle": None, "note": "", "files": [], **over}
+
+
+def execution(req=None, **over):
+    req = req or request()
+    base = {"schema": xr.EXEC, "id": "exe-" + req["id"][4:], "case": "demo", "made_at": T, "request": {"id": req["id"], "sha256": req["sha256"]},
+            "kind": req["kind"], "word": req["word"], "verb": req["verb"], "step": req["step"], "adapter": req["adapter"],
+            "gate": {"verdict": "go", "passed_by": "an entry", "reason": "allowed by ACT-BG-01 at level emergency",
+                     "decisions": [{"id": "dec-1", "sha256": H, "by": "model:helper", "by_is": "a stated claim", "decision": "accept", "passes": True,
+                                    "reason": "allowed by ACT-BG-01 at level emergency"}],
+                     "entry": "ACT-BG-01", "list": {"id": "ACTIONS-0002", "sha256": H}, "level": "emergency", "level_record": {"id": "LEVEL-0002", "sha256": H2},
+                     "tell": "now", "loop_mode": None,
+                     "loadout": {"effect": "changes", "reversible": True, "gate": "none", "label": "approved-stated", "named": True}},
+            "told": {"when": "now", "notices": [{"id": "ntc-" + req["id"][4:] + "-before", "sha256": H, "delivery": "no notifier is listed"}]},
+            "handed": [{"name": "request.json", "sha256": H}], "command": {"adapter": "containment", "arguments": ["do", "--request", "<request>", "--out", "<out>", "--json"]},
+            "exit": 0, "answer": {"file": "exec/answers/exe-x.do.json", "sha256": H, "ok": True, "state": "done", "handle": None, "note": ""},
+            "outputs": {"kept": [], "set_aside": []}, "state": "done", "notes": []}
+    base.update(over)
+    return base
+
+
+def event(**over):
+    base = {"schema": xr.EVENT, "id": "evt-0123456789ab-1", "exec": {"id": "exe-0123456789ab", "sha256": H}, "case": "demo", "seq": 1, "what": "stop",
+            "made_at": T, "by": "person:owner", "reason": "enough", "exit": 0,
+            "answer": {"file": "exec/answers/exe-0123456789ab.stop.json", "sha256": H, "ok": True, "state": "stopped", "note": ""}, "ended": True}
+    base.update(over)
+    return base
+
+
+def notice(**over):
+    base = {"schema": "phase-notice/1", "kind": "execution", "id": "ntc-0123456789ab-before",
+            "about": {"library": "hub", "item": "req-0123456789ab", "item_sha256": H}, "by": "model:helper", "as_role": "incident-responder",
+            "under": {"actions": "ACTIONS-0002", "actions_sha256": H, "entry": "ACT-BG-01", "level": "emergency"}, "made_at": T,
+            "text": "model:helper as incident-responder is about to run action.isolate-workstation under ACT-BG-01 at level emergency"}
+    base.update(over)
+    return base
+
+
+WHOLE = {xr.REQUEST: request, xr.EXEC: execution, xr.EVENT: event, xr.ADAPTER: adapter, xr.ANSWER: answer, "notice": notice}
+
+
+def changed(record, path, value):
+    """A copy of a record with the leaf at `path` (a list of keys) replaced; the value `DELETE` removes the key."""
+    out = copy.deepcopy(record)
+    here = out
+    for key in path[:-1]:
+        here = here[key]
+    if value is DELETE:
+        del here[path[-1]]
+    else:
+        here[path[-1]] = value
+    return out
+
+
+DELETE = object()
+

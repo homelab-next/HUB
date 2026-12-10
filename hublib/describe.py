@@ -2,6 +2,7 @@
 
 from . import __version__, case as case_module, phasedoc, records
 from .contract import DESCRIBE, TOKEN
+from .executor import records as executor_records
 
 EXAMPLE = "hublib/data/examples/case"
 DOC = EXAMPLE + "/NOTES_20261215T090000Z.md"
@@ -168,6 +169,7 @@ def build():
             case_module.INDEX: {"private": True, "form": "json", "maps": [], "hash": None},
             "hub-brief/1": {"private": True, "form": "json", "maps": [], "hash": None},
             "hub-back/1": {"private": True, "form": "json", "maps": [], "hash": None},
+            **{schema: {"private": True, "form": "json", "maps": [], "hash": None} for schema in executor_records.SCHEMAS},
         },
         "commands": [dict(c) for c in COMMANDS],
         "tools": [],
