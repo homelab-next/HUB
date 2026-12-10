@@ -819,7 +819,7 @@ class Proof(unittest.TestCase):
 
     def test_the_json_holds_every_row_whole(self):
         data = self.data()
-        self.assertEqual(len(data["gaps"]), 8)
+        self.assertEqual(len(data["gaps"]), 16)
         self.assertEqual(sum(g["count"] for g in data["attention"]), 18)
 
     def test_the_page_is_about_one_screen_and_a_row_that_belongs_is_not_dropped(self):

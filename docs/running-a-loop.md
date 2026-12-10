@@ -136,8 +136,16 @@ direction (orient check orient-20270111T090000Z):
 
 gaps a person can close:
   LEARN_20270106T090000Z.md  GAP-no-item-plans  1 issue for plans names no library item, so the lead names none. To close it: name the item in each issue
-  LEARN_20270106T090000Z.md  GAP-why-no-value  no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
-  LEARN_20270106T090000Z.md  GAP-why-plans-credential-store-reads  credential-store-reads of plans: not done, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-plans-credential-store-reads  MEAS-plans-credential-store-reads (credential-store-reads): not-met, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-plans-unexplained-scheduled-tasks  MEAS-plans-unexplained-scheduled-tasks (unexplained-scheduled-tasks): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-plans-unnoticed-local-accounts  MEAS-plans-unnoticed-local-accounts (unnoticed-local-accounts): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-s2t-account-logon-reviews-run  MEAS-s2t-account-logon-reviews-run (account-logon-reviews-run): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-s2t-creators-named  MEAS-s2t-creators-named (creators-named): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-s2t-credential-hunts-run  MEAS-s2t-credential-hunts-run (credential-hunts-run): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-s2t-groups-restricted  MEAS-s2t-groups-restricted (groups-restricted): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-s2t-hunts-run  MEAS-s2t-hunts-run (hunts-run): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-s2t-local-account-hunts-run  MEAS-s2t-local-account-hunts-run (local-account-hunts-run): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
+  LEARN_20270106T090000Z.md  GAP-why-s2t-removals-planned  MEAS-s2t-removals-planned (removals-planned): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
   EVAL_20270105T090000Z.md  GAP-issue-plans-1b228e90  Issue, no item (unclear): The weekly check has no agreed owner. To close it: read it
   EVAL_20270105T090000Z.md  GAP-nointent  no intent was handed in for these rows, which have an outcome To close it: hand in the goal, effect or objective document its plan item rests on, or a Strat2Task-style document that names the task's objective
   EVAL_20270105T090000Z.md  GAP-novalue  no value was recorded for these measures To close it: hand in an outcome or a Strat2Task-style outcome that records a value
