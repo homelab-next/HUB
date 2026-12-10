@@ -119,6 +119,29 @@ class Brief(unittest.TestCase):
         self.assertIn(f'sha256 = "{s.items["STEP-0001"]["sha256"]}"', outcome_form)
         self.assertIn('id = "STEP-0001"', outcome_form)
 
+    def test_the_limits_and_the_lessons_that_concern_the_step_are_copied_byte_for_byte_and_hashed(self):
+        s = Doing(self)
+        limits = write(s.case / "inputs", "limits.toml", "# limits of the plan\n")
+        data = {"library": "learn", "version": "0.3.0", "case": "C-1", "made_at": "2026-12-11T10:00:00Z", "headline": "Lessons.", "built_from": [], "revised_from": None,
+                "items": [phasedoc.new_item("PRP-0001", "proposal", "Look again at STEP-0002 because the last try changed nothing.")], "assumptions": [], "gaps": [],
+                "changes": [], "asked": [], "answers": [], "proposed": [], "read": [], "unused": [], "suggested_timing": []}
+        s.put("LEARN", phasedoc.make(data, strict=False), "2026-12-11T10:00:00Z")
+        data["items"] = [phasedoc.new_item("PRP-0002", "proposal", "Nothing to do with this step.")]
+        data["made_at"] = "2026-12-11T11:00:00Z"
+        s.put("LEARN", phasedoc.make(data, strict=False), "2026-12-11T11:00:00Z")
+        said = s.brief()["data"]
+        folder = s.case / said["folder"]
+        stored = json.loads((folder / "brief.json").read_text(encoding="utf-8"))
+        names = [row["name"] for row in stored["files"]]
+        self.assertIn("copies/limits.toml", names)
+        self.assertIn("copies/LEARN_20261211T100000Z.md", names)                        # it names STEP-0002, which is owed
+        self.assertNotIn("copies/LEARN_20261211T110000Z.md", names)                     # it names nothing the brief owes
+        for name in ("limits.toml", "LEARN_20261211T100000Z.md"):
+            source = s.case / ("inputs" if name.endswith(".toml") else "documents") / name
+            self.assertEqual((folder / "copies" / name).read_bytes(), source.read_bytes())
+        self.assertIn("copies/limits.toml", (folder / "brief.md").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(stored), sorted(brief.KEYS))
+
     def test_brief_json_has_the_keys_of_the_record_and_hashes_every_other_file(self):
         s = Doing(self)
         s.brief()

@@ -31,7 +31,10 @@ The folder holds:
   issue, decision, progress; the ledger form where the case holds one). A form the hub cannot make itself is named
   with the module command that prints it; the hub does not run it.
 - `brief.json`: the same content as data (`hub-brief/1`), for a harness.
-- `copies/`: the document to work from and the loadout record, byte for byte, so the folder can be handed over whole.
+- `copies/`: the document to work from and the loadout record, byte for byte, so the folder can be handed over whole. Also copied, byte for byte, and
+  named on the page under the document: the limits records the case holds (`inputs/limits*`: the prerequisites and limits the plan's items wait on) and
+  each LEARN document of the case that names an item the brief owes (the reasons of a lesson). Every copy is hashed in `brief.json` `files` like the rest.
+  A copy is read, not run: nothing here starts anything.
 
 By shape:
 

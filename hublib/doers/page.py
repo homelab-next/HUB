@@ -21,7 +21,11 @@ def asked(data):
 
 def document(data):
     doc = data["document"]
-    return [f"The document is `copies/{doc['name']}` (data hash {doc['sha256'][:12]}); it is a copy, byte for byte. What it says of each item is below, so you need not open it."]
+    lines = [f"The document is `copies/{doc['name']}` (data hash {doc['sha256'][:12]}); it is a copy, byte for byte. What it says of each item is below, so you need not open it."]
+    more = data.get("_also") or []
+    if more:
+        lines.append("Also copied, byte for byte, because they bear on the items: " + ", ".join(f"`copies/{n}`" for n in more) + ". The limits are what the plan's items wait on; a lesson is the reasons of a proposal that names an item.")
+    return lines
 
 
 def owed(data):

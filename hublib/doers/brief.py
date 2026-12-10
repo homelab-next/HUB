@@ -190,6 +190,26 @@ def _entries(case, loop, step, doc):
     return found[:ITEMS_CAP + 1]
 
 
+BACKGROUND_CAP = 4 * 2 ** 20
+
+
+def background(case, doc, ids):
+    """{name: path} of what the step rests on and what concerns it, as the case holds it: the limits records handed in (`inputs/limits*`: the
+    plan's prerequisites and limits) and the documents of LEARN that name an item the brief owes (the reasons of a lesson). Byte copies only."""
+    found = {}
+    for name, path in case.plain_files("inputs"):
+        if name.startswith("limits") and path.stat().st_size <= BACKGROUND_CAP:
+            found[name] = path
+    wanted = [i for i in ids if isinstance(i, str) and i]
+    docs, _ = case.documents()
+    for other in docs:
+        if other.token == "learn" and other.name != doc.name and other.path.stat().st_size <= BACKGROUND_CAP:
+            text = other.path.read_text(encoding="utf-8", errors="replace")
+            if any(re.search(r"(?<![A-Za-z0-9-])" + re.escape(i) + r"(?![A-Za-z0-9-])", text) for i in wanted):
+                found.setdefault(other.name, other.path)
+    return found
+
+
 def _may(case, doc, role, ids):
     """(may_decide rows, restraints) for a role: what `hub decide who` reads for each owed item, kept where the entry is the role's or any role's."""
     reg = registry_module.default()
@@ -307,12 +327,15 @@ def build(case, loop, step, doc, made_at):
         if e["kind"] == "decision":
             e["who"] = _who(case, doc, e["item"])
     files[f"copies/{doc.name}"] = doc.path.read_bytes()
+    for name, path in background(case, doc, [e["item"] for e in entries]).items():
+        files.setdefault(f"copies/{name}", path.read_bytes())
     named = step.doer.get("group")
-    group = None
+    group, group_copy = None, None
     if isinstance(named, str) and step.doer["shape"] in ("curated-swarm", "graph"):
         got = find_group(case, named)
         group = got["data"] if got else {"id": _s(named, 100), "found": False, "title": "", "type": "", "purpose": "", "lead": "", "members": []}
         if got:
+            group_copy = got["name"]
             files[f"copies/{got['name']}"] = got["path"].read_bytes()
     if held is not None:
         files[f"copies/{held['name']}"] = held["path"].read_bytes()
@@ -320,7 +343,10 @@ def build(case, loop, step, doc, made_at):
             "made_at": made_at, "ask": _ask(case, step), "document": {"name": doc.name, "sha256": doc.sha256}, "owed": entries, "may_decide": may,
             "may_act": _may_act(case, step.doer["role"], made_at), "restraints": restraints, "rules": _rules(loop, step), "loadout": {"name": held["name"], "sha256": held["sha256"]} if held else None,
             "group": group, "files": []}
+    data["_also"] = sorted(n[len("copies/"):] for n in files if n.startswith("copies/") and n != f"copies/{doc.name}" and n != (f"copies/{held['name']}" if held else "")
+                           and n != (f"copies/{group_copy}" if group_copy else ""))   # for the page only: not a key of the record
     files.update(ADAPTERS[shape].files(data))
+    del data["_also"]
     blobs = {name: (text if isinstance(text, bytes) else text.encode("utf-8")) for name, text in files.items()}
     data["files"] = [{"name": n, "sha256": sha256_bytes(blobs[n])} for n in sorted(blobs)]
     blobs["brief.json"] = dumps(data).encode("utf-8")
