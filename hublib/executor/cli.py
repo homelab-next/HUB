@@ -6,7 +6,8 @@ from pathlib import Path
 from .. import case as case_module
 from ..canon import dumps, sha256_bytes
 from ..text import safe_id
-from . import adapters as adapters_module, request as request_module, table as table_module
+from .. import records as spine
+from . import adapters as adapters_module, delegate, gate as gate_module, request as request_module, store, table as table_module
 
 
 def add_parsers(sub, common, Parser):
@@ -36,6 +37,15 @@ def add_parsers(sub, common, Parser):
     act.add_argument("--for", dest="for_exe", metavar="EXE", help="the launch the asker works under")
     act.add_argument("--adapter", metavar="NAME", help="the action adapter; in a dry run the one that is asked (with several listed)")
     act.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
+    who = group.add_parser("who", parents=[common], help="who may decide a request now: the owner always, and each entry that would allow a delegate")
+    who.add_argument("case")
+    who.add_argument("request", help="a request's id in the case, or a request file")
+    who.add_argument("--made-at", help="the time to ask at (default: the newest time any record of the case holds)")
+    form = group.add_parser("form", parents=[common], help="print the decision form for a request (or the review of an execution), filled in")
+    form.add_argument("case")
+    form.add_argument("request", help="a request's id or file, or an execution's id (a review)")
+    form.add_argument("--entry", metavar="ACT-ID", help="fill `under` for a decision a delegate makes under this entry")
+    form.add_argument("--made-at", help="the time the level in force is read at (default: the newest time any record of the case holds)")
     group.add_parser("adapters", parents=[common, table, dry], help="the table of adapters and what each says it is (calls `describe` of each, once)")
 
 
@@ -90,7 +100,51 @@ def _handed(request, work):
     return rows
 
 
-def dry_run(case, request, adapter, full):
+def told_words(answer):
+    """What a go would tell, in words."""
+    if answer["verdict"] != "go":
+        return "nothing would be told: nothing would run"
+    if answer["passed_by"] == "a person":
+        return "not told: a person decided"
+    return {"now": "a notice before and after the adapter is called (sent where a notifier is listed)", "after": "no notice: the status page lists it"}.get(answer["tell"], "not told")
+
+
+def gate_lines(answer):
+    lines = [f"gate ({answer['rule']}): {answer['verdict']}: {answer['reason']}"]
+    for note in answer["notes"]:
+        lines.append(f"gate note: {note}")
+    who = answer.get("who")
+    if who is not None:
+        lines += who_lines(who)
+    lines.append("would be told: " + told_words(answer))
+    return lines
+
+
+def who_lines(who):
+    lines = ["owner: always"]
+    for row in who["may"]:
+        role = "any role" if row["role"] == "*" else row["role"]
+        lines.append(f"{role}: may {row['decision']} under {row['entry']} at level {who['level']} (tell: {row['tell']})")
+    if not who["may"]:
+        lines.append("no delegate may decide it now" + (": " + "; ".join(who["why"][:3]) if who["why"] else ""))
+    return lines
+
+
+def judge(case, request, args, table, adapter=None):
+    """(the gate's answer, the delegate's decision or None, a note) for a request in a dry run: a decision the caller states (`--by`, `--as-role`,
+    `--entry`) is made in memory, as the hub would file it, and the gate judges it; nothing is written."""
+    facts = gate_module.Facts(case)
+    decision, note = None, None
+    if request["by"] is not None:
+        decision, note = delegate.make(request, facts, request["by"], request["as_role"], getattr(args, "entry", None), args.made_at)
+        if decision is not None:
+            facts.decisions.append((decision, spine.sha256_of(decision)))
+    elif getattr(args, "entry", None):
+        note = "--entry goes with --by and --as-role"
+    return gate_module.verdict(request, case, args.made_at, adapter=adapter, unreviewed=table.unreviewed, facts=facts), decision, note
+
+
+def dry_run(case, request, adapter, full, answer=None, decision=None, note=None):
     """(data, lines) of what a dry run says of a request: nothing is started, nothing is written, not even `describe`."""
     handed = _handed(request, None)
     empty = ["back/ (empty)"] if request["kind"] == "launch" else ["out/ (empty)"]
@@ -100,8 +154,40 @@ def dry_run(case, request, adapter, full):
              f"adapter {adapter.name} ({adapter.kind}), verb {request['verb']}, at most {adapter.seconds} seconds; not asked in a dry run: describe is not called and E2 is not checked",
              f"work folder (outside the case): work/{case.meta['id']}/{exe}/"]
     lines += [f"would hand over {h['name']} {h['sha256']}" for h in handed] + [f"would hand over {e}" for e in empty]
+    if note:
+        lines.append(f"decision: none made: {note}" if decision is None else f"decision made in memory for this dry run: {note}")
+    if answer is not None:
+        lines += gate_lines(answer)
     return {"dry_run": True, "request": request, "exec": exe, "adapter": adapter.shown(), "verb": request["verb"], "handed": handed, "empty": empty,
-            "work": f"work/{case.meta['id']}/{exe}"}, lines
+            "work": f"work/{case.meta['id']}/{exe}", "gate": answer, "decision": decision, "decision_note": note}, lines
+
+
+def find_request(case, word):
+    """The request a word names: an id in the case, or a request file. Raises RequestError."""
+    from pathlib import Path
+    if isinstance(word, str) and xr_req(word):
+        found = store.request_of(case, word)
+        if found is not None:
+            return found
+    path = Path(word)
+    if path.is_file():
+        value, why = case_module.read_small(path)
+        from . import records as xr
+        if value is not None and not xr.request_problems(value):
+            return value
+        raise request_module.RequestError(2, f"{safe_id(path.name)} is not a whole hub-exec-request/1")
+    raise request_module.RequestError(1, f"no request {safe_id(word)} is filed in this case (give a request file, or run with --dry-run to see one)")
+
+
+def xr_req(word):
+    from . import records as xr
+    return bool(xr.REQ.fullmatch(word))
+
+
+def case_time(case, request, facts):
+    """The newest time any record this rests on holds: what `now` is where no time is given and no clock is read."""
+    times = [request["made_at"], *[f.value["made_at"] for f in facts.lists + facts.levels], *[r["made_at"] for r, _ in facts.decisions]]
+    return max(times)
 
 
 def make(args, full, table):
@@ -125,7 +211,7 @@ def make(args, full, table):
 
 def run(args, full, as_json, fail, done):
     try:
-        table = load(args)
+        table = load(args) if full not in ("exec who", "exec form") else table_module.NONE
         if full in ("exec launch", "exec act"):
             try:
                 case, request, adapter, note = make(args, full, table)
@@ -137,8 +223,15 @@ def run(args, full, as_json, fail, done):
                 return done(full, {"request": None, "started": False, "why": note}, note + "\nnothing was started and nothing was written\n", as_json, incomplete=True)
             if not args.dry_run:
                 return fail(full, "bad-input", "this build starts nothing: give --dry-run (running is not built yet)", as_json)
-            data, lines = dry_run(case, request, adapter, full)
+            answer, decision, dnote = judge(case, request, args, table)
+            data, lines = dry_run(case, request, adapter, full, answer, decision, dnote)
             return done(full, data, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
+        if full in ("exec who", "exec form"):
+            case = case_module.Case.open(args.case)
+            try:
+                return who_or_form(case, args, full, as_json, fail, done)
+            except request_module.RequestError as error:
+                return fail(full, "rejected" if error.code == 1 else "bad-input", error.lines[0], as_json, problems=error.lines[1:])
         if full == "exec adapters":
             rows = [_row(e) for e in describe_all(table, args.dry_run)]
             lines = [_line(r) for r in rows] if rows else ["no table of adapters: nothing can be started"]
@@ -149,3 +242,36 @@ def run(args, full, as_json, fail, done):
     except table_module.TableError as error:
         return fail(full, "bad-input", error.problems[0], as_json, problems=error.problems[1:])
     raise ValueError(full)
+
+
+def who_or_form(case, args, full, as_json, fail, done):
+    """`hub exec who CASE REQ` and `hub exec form CASE REQ|EXE [--entry ID]`."""
+    from . import records as xr
+    facts = gate_module.Facts(case)
+    if args.made_at is not None and not case_module.is_time(args.made_at):
+        raise request_module.RequestError(2, "--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ")
+    if full == "exec form" and xr.EXE.fullmatch(args.request):                                    # the review of an execution
+        run_ = store.run_of(case, args.request)
+        if run_ is None:
+            raise request_module.RequestError(1, f"no execution {safe_id(args.request)} is recorded in this case")
+        text = spine.form("decision", library="hub", id=run_["id"], sha256=spine.sha256_of(run_))
+        return done(full, {"schema": spine.DECISION, "text": text}, text, as_json, incomplete=False)
+    request = find_request(case, args.request)
+    at = args.made_at or case_time(case, request, facts)
+    if full == "exec who":
+        answer = gate_module.verdict(request, case, at, adapter=None, facts=facts)
+        who = answer["who"] or gate_module.who(request, facts, at, gate_module.BRAKE_DEFAULT)
+        lines = [f"request {request['id']} at {at}: the gate says {answer['verdict']} ({answer['rule']}): {answer['reason']}", *who_lines(who)]
+        return done(full, {"request": request["id"], "at": at, "verdict": answer["verdict"], "rule": answer["rule"], "reason": answer["reason"], "who": who},
+                    "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
+    under, role = None, ""
+    if args.entry:
+        listing = facts.list_in_force
+        entry = next((e for e in (listing.value.get("action") if listing and isinstance(listing.value.get("action"), list) else []) if isinstance(e, dict) and e.get("id") == args.entry), None)
+        if entry is None:
+            return fail(full, "unknown-id", f"the list in force has no entry {safe_id(args.entry)}", as_json, problems=[])
+        word, _ = spine.level_in_force(listing.value, [f.value for f in facts.levels if f.value["made_at"] <= at], at)
+        under = {"actions": listing.value.get("id"), "actions_sha256": listing.sha256, "entry": args.entry, "level": word}
+        role = entry.get("role") if isinstance(entry.get("role"), str) and entry["role"] != "*" else request["as_role"] or ""
+    text = spine.form("decision", library="hub", id=request["id"], sha256=request["sha256"], under=under, role=role)
+    return done(full, {"schema": spine.DECISION, "text": text}, text, as_json, incomplete=False)
