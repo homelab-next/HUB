@@ -1,0 +1,13 @@
+# phase-progress/1: a check from inside the work. It gates nothing; two answers of `no` in a row on one item are noticed by `hub orient`.
+schema = "phase-progress/1"
+id = ""   # a plain token you choose
+by = "person:"   # who is doing the work: person:, model: or persona:
+made_at = ""   # UTC, YYYY-MM-DDTHH:MM:SSZ
+at = ""   # one line: how far along
+closer = ""   # yes, no, cannot tell: closer to the item's goal than at the last check?
+why = ""   # one line; required for `no` and `cannot tell`
+
+[about]
+library = "plans"
+item = "STEP-0003"
+item_sha256 = "171491e364420794296e1332eee98feb7db014d3b0cb1f67394f16b8d505f1cf"

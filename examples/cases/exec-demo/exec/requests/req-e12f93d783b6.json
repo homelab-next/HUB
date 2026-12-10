@@ -1,0 +1,50 @@
+{
+ "action": {
+  "effect": "changes",
+  "gate": "none",
+  "id": "action.isolate-workstation",
+  "label": "approved-stated",
+  "loadout": {
+   "name": "kit.json",
+   "sha256": "433bdc465ba13de1c543861f7199fa59429eb400ef0e4cdd91f6837c77b84ffa"
+  },
+  "named": true,
+  "reversible": true
+ },
+ "adapter": {
+  "describe_sha256": "738c249659309c4dba8688967fb99ef12666ad7361b9e07755442683322a230c",
+  "kind": "act",
+  "name": "containment",
+  "version": "1.0"
+ },
+ "as_role": "incident-responder",
+ "brief": null,
+ "by": "model:helper",
+ "case": "C-1",
+ "doer": null,
+ "evidence": [
+  "ticket:INC-1"
+ ],
+ "for": null,
+ "id": "req-e12f93d783b6",
+ "inputs": [
+  {
+   "kind": "loadout",
+   "name": "kit.json",
+   "path": "inputs/loadout/kit.json",
+   "sha256": "433bdc465ba13de1c543861f7199fa59429eb400ef0e4cdd91f6837c77b84ffa"
+  }
+ ],
+ "kind": "action",
+ "made_at": "2026-12-13T10:00:00Z",
+ "params": {
+  "host": "ws-01"
+ },
+ "reason": "an intruder is active on ws-01",
+ "role_is": "a stated claim, not checked",
+ "schema": "hub-exec-request/1",
+ "sha256": "e12f93d783b64f6fa3f9cdc18c91cb1d7ecad717ebceaf0080832088df82ed3b",
+ "step": null,
+ "verb": "do",
+ "word": "action.isolate-workstation"
+}

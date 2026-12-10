@@ -1,0 +1,20 @@
+{
+ "about": {
+  "item": "req-8c18522afdbe",
+  "item_sha256": "8c18522afdbe6890df9c13b7fcd4bc5ab4dfa524135885e812eba1174dc59b6f",
+  "library": "hub"
+ },
+ "as_role": "loop-manager",
+ "by": "model:conductor",
+ "id": "ntc-8c18522afdbe-before",
+ "kind": "execution",
+ "made_at": "2026-12-13T09:10:00Z",
+ "schema": "phase-notice/1",
+ "text": "model:conductor as loop-manager is about to run agent-desk under ACT-L-01 at level routine: no reason given",
+ "under": {
+  "actions": "ACTIONS-0002",
+  "actions_sha256": "b9411172947b1fa12508acf0296adf7d35f0681b5c69fb933a8165b3bb759856",
+  "entry": "ACT-L-01",
+  "level": "routine"
+ }
+}

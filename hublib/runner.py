@@ -345,14 +345,22 @@ def read_times(given, path):
     return times
 
 
-def run_steps(case, loop, commands, times, until=None, ask=None, context=None):
-    """Repeat `step` while `next` says run. Returns (exit code, lines). Stops at the first thing owed, with exit 0."""
+def _done(report, used, code, lines):
+    if report is not None:
+        report["used"] = used
+    return code, lines
+
+
+def run_steps(case, loop, commands, times, until=None, ask=None, context=None, report=None):
+    """Repeat `step` while `next` says run. Returns (exit code, lines). Stops at the first thing owed, with exit 0. `report`, a dict, gets `used`: how many of the times were used."""
     if until is not None and until not in loop.by_id:
         raise Stop(2, f"the loop has no step {safe_id(until)}")
     modules, problems = check_versions(commands, {s.phase for s in loop.steps}, case.root)
     if problems:
         raise version_stop(problems)
     lines, used = [], 0
+    if report is not None:
+        report["used"] = 0
     from . import orient
     while True:
         if orient.stale(case, orient.newest(case)):                    # records came back since the last orient check: ask the one question now
@@ -367,19 +375,19 @@ def run_steps(case, loop, commands, times, until=None, ask=None, context=None):
         answer = next_of(case, loop, commands)
         if answer["answer"] != "run":
             lines += owed_module.text_of(answer).splitlines()
-            return 0, lines
+            return _done(report, used, 0, lines)
         if used >= len(times):
             lines.append(f"stopped: no time was given for {answer['step']}")
-            return 0, lines
+            return _done(report, used, 0, lines)
         try:
             got = do_step(case, loop, commands, times[used], None, ask, context, modules)
         except Stop as stop:
-            return stop.code, lines + stop.lines
+            return _done(report, used, stop.code, lines + stop.lines)
         used += 1
         lines.append(f"ran {got['step']}: {got['document']}" + (f" (exit {got['exit']}: {'; '.join(got['notes'][:1])})" if got["exit"] else ""))
         if until == got["step"]:
             lines.append(f"stopped: {until} was run")
-            return 0, lines
+            return _done(report, used, 0, lines)
 
 
 # ---------------------------------------------------------------------------------------------------------- replay

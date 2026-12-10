@@ -1,0 +1,13 @@
+# phase-issue/1: a note made on the spot when something got in the way. No analysis.
+schema = "phase-issue/1"
+id = "iss-2a9a3d1d"   # filled in: a plain token, so that a module can cite this record by it
+phase = "plans"   # the module's token, so it can be routed when no item is named
+kind = ""   # blocked, missing, wrong, unclear, slow, other
+what = ""   # one line
+by = "person:"
+made_at = ""   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[item]
+library = "plans"
+id = "STEP-0003"
+sha256 = "171491e364420794296e1332eee98feb7db014d3b0cb1f67394f16b8d505f1cf"

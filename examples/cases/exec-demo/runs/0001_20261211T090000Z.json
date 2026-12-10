@@ -1,0 +1,13 @@
+{
+ "case": "C-1",
+ "exit": 0,
+ "outputs": [
+  {
+   "name": "PLANS_20261211T090000Z.md"
+  }
+ ],
+ "phase": "plans",
+ "schema": "hub-run/1",
+ "seq": 1,
+ "step": "only"
+}

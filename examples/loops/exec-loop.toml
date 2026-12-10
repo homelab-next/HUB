@@ -1,0 +1,18 @@
+# An invented loop for the executor: one step whose doer is an agent, and `automation_mode = "semi"`, which lets a delegate's go start the doer
+# (docs/executor.md, section 5, E5e). A loadout-record/1 of kind loop. The hub reads `automation_mode` for launches only; a model's go counts only under
+# an entry of the list of authorized actions, and `manual` would mean a person at every launch.
+schema = "loadout-record/1"
+kind = "loop"
+id = "loop.exec-demo"
+title = "One step done by an agent, launched by the hub"
+trigger = "A person opens a case."
+automation_mode = "semi"
+
+[[steps]]
+id = "plans-1"
+name = "make the plan document (plans-1)"
+phase = "plans"
+hand_in = ["own-latest"]
+doer = { role = "operations-role", shape = "single-agent" }
+needs_back = ["outcomes"]
+waits_for = "Every step of the plan has an outcome."

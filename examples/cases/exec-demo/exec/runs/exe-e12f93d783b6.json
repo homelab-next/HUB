@@ -1,0 +1,117 @@
+{
+ "adapter": {
+  "describe_sha256": "738c249659309c4dba8688967fb99ef12666ad7361b9e07755442683322a230c",
+  "kind": "act",
+  "name": "containment",
+  "version": "1.0"
+ },
+ "answer": {
+  "file": "exec/answers/exe-e12f93d783b6.do.json",
+  "handle": null,
+  "note": "the stand-in touched nothing",
+  "ok": true,
+  "sha256": "fcd8560f499fc8b5a4dcdff77ff57487299189846cf0907fb8a0441a17ffbf29",
+  "state": "done"
+ },
+ "case": "C-1",
+ "command": {
+  "adapter": "containment",
+  "arguments": [
+   "do",
+   "--request",
+   "<request>",
+   "--out",
+   "<out>",
+   "--json"
+  ]
+ },
+ "exit": 0,
+ "gate": {
+  "decisions": [
+   {
+    "by": "model:helper",
+    "by_is": "a stated claim, not authenticated",
+    "decision": "accept",
+    "id": "dec-2f3c12c42595",
+    "passes": true,
+    "reason": "allowed by ACT-BG-01 at level emergency",
+    "sha256": "984e45284a0d8afd46549228a6508a2b3702375a6e01fde26d90c7c40989e36b"
+   },
+   {
+    "by": "model:helper",
+    "by_is": "a stated claim, not authenticated",
+    "decision": "accept",
+    "id": "dec-ad651b6e1cf7",
+    "passes": false,
+    "reason": "the level in force, routine, is below emergency, the lowest level the entry ACT-BG-01 allows",
+    "sha256": "5089f467d146e6af3c0e48e07fae8de644228ac05ec0d687083e4ba47726c30e"
+   }
+  ],
+  "entry": "ACT-BG-01",
+  "level": "emergency",
+  "level_record": {
+   "id": "LEVEL-0001",
+   "sha256": "4df327ec0bf10b2abe3745ac5b8c44aa3c77e2bb18ceb7c63106467a8b2ffd02"
+  },
+  "list": {
+   "id": "ACTIONS-0002",
+   "sha256": "b9411172947b1fa12508acf0296adf7d35f0681b5c69fb933a8165b3bb759856"
+  },
+  "loadout": {
+   "effect": "changes",
+   "gate": "none",
+   "label": "approved-stated",
+   "named": true,
+   "reversible": true
+  },
+  "loop_mode": null,
+  "passed_by": "an entry",
+  "reason": "allowed by ACT-BG-01 at level emergency",
+  "tell": "now",
+  "verdict": "go"
+ },
+ "handed": [
+  {
+   "name": "request.json",
+   "sha256": "22578c74cf152f17b573fe5684a3382dd2885216f7588d610100a93b6626eb6c"
+  }
+ ],
+ "id": "exe-e12f93d783b6",
+ "kind": "action",
+ "made_at": "2026-12-13T10:10:00Z",
+ "notes": [],
+ "outputs": {
+  "kept": [
+   {
+    "name": "do.txt",
+    "path": "exec/out/exe-e12f93d783b6/do.txt",
+    "sha256": "d23362d758e6eb5b8b1506c2e844e914d63e94f9e98883b07ff3e87826dd76f8"
+   }
+  ],
+  "set_aside": []
+ },
+ "request": {
+  "id": "req-e12f93d783b6",
+  "sha256": "e12f93d783b64f6fa3f9cdc18c91cb1d7ecad717ebceaf0080832088df82ed3b"
+ },
+ "schema": "hub-exec/1",
+ "state": "done",
+ "step": null,
+ "told": {
+  "notices": [
+   {
+    "delivery": "delivered",
+    "id": "ntc-e12f93d783b6-before",
+    "sha256": "a8489e0389a68224af3fb1da8a43b305455056239afabbea85744bb15c6b1885"
+   },
+   {
+    "delivery": "delivered",
+    "id": "ntc-e12f93d783b6-after",
+    "sha256": "f387f6656dc8cf6b110499093c4df83dc7309e043a0d37e698e24172f0e0235c"
+   }
+  ],
+  "when": "now"
+ },
+ "verb": "do",
+ "word": "action.isolate-workstation"
+}

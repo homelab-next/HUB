@@ -99,6 +99,8 @@ def _command(name, emits, arguments, example, unknown=None):
     return row
 
 
+EXEC_CASE = "examples/cases/exec-demo"
+EXEC_TABLE = "examples/adapters/adapters.toml"
 ANSWER = "library-answer/1"
 COMMANDS = (
     _command("check", ANSWER, ["file", "inputs", "json"], ["check", DOC, "--json"], ["check", "no-such-file.md", "--json"]),
@@ -154,6 +156,27 @@ COMMANDS = (
     # the executor (docs/executor.md): what may be started is only what the hub's own table lists
     _command("exec adapters", ANSWER, ["adapters", "context", "dry-run", "json"], ["exec", "adapters", "--json"],
              ["exec", "adapters", "--adapters", "no-such-table.toml", "--json"]),
+    # the executor (docs/executor.md): one call of an adapter per verb; every example below is a dry run or a reading, so nothing is started
+    _command("exec launch", ANSWER, ["case", "step", "adapter", "adapters", "context", "made-at", "by", "as-role", "entry", "dry-run", "json"],
+             ["exec", "launch", EXEC_CASE, "--made-at", "2026-12-13T12:00:00Z", "--adapters", EXEC_TABLE, "--dry-run", "--json"],
+             ["exec", "launch", "no-such-case", "--made-at", "2026-12-13T12:00:00Z", "--dry-run", "--json"]),
+    _command("exec act", ANSWER, ["case", "action", "undo", "params", "reason", "evidence", "adapter", "adapters", "context", "made-at", "by", "as-role", "entry", "dry-run", "json"],
+             ["exec", "act", EXEC_CASE, "--action", "action.isolate-workstation", "--params", "examples/adapters/launcher.json", "--reason", "an intruder is active",
+              "--made-at", "2026-12-13T12:00:00Z", "--by", "model:helper", "--as-role", "incident-responder", "--entry", "ACT-BG-01", "--adapters", EXEC_TABLE, "--dry-run", "--json"],
+             ["exec", "act", "no-such-case", "--action", "action.isolate-workstation", "--made-at", "2026-12-13T12:00:00Z", "--dry-run", "--json"]),
+    _command("exec run", ANSWER, ["case", "request", "copy-out", "adapters", "context", "made-at", "by", "as-role", "entry", "dry-run", "json"],
+             ["exec", "run", EXEC_CASE, "req-e12f93d783b6", "--made-at", "2026-12-13T12:00:00Z", "--adapters", EXEC_TABLE, "--dry-run", "--json"],
+             ["exec", "run", "no-such-case", "req-e12f93d783b6", "--made-at", "2026-12-13T12:00:00Z", "--dry-run", "--json"]),
+    _command("exec status", ANSWER, ["case", "exe", "ask", "made-at", "adapters", "context", "dry-run", "json"], ["exec", "status", EXEC_CASE, "exe-8c18522afdbe", "--json"],
+             ["exec", "status", "no-such-case", "--json"]),
+    _command("exec stop", ANSWER, ["case", "exe", "made-at", "by", "reason", "adapters", "context", "dry-run", "json"],
+             ["exec", "stop", EXEC_CASE, "exe-8c18522afdbe", "--made-at", "2026-12-13T12:00:00Z", "--by", "person:owner", "--adapters", EXEC_TABLE, "--dry-run", "--json"],
+             ["exec", "stop", "no-such-case", "exe-8c18522afdbe", "--made-at", "2026-12-13T12:00:00Z", "--by", "person:owner", "--dry-run", "--json"]),
+    _command("exec who", ANSWER, ["case", "request", "made-at", "context", "json"], ["exec", "who", EXEC_CASE, "req-e12f93d783b6", "--json"],
+             ["exec", "who", "no-such-case", "req-e12f93d783b6", "--json"]),
+    _command("exec form", ANSWER, ["case", "request", "entry", "made-at", "context", "json"], ["exec", "form", EXEC_CASE, "req-e12f93d783b6", "--json"],
+             ["exec", "form", "no-such-case", "req-e12f93d783b6", "--json"]),
+    _command("exec replay", ANSWER, ["case", "out", "dry-run", "json"], ["exec", "replay", EXEC_CASE, "--dry-run", "--json"], ["exec", "replay", "no-such-case", "--dry-run", "--json"]),
     _command("loop rules", ANSWER, ["loop", "json"], ["loop", "rules", CASE_LOOP, "--json"], ["loop", "rules", "no-such-loop.toml", "--json"]),
 )
 

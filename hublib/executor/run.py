@@ -13,17 +13,12 @@ from pathlib import Path
 from .. import case as case_module, records as spine
 from ..canon import dumps, sha256_bytes
 from ..text import TOKEN, is_one_line, safe_id, shown
-from . import adapters as adapters_module, delegate, gate as gate_module, records as xr, request as request_module, store, table as table_module, tell
+from . import adapters as adapters_module, made, delegate, gate as gate_module, records as xr, request as request_module, store, table as table_module, tell
 
 FILE_CAP = 1024 * 1024
 
 
-class RunError(Exception):
-    """The call ends here with `code` (1 refused, 2 input it does not know) and one line."""
-
-    def __init__(self, code, *lines):
-        super().__init__(lines[0] if lines else "")
-        self.code, self.lines = code, list(lines)
+RunError = made.RunError
 
 
 def _new(path, raw):
@@ -35,14 +30,6 @@ def _new(path, raw):
     except FileExistsError:
         return False
     return True
-
-
-def handed(request):
-    """[{name, sha256}] of what is handed over in the work folder: `request.json` and, for a launch, each file of the brief under `in/`."""
-    rows = [{"name": "request.json", "sha256": sha256_bytes(dumps(request).encode("utf-8"))}]
-    if request["kind"] == "launch":
-        rows += [{"name": f"in/{r['name']}", "sha256": r["sha256"]} for r in request["inputs"]]
-    return rows
 
 
 def describe_dir(table):
@@ -121,46 +108,6 @@ def kept(case, exe, verb, raw, suffix=""):
     return relative
 
 
-def answer_info(called, relative, raw):
-    """`{file, sha256, ok, state, handle, note}` of a kept answer; ok, state and handle are null where the answer is not usable."""
-    if called is not None and called.usable:
-        a = called.answer
-        return {"file": relative, "sha256": sha256_bytes(raw), "ok": a["ok"], "state": a["state"], "handle": a["handle"], "note": shown(a["note"], 200)[0]}
-    return {"file": relative, "sha256": sha256_bytes(raw) if raw else None, "ok": None, "state": None, "handle": None, "note": None}
-
-
-def info_of_file(case, relative, verb):
-    """(`answer_info`, the raw bytes or None) read again from a kept answer file (a replay): what the answer comes to, as it came to then."""
-    path = case.root / relative if relative else None
-    if path is None or path.is_symlink() or not path.is_file():
-        return {"file": relative, "sha256": None, "ok": None, "state": None, "handle": None, "note": None}, None
-    raw = path.read_bytes()
-    record, why = adapters_module._read(raw)
-    usable = record is not None and not xr.answer_problems(record, verb)
-
-    class Seen:
-        pass
-    seen = Seen()
-    seen.usable, seen.answer = usable, record if usable else None
-    return answer_info(seen, relative, raw), raw
-
-
-def exec_state(kind, answer, problem):
-    """The state of an execution, in the words of the spec."""
-    word = answer["state"]
-    if word is None:
-        return "not started" if problem == "the adapter cannot be started" else xr.NOT_KNOWN
-    if word == "refused":
-        return "refused by the adapter"
-    if kind == "launch":
-        return {"running": "started", "finished": "finished", "failed": "failed"}[word]
-    return word
-
-
-def succeeded(answer, state):
-    return answer["ok"] is True and state in ("done", "started", "finished")
-
-
 # ------------------------------------------------------------------------------------------------------------------ what comes back
 
 def take_outputs(case, exe, out):
@@ -218,44 +165,6 @@ def copy_out(case, rows, folder):
 
 
 # ------------------------------------------------------------------------------------------------------------------ the record
-
-def gate_part(answer):
-    return {"verdict": "go", "passed_by": answer["passed_by"], "reason": shown(answer["reason"], 400)[0],
-            "decisions": [{k: d[k] for k in ("id", "sha256", "by", "by_is", "decision", "passes", "reason")} for d in answer["decisions"]][:xr.CAPS["decisions"]],
-            "entry": answer["entry"], "list": answer["list"], "level": answer["level"], "level_record": answer["level_record"], "tell": answer["tell"],
-            "loop_mode": answer["loop_mode"], "loadout": answer["loadout"]}
-
-
-def told_when(answer):
-    if answer["passed_by"] == "a person":
-        return "not told: a person decided"
-    return "now" if answer["tell"] == "now" else "after"
-
-
-def make_record(request, at, adapter_ref, answer, notices, exit_code, info, outputs, notes, problem, handed_rows):
-    """The hub-exec/1 of an execution: a function of what it is handed, so that the same request, decisions and adapter answer give the same bytes."""
-    state = exec_state(request["kind"], info, problem)
-    record = {"schema": xr.EXEC, "id": request_module.exe_id(request), "case": request["case"], "made_at": at,
-              "request": {"id": request["id"], "sha256": request["sha256"]}, "kind": request["kind"], "word": request["word"], "verb": request["verb"],
-              "step": request["step"], "adapter": adapter_ref, "gate": gate_part(answer), "told": {"when": told_when(answer), "notices": notices},
-              "handed": handed_rows, "command": {"adapter": request["adapter"]["name"], "arguments": adapters_module.shown_arguments(request["verb"])},
-              "exit": exit_code, "answer": info, "outputs": outputs, "state": state, "notes": notes}
-    why = problem_of_state(problem, info, state)
-    if why:
-        record["problem"] = why
-    return record
-
-
-def problem_of_state(problem, info, state):
-    """The one line of why a call failed: the call's own problem, or what the adapter said."""
-    if problem:
-        return shown(problem, 200)[0]
-    if state in ("failed", "refused by the adapter"):
-        return shown(f"the adapter answered {info['state']}" + (f": {info['note']}" if info["note"] else ""), 200)[0]
-    return None
-
-
-# ------------------------------------------------------------------------------------------------------------------ run
 
 class Outcome:
     """What `run` came to: `code` (0 ran and the adapter said ok, 1 refused, rejected or failed, 3 asks), `lines`, `data`."""
@@ -319,7 +228,7 @@ def run(case, request, table, args, at, copy_to=None):
     if not _new(case.root / "exec" / "claims" / request["id"], (request["sha256"] + "\n").encode("utf-8")):
         raise RunError(1, "this request was already run, or is being run")
     notices = []
-    told = told_when(answer)
+    told = made.told_when(answer)
     passed = _decision_named(facts, answer)
     place = describe_dir(table)
     if told == "now" and passed is not None:
@@ -327,15 +236,15 @@ def run(case, request, table, args, at, copy_to=None):
         path = _write_notice(case, before)
         notices.append({"id": before["id"], "sha256": spine.sha256_of(before), "delivery": send(table, case.root / path, place, places_of(case))})
     lay_out(case, request, work)
-    handed_rows = handed(request)
+    handed_rows = made.handed(request)
     places = [*places_of(case), str(work)]
     if request["kind"] == "launch":
         called = adapters_module.start(one, work / "request.json", work / "in", work / "back", case.root, work, places)
     else:
         called = adapters_module.act(one, request["verb"], work / "request.json", work / "out", work, places)
     relative = kept(case, exe, request["verb"], called.raw)
-    info_ = answer_info(called, relative, called.raw)
-    state = exec_state(request["kind"], info_, called.problem)
+    info_ = made.answer_info(called, relative, called.raw)
+    state = made.exec_state(request["kind"], info_, called.problem)
     outputs = {"kept": [], "set_aside": []}
     if request["kind"] == "action":
         outputs = take_outputs(case, exe, work / "out")
@@ -347,13 +256,13 @@ def run(case, request, table, args, at, copy_to=None):
         notices.append({"id": after["id"], "sha256": spine.sha256_of(after), "delivery": send(table, case.root / path, place, places_of(case))})
     ref = {"name": request["adapter"]["name"], "kind": request["adapter"]["kind"], "version": info.get("version"), "describe_sha256": info.get("describe_sha256")}
     code = called.exit if -1 <= called.exit <= 255 else -1
-    record = make_record(request, at, ref, answer, notices, code, info_, outputs, called.notes, called.problem, handed_rows)
+    record = made.make_record(request, at, ref, answer, notices, code, info_, outputs, called.notes, called.problem, handed_rows)
     problems = xr.exec_problems(record)
     if problems:
         raise RunError(1, "the record of the execution is not whole (" + problems[0] + "): the adapter ran and the claim stands")
     _new(case.root / "exec" / "runs" / f"{exe}.json", dumps(record).encode("utf-8"))
     case_module.write_index(case)
-    ok = succeeded(info_, state)
+    ok = made.succeeded(info_, state)
     lines += [f"gate: go: {answer['reason']}", f"{request['verb']} called once: {state}" + (f": {info_['note']}" if info_["note"] else ""), f"execution {exe} recorded"]
     for row in notices:
         lines.append(f"notice {row['id']}: {row['delivery']}")
@@ -390,7 +299,7 @@ def _write_notice(case, note):
 
 # ------------------------------------------------------------------------------------------------------------------ events: status and stop
 
-ENDED = ("finished", "failed", "stopped")
+ENDED = made.ENDED
 
 
 def launch_of(case, exe):
@@ -430,7 +339,7 @@ def event(case, table, exe, what, at, by=None, reason=None, dry=False):
     relative = f"exec/answers/{exe}.{what}.{seq}.json"
     if not _new(case.root / relative, called.raw):
         raise RunError(1, f"{relative} exists: nothing is written over it")
-    info = answer_info(called, relative, called.raw)
+    info = made.answer_info(called, relative, called.raw)
     code = called.exit if -1 <= called.exit <= 255 else -1
     note = {"file": relative, "sha256": info["sha256"], "ok": info["ok"], "state": info["state"], "note": info["note"]}
     record = {"schema": xr.EVENT, "id": f"evt-{exe[4:]}-{seq}", "exec": {"id": exe, "sha256": spine.sha256_of(launch)}, "case": case.meta["id"], "seq": seq,

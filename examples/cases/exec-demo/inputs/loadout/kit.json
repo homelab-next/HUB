@@ -1,0 +1,21 @@
+{
+ "actions": [
+  {
+   "action_effect": "changes",
+   "gate": "none",
+   "id": "action.isolate-workstation",
+   "reversible": "true",
+   "state": "approved-stated"
+  },
+  {
+   "action_effect": "changes",
+   "gate": "none",
+   "id": "action.isolate-workstation:undo",
+   "reversible": "true",
+   "state": "approved-stated"
+  }
+ ],
+ "library": "loadout",
+ "role": "role.incident-responder",
+ "schema": "loadout-kit/1"
+}

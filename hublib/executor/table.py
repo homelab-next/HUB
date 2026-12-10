@@ -4,6 +4,7 @@ argument comes from a loop file, a document, a brief, a list or a handed-back fo
 """
 
 import re
+import os
 from pathlib import Path
 
 from .. import case as case_module
@@ -110,4 +111,8 @@ def read(path=None, context=None):
     value, why = case_module.read_small(source)
     if value is None:
         raise TableError(f"the table of adapters {safe_id(source.name)} {why}")
-    return parse(value, source)
+    found = parse(value, source)
+    here = os.path.dirname(os.path.abspath(source))              # a word that begins `./` is read from the folder of the table file, so a table can be shipped with its adapters
+    for one in found.adapters:
+        one.command = tuple(os.path.join(here, word[2:]) if word.startswith("./") and len(word) > 2 else word for word in one.command)
+    return found

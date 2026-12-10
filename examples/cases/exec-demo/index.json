@@ -1,0 +1,197 @@
+{
+ "case": "C-1",
+ "cut": false,
+ "files": [
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/brief.json",
+   "sha256": "2ef76c39199ab59d3f2c34e8853197312af71955cbbfc3fdba2512ba27de26d9"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/brief.md",
+   "sha256": "0777dcdb30a9a3c43502abb924a1227906c74989a6de46a8980dc8562e7952c3"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/copies/PLANS_20261211T090000Z.md",
+   "sha256": "a0d473fe08902edfd3ae0a64955e22b0f4294090ee522839cdcc773fff5577f0"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/issue-STEP-0001.toml",
+   "sha256": "1b4c333f4d17ee04789c8ab80a166493c1a9f37f916e897839084b566dbba725"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/issue-STEP-0002.toml",
+   "sha256": "2182ab9efd8a667a3a96981a7556139cf7e381794964d9839a77c66ec786ee8f"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/issue-STEP-0003.toml",
+   "sha256": "27d70dcab3e8eca8b9753505f8e04059aecefb271485dd05ef81fea9d2a816c6"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/outcome-STEP-0001.toml",
+   "sha256": "0070685b69390eb1eb447cef257b719ff3371c90853f097cb5ef6db6afc8af7d"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/outcome-STEP-0002.toml",
+   "sha256": "ba7de0f605c6edd81f4e06ac5a4bd294e01de2b776e7d7c76c4b3e3e582a379f"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/outcome-STEP-0003.toml",
+   "sha256": "03fa3fc6cfca2d304e8a9d3afa13964ecb2b527e823d8a74485adbbd71b689b5"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/progress-STEP-0001.toml",
+   "sha256": "c827f047f4beb8e47556d58f49deb6163b3cb6ff7f5ee3edd876c0a74dd73338"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/progress-STEP-0002.toml",
+   "sha256": "6ec0323a3949082dac2043ee0c71612c7625cf771dbd2a6b130237989fcec92a"
+  },
+  {
+   "kind": "brief",
+   "path": "briefs/only_20261212T100000Z/forms/progress-STEP-0003.toml",
+   "sha256": "6d7b0e34a65a2122a680666ec494e2469c9bdd290db2cbc93b78d7a25849af3d"
+  },
+  {
+   "kind": "case",
+   "path": "case.toml",
+   "sha256": "aaaac732808012a579549678f932fc7347f017b35e6f6ed65b30d061d53c4ef2"
+  },
+  {
+   "kind": "document",
+   "path": "documents/GOALS_20261210T090000Z.md",
+   "sha256": "ce5fef9503888564f443effb8919107028b602b5817f86606da19cd6d5fb1af8"
+  },
+  {
+   "kind": "document",
+   "path": "documents/PLANS_20261211T090000Z.md",
+   "sha256": "a0d473fe08902edfd3ae0a64955e22b0f4294090ee522839cdcc773fff5577f0"
+  },
+  {
+   "kind": "exec-answer",
+   "path": "exec/answers/exe-8c18522afdbe.start.json",
+   "sha256": "394e5caa00738e72e3edb8ea4fb222cdbb06aac7b14689d47876b9e091caa8ac"
+  },
+  {
+   "kind": "exec-answer",
+   "path": "exec/answers/exe-8c18522afdbe.status.1.json",
+   "sha256": "e1160f8fb11af20ee8789170097511d8059d0fb3085dc340f3a8452956146f58"
+  },
+  {
+   "kind": "exec-answer",
+   "path": "exec/answers/exe-e12f93d783b6.do.json",
+   "sha256": "8a429c8786e29214cd9061a25291c76eff2aeb6c3d67106c3aff30a3b6c155f0"
+  },
+  {
+   "kind": "exec-claim",
+   "path": "exec/claims/req-8c18522afdbe",
+   "sha256": "cb9aef0e661e72f34f43ae0bdc933dee145bc05e8b63ef6116fd553c1e10adad"
+  },
+  {
+   "kind": "exec-claim",
+   "path": "exec/claims/req-e12f93d783b6",
+   "sha256": "a25425ddbba8d8d3283db306a12d13d326b39bbe40b83f758559f54a5dc167fd"
+  },
+  {
+   "kind": "exec-event",
+   "path": "exec/events/exe-8c18522afdbe.1.json",
+   "sha256": "b0f12cd61efa3bf789e31d2fadbeaf2ea68180596e57522b474d6096703e3279"
+  },
+  {
+   "kind": "exec-out",
+   "path": "exec/out/exe-e12f93d783b6/do.txt",
+   "sha256": "d23362d758e6eb5b8b1506c2e844e914d63e94f9e98883b07ff3e87826dd76f8"
+  },
+  {
+   "kind": "exec-request",
+   "path": "exec/requests/req-8c18522afdbe.json",
+   "sha256": "027baf6be8dc0e86f3612073bbb95d263b52b2c623ec3a6ca7305ac80cc41261"
+  },
+  {
+   "kind": "exec-request",
+   "path": "exec/requests/req-e12f93d783b6.json",
+   "sha256": "302bf6e171d151b5e9bc51efbadd7f3a79ff2c40d4da74980cb8f540ed9e287b"
+  },
+  {
+   "kind": "exec",
+   "path": "exec/runs/exe-8c18522afdbe.json",
+   "sha256": "9323c781454e0b4400a93aa47ab4d8c444e75f0b2b5844f83c0ea56d7cd127fe"
+  },
+  {
+   "kind": "exec",
+   "path": "exec/runs/exe-e12f93d783b6.json",
+   "sha256": "0ba2f110a9189ec7904635b0183f6256e283beb35a86389958af17d3e8a00f4c"
+  },
+  {
+   "kind": "input",
+   "path": "inputs/loadout/kit.json",
+   "sha256": "433bdc465ba13de1c543861f7199fa59429eb400ef0e4cdd91f6837c77b84ffa"
+  },
+  {
+   "kind": "loop",
+   "path": "loop.toml",
+   "sha256": "546f0e99b34ab0e78a85842a70406abb09ee759228376e2f3f745af247fafb81"
+  },
+  {
+   "kind": "record:authority",
+   "path": "records/authority/level-1.json",
+   "sha256": "4df327ec0bf10b2abe3745ac5b8c44aa3c77e2bb18ceb7c63106467a8b2ffd02"
+  },
+  {
+   "kind": "record:authority",
+   "path": "records/authority/list.json",
+   "sha256": "b9411172947b1fa12508acf0296adf7d35f0681b5c69fb933a8165b3bb759856"
+  },
+  {
+   "kind": "record:decisions",
+   "path": "records/decisions/dec-2f3c12c42595.json",
+   "sha256": "984e45284a0d8afd46549228a6508a2b3702375a6e01fde26d90c7c40989e36b"
+  },
+  {
+   "kind": "record:decisions",
+   "path": "records/decisions/dec-6f6cbb86687a.json",
+   "sha256": "442cad1213f9fabb550279db0d3e79e1eeb8d4aaa96a0162f94291186310e593"
+  },
+  {
+   "kind": "record:decisions",
+   "path": "records/decisions/dec-ad651b6e1cf7.json",
+   "sha256": "5089f467d146e6af3c0e48e07fae8de644228ac05ec0d687083e4ba47726c30e"
+  },
+  {
+   "kind": "record:notices",
+   "path": "records/notices/ntc-8c18522afdbe-after.json",
+   "sha256": "7236698dee02f5e07306e43f78287cc6ffd61cbe24dcd07dcaff3c817c963278"
+  },
+  {
+   "kind": "record:notices",
+   "path": "records/notices/ntc-8c18522afdbe-before.json",
+   "sha256": "553faeeab813be7152d99043df614a3ec9c7afe6cfbd34a156e59ddf6747e2d6"
+  },
+  {
+   "kind": "record:notices",
+   "path": "records/notices/ntc-e12f93d783b6-after.json",
+   "sha256": "f387f6656dc8cf6b110499093c4df83dc7309e043a0d37e698e24172f0e0235c"
+  },
+  {
+   "kind": "record:notices",
+   "path": "records/notices/ntc-e12f93d783b6-before.json",
+   "sha256": "a8489e0389a68224af3fb1da8a43b305455056239afabbea85744bb15c6b1885"
+  },
+  {
+   "kind": "run",
+   "path": "runs/0001_20261211T090000Z.json",
+   "sha256": "99be85643296dbf002c31ca7cb7a4b812e2838003245f97b042743f5e39a3e77"
+  }
+ ],
+ "schema": "hub-index/1"
+}

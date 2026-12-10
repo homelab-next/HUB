@@ -1,0 +1,108 @@
+{
+ "action": null,
+ "adapter": {
+  "describe_sha256": "386eb08bffc66009ca76a5176b5faf489be050f59f64e5cb08469e773dd7fa8c",
+  "kind": "launch",
+  "name": "agent-desk",
+  "version": "1.0"
+ },
+ "as_role": "loop-manager",
+ "brief": {
+  "folder": "briefs/only_20261212T100000Z",
+  "id": "brf-d4b5a332cb90"
+ },
+ "by": "model:conductor",
+ "case": "C-1",
+ "doer": {
+  "group": null,
+  "role": "goals-writer",
+  "shape": "single-agent"
+ },
+ "evidence": [],
+ "for": null,
+ "id": "req-8c18522afdbe",
+ "inputs": [
+  {
+   "kind": "brief-file",
+   "name": "brief.json",
+   "path": "briefs/only_20261212T100000Z/brief.json",
+   "sha256": "ddc80cc5c8e04aa57c56a5aa0ea3fd148e379d07f508d46ef66cf29ef62960fb"
+  },
+  {
+   "kind": "brief-file",
+   "name": "brief.md",
+   "path": "briefs/only_20261212T100000Z/brief.md",
+   "sha256": "0777dcdb30a9a3c43502abb924a1227906c74989a6de46a8980dc8562e7952c3"
+  },
+  {
+   "kind": "brief-file",
+   "name": "copies/PLANS_20261211T090000Z.md",
+   "path": "briefs/only_20261212T100000Z/copies/PLANS_20261211T090000Z.md",
+   "sha256": "29520aa2a8830c256afbe3c604edd471971fdcde9760d912acc264cd7f0e1d02"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/issue-STEP-0001.toml",
+   "path": "briefs/only_20261212T100000Z/forms/issue-STEP-0001.toml",
+   "sha256": "285450c9e0b8508f2582f9a70095913df4a5657eec570a9223fdde5708b2b520"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/issue-STEP-0002.toml",
+   "path": "briefs/only_20261212T100000Z/forms/issue-STEP-0002.toml",
+   "sha256": "4a42886f362218af865af59395bc193a46fd35ebd7c11b600633420d3546d359"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/issue-STEP-0003.toml",
+   "path": "briefs/only_20261212T100000Z/forms/issue-STEP-0003.toml",
+   "sha256": "eea4a56a587fdb0301bfc16a9edd634c455f56ae74743da7ccbbd35100f03706"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/outcome-STEP-0001.toml",
+   "path": "briefs/only_20261212T100000Z/forms/outcome-STEP-0001.toml",
+   "sha256": "a084ed74dde977181d9a343f32447e0a21031e226a07376a8d04b5aa027eef37"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/outcome-STEP-0002.toml",
+   "path": "briefs/only_20261212T100000Z/forms/outcome-STEP-0002.toml",
+   "sha256": "ff400e245819a49037dc895817f93d2d5c4029a75cca3c524a180a0126dc77b6"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/outcome-STEP-0003.toml",
+   "path": "briefs/only_20261212T100000Z/forms/outcome-STEP-0003.toml",
+   "sha256": "1a8fd51be4f34854a8ddf484259bde02983ac4e9b29d4ea95e4ca3c0ed05f941"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/progress-STEP-0001.toml",
+   "path": "briefs/only_20261212T100000Z/forms/progress-STEP-0001.toml",
+   "sha256": "4ca29b87113550fa7a5af88730051a6da428127f3145d54aa3a2de79c77f5737"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/progress-STEP-0002.toml",
+   "path": "briefs/only_20261212T100000Z/forms/progress-STEP-0002.toml",
+   "sha256": "29492e9809124ca15693951085dbf28bcbce8cfcd4dbe6dd429a417d447c93de"
+  },
+  {
+   "kind": "brief-file",
+   "name": "forms/progress-STEP-0003.toml",
+   "path": "briefs/only_20261212T100000Z/forms/progress-STEP-0003.toml",
+   "sha256": "677ad61924bab90dccea5f2c71c8eec4d9003148952dec487afc68877e084e88"
+  }
+ ],
+ "kind": "launch",
+ "made_at": "2026-12-13T09:10:00Z",
+ "params": {},
+ "reason": null,
+ "role_is": "a stated claim, not checked",
+ "schema": "hub-exec-request/1",
+ "sha256": "8c18522afdbe6890df9c13b7fcd4bc5ab4dfa524135885e812eba1174dc59b6f",
+ "step": "only",
+ "verb": "start",
+ "word": "agent-desk"
+}

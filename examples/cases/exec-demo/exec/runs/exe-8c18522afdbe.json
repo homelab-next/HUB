@@ -1,0 +1,145 @@
+{
+ "adapter": {
+  "describe_sha256": "386eb08bffc66009ca76a5176b5faf489be050f59f64e5cb08469e773dd7fa8c",
+  "kind": "launch",
+  "name": "agent-desk",
+  "version": "1.0"
+ },
+ "answer": {
+  "file": "exec/answers/exe-8c18522afdbe.start.json",
+  "handle": "h-8c18522afdbe",
+  "note": "the stand-in started nothing",
+  "ok": true,
+  "sha256": "ca3dc640dc4cc0e61c8f98e94b5be1e1858b8be0c4f287d65ac46564728ab0b3",
+  "state": "running"
+ },
+ "case": "C-1",
+ "command": {
+  "adapter": "agent-desk",
+  "arguments": [
+   "start",
+   "--request",
+   "<request>",
+   "--in",
+   "<in>",
+   "--back",
+   "<back>",
+   "--case",
+   "<case>",
+   "--json"
+  ]
+ },
+ "exit": 0,
+ "gate": {
+  "decisions": [
+   {
+    "by": "model:conductor",
+    "by_is": "a stated claim, not authenticated",
+    "decision": "accept",
+    "id": "dec-6f6cbb86687a",
+    "passes": true,
+    "reason": "allowed by ACT-L-01 at level routine",
+    "sha256": "442cad1213f9fabb550279db0d3e79e1eeb8d4aaa96a0162f94291186310e593"
+   }
+  ],
+  "entry": "ACT-L-01",
+  "level": "routine",
+  "level_record": null,
+  "list": {
+   "id": "ACTIONS-0002",
+   "sha256": "b9411172947b1fa12508acf0296adf7d35f0681b5c69fb933a8165b3bb759856"
+  },
+  "loadout": null,
+  "loop_mode": "semi",
+  "passed_by": "an entry",
+  "reason": "allowed by ACT-L-01 at level routine",
+  "tell": "now",
+  "verdict": "go"
+ },
+ "handed": [
+  {
+   "name": "request.json",
+   "sha256": "5278fb94ac225e5044bb8d8026d29b968c860c3b2182cbae41f305f12e482bf7"
+  },
+  {
+   "name": "in/brief.json",
+   "sha256": "ddc80cc5c8e04aa57c56a5aa0ea3fd148e379d07f508d46ef66cf29ef62960fb"
+  },
+  {
+   "name": "in/brief.md",
+   "sha256": "0777dcdb30a9a3c43502abb924a1227906c74989a6de46a8980dc8562e7952c3"
+  },
+  {
+   "name": "in/copies/PLANS_20261211T090000Z.md",
+   "sha256": "29520aa2a8830c256afbe3c604edd471971fdcde9760d912acc264cd7f0e1d02"
+  },
+  {
+   "name": "in/forms/issue-STEP-0001.toml",
+   "sha256": "285450c9e0b8508f2582f9a70095913df4a5657eec570a9223fdde5708b2b520"
+  },
+  {
+   "name": "in/forms/issue-STEP-0002.toml",
+   "sha256": "4a42886f362218af865af59395bc193a46fd35ebd7c11b600633420d3546d359"
+  },
+  {
+   "name": "in/forms/issue-STEP-0003.toml",
+   "sha256": "eea4a56a587fdb0301bfc16a9edd634c455f56ae74743da7ccbbd35100f03706"
+  },
+  {
+   "name": "in/forms/outcome-STEP-0001.toml",
+   "sha256": "a084ed74dde977181d9a343f32447e0a21031e226a07376a8d04b5aa027eef37"
+  },
+  {
+   "name": "in/forms/outcome-STEP-0002.toml",
+   "sha256": "ff400e245819a49037dc895817f93d2d5c4029a75cca3c524a180a0126dc77b6"
+  },
+  {
+   "name": "in/forms/outcome-STEP-0003.toml",
+   "sha256": "1a8fd51be4f34854a8ddf484259bde02983ac4e9b29d4ea95e4ca3c0ed05f941"
+  },
+  {
+   "name": "in/forms/progress-STEP-0001.toml",
+   "sha256": "4ca29b87113550fa7a5af88730051a6da428127f3145d54aa3a2de79c77f5737"
+  },
+  {
+   "name": "in/forms/progress-STEP-0002.toml",
+   "sha256": "29492e9809124ca15693951085dbf28bcbce8cfcd4dbe6dd429a417d447c93de"
+  },
+  {
+   "name": "in/forms/progress-STEP-0003.toml",
+   "sha256": "677ad61924bab90dccea5f2c71c8eec4d9003148952dec487afc68877e084e88"
+  }
+ ],
+ "id": "exe-8c18522afdbe",
+ "kind": "launch",
+ "made_at": "2026-12-13T09:10:00Z",
+ "notes": [],
+ "outputs": {
+  "kept": [],
+  "set_aside": []
+ },
+ "request": {
+  "id": "req-8c18522afdbe",
+  "sha256": "8c18522afdbe6890df9c13b7fcd4bc5ab4dfa524135885e812eba1174dc59b6f"
+ },
+ "schema": "hub-exec/1",
+ "state": "started",
+ "step": "only",
+ "told": {
+  "notices": [
+   {
+    "delivery": "delivered",
+    "id": "ntc-8c18522afdbe-before",
+    "sha256": "553faeeab813be7152d99043df614a3ec9c7afe6cfbd34a156e59ddf6747e2d6"
+   },
+   {
+    "delivery": "delivered",
+    "id": "ntc-8c18522afdbe-after",
+    "sha256": "7236698dee02f5e07306e43f78287cc6ffd61cbe24dcd07dcaff3c817c963278"
+   }
+  ],
+  "when": "now"
+ },
+ "verb": "start",
+ "word": "agent-desk"
+}

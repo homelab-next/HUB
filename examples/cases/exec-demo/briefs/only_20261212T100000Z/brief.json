@@ -1,0 +1,128 @@
+{
+ "ask": {
+  "name": "make the plan",
+  "waits_for": "Every step of the plan has an outcome."
+ },
+ "case": "C-1",
+ "document": {
+  "name": "PLANS_20261211T090000Z.md",
+  "sha256": "a0d473fe08902edfd3ae0a64955e22b0f4294090ee522839cdcc773fff5577f0"
+ },
+ "files": [
+  {
+   "name": "brief.md",
+   "sha256": "0777dcdb30a9a3c43502abb924a1227906c74989a6de46a8980dc8562e7952c3"
+  },
+  {
+   "name": "copies/PLANS_20261211T090000Z.md",
+   "sha256": "29520aa2a8830c256afbe3c604edd471971fdcde9760d912acc264cd7f0e1d02"
+  },
+  {
+   "name": "forms/issue-STEP-0001.toml",
+   "sha256": "285450c9e0b8508f2582f9a70095913df4a5657eec570a9223fdde5708b2b520"
+  },
+  {
+   "name": "forms/issue-STEP-0002.toml",
+   "sha256": "4a42886f362218af865af59395bc193a46fd35ebd7c11b600633420d3546d359"
+  },
+  {
+   "name": "forms/issue-STEP-0003.toml",
+   "sha256": "eea4a56a587fdb0301bfc16a9edd634c455f56ae74743da7ccbbd35100f03706"
+  },
+  {
+   "name": "forms/outcome-STEP-0001.toml",
+   "sha256": "a084ed74dde977181d9a343f32447e0a21031e226a07376a8d04b5aa027eef37"
+  },
+  {
+   "name": "forms/outcome-STEP-0002.toml",
+   "sha256": "ff400e245819a49037dc895817f93d2d5c4029a75cca3c524a180a0126dc77b6"
+  },
+  {
+   "name": "forms/outcome-STEP-0003.toml",
+   "sha256": "1a8fd51be4f34854a8ddf484259bde02983ac4e9b29d4ea95e4ca3c0ed05f941"
+  },
+  {
+   "name": "forms/progress-STEP-0001.toml",
+   "sha256": "4ca29b87113550fa7a5af88730051a6da428127f3145d54aa3a2de79c77f5737"
+  },
+  {
+   "name": "forms/progress-STEP-0002.toml",
+   "sha256": "29492e9809124ca15693951085dbf28bcbce8cfcd4dbe6dd429a417d447c93de"
+  },
+  {
+   "name": "forms/progress-STEP-0003.toml",
+   "sha256": "677ad61924bab90dccea5f2c71c8eec4d9003148952dec487afc68877e084e88"
+  }
+ ],
+ "group": null,
+ "id": "brf-d4b5a332cb90",
+ "loadout": null,
+ "made_at": "2026-12-12T10:00:00Z",
+ "may_act": [],
+ "may_decide": [],
+ "owed": [
+  {
+   "about": [
+    "Why: because",
+    "Detail: hunt:T1001"
+   ],
+   "form": "forms/outcome-STEP-0001.toml",
+   "item": "STEP-0001",
+   "item_sha256": "bbe3d70ba5a38beb3911f579f8e13f370c978e9a5c2746a36f206e809012c294",
+   "kind": "outcome",
+   "text": "Do hunt:T1001.",
+   "who": ""
+  },
+  {
+   "about": [
+    "Why: because",
+    "Detail: hunt:T1002"
+   ],
+   "form": "forms/outcome-STEP-0002.toml",
+   "item": "STEP-0002",
+   "item_sha256": "17477e62858b9f85c655032ad2b9e15c401773d1ba8ef0458d222f386538f790",
+   "kind": "outcome",
+   "text": "Do hunt:T1002.",
+   "who": ""
+  },
+  {
+   "about": [
+    "Why: because",
+    "Detail: hunt:T1003"
+   ],
+   "form": "forms/outcome-STEP-0003.toml",
+   "item": "STEP-0003",
+   "item_sha256": "171491e364420794296e1332eee98feb7db014d3b0cb1f67394f16b8d505f1cf",
+   "kind": "outcome",
+   "text": "Do hunt:T1003.",
+   "who": ""
+  }
+ ],
+ "restraints": [],
+ "role": "goals-writer",
+ "rules": [
+  {
+   "advisory": true,
+   "checked_by": "nothing",
+   "text": "The plan is the one the owner approved."
+  },
+  {
+   "advisory": false,
+   "checked_by": "hub loop next",
+   "text": "needs_back: nothing may run after this step while what it names is owed"
+  },
+  {
+   "advisory": false,
+   "checked_by": "hub doer back",
+   "text": "doer.role: the makers of the records that come back are set beside the role"
+  },
+  {
+   "advisory": false,
+   "checked_by": "hub exec gate",
+   "text": "doer.shape: the shape of the doer is a request: the hub checks it only where it launches (the launcher must declare it); where a person hands the brief over nothing does"
+  }
+ ],
+ "schema": "hub-brief/1",
+ "shape": "single-agent",
+ "step": "only"
+}

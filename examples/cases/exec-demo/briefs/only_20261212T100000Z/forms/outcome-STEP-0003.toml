@@ -1,0 +1,21 @@
+# phase-outcome/1: what was done about one item. Written once; a correction is a new record naming the old one.
+schema = "phase-outcome/1"
+id = "out-2a9a3d1d"   # filled in: a plain token, so that a module can cite this record by it
+document = "a0d473fe08902edfd3ae0a64955e22b0f4294090ee522839cdcc773fff5577f0"   # the data hash of the document acted on: a hint
+result = ""   # done, done-differently, partly, not-done, not-applicable
+what = ""   # one line; required for done-differently and partly
+evidence = []   # hashes and locators only
+by = "person:"   # who acted
+made_at = ""   # UTC, YYYY-MM-DDTHH:MM:SSZ
+
+[item]
+library = "plans"
+id = "STEP-0003"
+sha256 = "171491e364420794296e1332eee98feb7db014d3b0cb1f67394f16b8d505f1cf"
+
+# a value is written on the outcome of the act that produced it, once:
+# [[values]]
+# measure = ""
+# value = ""
+# unit = ""
+# how = ""

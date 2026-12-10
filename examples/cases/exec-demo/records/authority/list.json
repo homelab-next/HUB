@@ -1,0 +1,48 @@
+{
+ "action": [
+  {
+   "about_kind": "action",
+   "change": "action.isolate-workstation",
+   "checked_by": "hub exec gate",
+   "decision": "accept",
+   "from_level": "emergency",
+   "id": "ACT-BG-01",
+   "library": "hub",
+   "role": "incident-responder",
+   "tell": "now",
+   "what": "Cut one workstation off the network while an intruder is active on it"
+  },
+  {
+   "about_kind": "launch",
+   "change": "agent-desk",
+   "checked_by": "hub exec gate",
+   "decision": "accept",
+   "from_level": "routine",
+   "id": "ACT-L-01",
+   "library": "hub",
+   "role": "loop-manager",
+   "tell": "now",
+   "what": "Start the doer of a step through the launcher"
+  }
+ ],
+ "id": "ACTIONS-0002",
+ "issued_by": "person:owner",
+ "levels": [
+  "routine",
+  "raised",
+  "emergency"
+ ],
+ "made_at": "2026-12-10T09:00:00Z",
+ "restraint": [
+  {
+   "about_kind": "action",
+   "change": "action.isolate-workstation:undo",
+   "checked_by": "hub exec gate",
+   "id": "RST-BG-01",
+   "library": "hub",
+   "never": true,
+   "what": "No delegate puts a machine back on the network"
+  }
+ ],
+ "schema": "hub-actions/1"
+}

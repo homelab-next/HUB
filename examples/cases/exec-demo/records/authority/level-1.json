@@ -1,0 +1,7 @@
+{
+ "id": "LEVEL-0001",
+ "level": "emergency",
+ "made_at": "2026-12-13T10:05:00Z",
+ "schema": "hub-level/1",
+ "set_by": "person:owner"
+}

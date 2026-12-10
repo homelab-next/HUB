@@ -1,0 +1,21 @@
+schema = "loadout-record/1"
+kind = "loop"
+id = "loop.small"
+automation_mode = "semi"
+
+[[rule]]
+text = "The plan is the one the owner approved."
+checked_by = "nothing"
+
+[[steps]]
+id = "only"
+name = "make the plan"
+phase = "plans"
+doer = { role = "goals-writer", shape = "single-agent" }
+needs_back = ["outcomes"]
+waits_for = "Every step of the plan has an outcome."
+
+[[steps]]
+id = "after"
+phase = "plans"
+doer = { role = "operator", shape = "person" }

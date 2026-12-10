@@ -7,7 +7,7 @@ from .. import case as case_module
 from ..canon import dumps, sha256_bytes
 from ..text import safe_id
 from .. import records as spine
-from . import adapters as adapters_module, delegate, gate as gate_module, request as request_module, run as run_module, store, table as table_module
+from . import adapters as adapters_module, delegate, gate as gate_module, request as request_module, made, replay as replay_module, run as run_module, store, table as table_module
 
 
 def add_parsers(sub, common, Parser):
@@ -63,6 +63,9 @@ def add_parsers(sub, common, Parser):
     form.add_argument("request", help="a request's id or file, or an execution's id (a review)")
     form.add_argument("--entry", metavar="ACT-ID", help="fill `under` for a decision a delegate makes under this entry")
     form.add_argument("--made-at", help="the time the level in force is read at (default: the newest time any record of the case holds)")
+    again = group.add_parser("replay", parents=[common, dry], help="make every record of the executor again from the case and compare byte for byte; no adapter is called")
+    again.add_argument("case")
+    again.add_argument("--out", metavar="DIR", help="a new or empty folder the records made again are written into (with --dry-run: none is written)")
     group.add_parser("adapters", parents=[common, table, dry], help="the table of adapters and what each says it is (calls `describe` of each, once)")
 
 
@@ -266,6 +269,13 @@ def real(case, request, table, args, full, as_json, fail, done):
 
 def run(args, full, as_json, fail, done):
     try:
+        return _run(args, full, as_json, fail, done)
+    except case_module.CaseError as error:
+        return fail(full, "rejected" if error.code == 1 else "bad-input", str(error), as_json, problems=error.problems)
+
+
+def _run(args, full, as_json, fail, done):
+    try:
         table = load(args) if full not in ("exec who", "exec form", "exec replay") else table_module.NONE
         if full in ("exec launch", "exec act"):
             try:
@@ -293,6 +303,15 @@ def run(args, full, as_json, fail, done):
                 return real(case, found, table, args, full, as_json, fail, done)
             except request_module.RequestError as error:
                 return fail(full, "rejected" if error.code == 1 else "bad-input", error.lines[0], as_json, problems=error.lines[1:])
+        if full == "exec replay":
+            case = case_module.Case.open(args.case)
+            if not args.out and not args.dry_run:
+                return fail(full, "bad-input", "--out DIR is needed (or --dry-run, which writes nothing)", as_json)
+            try:
+                code, lines = replay_module.replay(case, None if args.dry_run else args.out)
+            except made.RunError as error:
+                return fail(full, "bad-input", error.lines[0], as_json)
+            return done(full, {"identical": code == 0, "lines": lines}, "".join(f"{l}\n" for l in lines), as_json, incomplete=False) if code == 0 else fail(full, "rejected", lines[-1], as_json, problems=lines[:-1])
         if full in ("exec who", "exec form"):
             case = case_module.Case.open(args.case)
             try:

@@ -1,0 +1,1 @@
+do action.isolate-workstation with {"host": "ws-01"}: pretended, nothing was touched

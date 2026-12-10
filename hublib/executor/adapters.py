@@ -13,9 +13,10 @@ import re
 from .. import records as spine, runner
 from ..canon import sha256, sha256_bytes
 from ..text import shown
-from . import records as xr
+from . import made, records as xr
 
-LIMIT = 64 * 1024
+LIMIT = made.LIMIT
+shown_arguments = made.shown_arguments
 PLACES = re.compile(r"(?<![\w.:-])/[\w.@+-]+(?:/[\w.@+ -]*)+")
 UNUSABLE = xr.NOT_KNOWN
 
@@ -60,19 +61,6 @@ def _notes(raw, places, secrets=()):
     return lines
 
 
-def _read(raw):
-    """(the object, None) of what was printed, or (None, why in one line): one line of JSON and nothing else."""
-    if len(raw) > LIMIT:
-        return None, f"the answer is more than {LIMIT} bytes"
-    body = raw[:-1] if raw.endswith(b"\n") else raw
-    if not body or b"\n" in body or b"\r" in body or not body.startswith(b"{"):
-        return None, "the answer is not one line of JSON"
-    record, notes = spine.read(body)
-    if record is None:
-        return None, "the answer " + (notes[0] if notes else "cannot be read").removeprefix("the record ")
-    return record, None
-
-
 def call(adapter, arguments, cwd, verb, places=(), env_root=None):
     """Start the adapter ONCE with `arguments` (verb first) and read its answer. `verb` is the verb whose answer is expected; `describe` is read as
     hub-adapter/1, any other as hub-adapter-answer/1. Never raises; a call that cannot be read is a Called with no answer and the reason."""
@@ -81,7 +69,7 @@ def call(adapter, arguments, cwd, verb, places=(), env_root=None):
     notes = _notes(result.err, [str(cwd), *places], _secrets(adapter))
     if result.problem:
         return Called(-1, result.out, None, result.problem.replace("the command", "the adapter"), notes)
-    record, why = _read(result.out)
+    record, why = made.read_answer(result.out)
     if record is None:
         return Called(result.code, result.out, None, why, notes)
     faults = xr.adapter_problems(record) if verb == "describe" else xr.answer_problems(record, verb)
@@ -117,16 +105,6 @@ def act(adapter, verb, request, out, cwd, places=()):
 
 def send(adapter, notice, cwd, places=()):
     return call(adapter, ["send", "--notice", str(notice), "--json"], cwd, "send", places)
-
-
-def shown_arguments(verb):
-    """The arguments of a verb as they are recorded: `<request>`, `<in>`, `<back>`, `<out>`, `<case>`, `<notice>` in place of every path, and
-    `<handle>` for a handle; the command itself is never recorded."""
-    table = {"start": ["start", "--request", "<request>", "--in", "<in>", "--back", "<back>", "--case", "<case>", "--json"],
-             "status": ["status", "--handle", "<handle>", "--json"], "stop": ["stop", "--handle", "<handle>", "--json"],
-             "do": ["do", "--request", "<request>", "--out", "<out>", "--json"], "undo": ["undo", "--request", "<request>", "--out", "<out>", "--json"],
-             "send": ["send", "--notice", "<notice>", "--json"], "describe": ["describe", "--json"]}
-    return list(table[verb])
 
 
 def hash_bytes(raw):

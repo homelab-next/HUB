@@ -1,0 +1,23 @@
+{
+ "answer": {
+  "file": "exec/answers/exe-8c18522afdbe.status.1.json",
+  "note": "the stand-in started nothing",
+  "ok": true,
+  "sha256": "d9dcdb42a8ca41b7d99c763d5b34609bfb5a29d14b5d7a2318ff91945afdbf44",
+  "state": "running"
+ },
+ "by": null,
+ "case": "C-1",
+ "ended": false,
+ "exec": {
+  "id": "exe-8c18522afdbe",
+  "sha256": "9323c781454e0b4400a93aa47ab4d8c444e75f0b2b5844f83c0ea56d7cd127fe"
+ },
+ "exit": 0,
+ "id": "evt-8c18522afdbe-1",
+ "made_at": "2026-12-13T09:20:00Z",
+ "reason": null,
+ "schema": "hub-exec-event/1",
+ "seq": 1,
+ "what": "status"
+}

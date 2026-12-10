@@ -1,0 +1,10 @@
+schema = "hub-case/1"
+id = "C-1"
+name = "C-1"
+opened_at = "2026-12-09T09:00:00Z"
+part17_revision = 6
+part17_patch = 2
+
+[loop]
+id = "loop.small"
+hash = "546f0e99b34ab0e78a85842a70406abb09ee759228376e2f3f745af247fafb81"

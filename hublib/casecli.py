@@ -13,6 +13,13 @@ from .text import safe_id
 CODES = {1: "rejected", 2: "bad-input"}
 
 
+def _executions_line(case):
+    """One line where the case holds executions: the commands of a replay never call an adapter; `hub exec replay` checks their records."""
+    from .executor import store as executions
+    held = len(executions.runs(case))
+    return [f"{held} execution(s) are not run again: hub exec replay checks their records"] if held else []
+
+
 def add_parsers(sub, common, Parser):
     """Add `case` and `loop` and their verbs to the top-level subparsers."""
     commands = Parser(add_help=False)
@@ -84,6 +91,11 @@ def add_parsers(sub, common, Parser):
     run.add_argument("--made-at-from")
     run.add_argument("--until")
     run.add_argument("--ask")
+    run.add_argument("--launch", action="store_true", help="at the stop, start the doer of the step through the launcher of the table (one start; it never waits and never takes back)")
+    run.add_argument("--adapters", help="with --launch: the hub's table of adapters")
+    run.add_argument("--by", metavar="PRINCIPAL", help="with --launch: the model or persona that asks (a stated claim)")
+    run.add_argument("--as-role", metavar="ROLE", help="with --launch: the role the asker claims")
+    run.add_argument("--entry", metavar="ACT-ID", help="with --launch: the entry of the list of authorized actions the go is made under")
 
 
 def _open(path):
@@ -169,10 +181,16 @@ def run(args, as_json, fail, done):
             return done(full, data, status_module.text_of(data), as_json, notes=notes, incomplete=False)
         if getattr(args, "dry_run", False) and full in ("case replay", "loop step", "loop run"):
             lines = runner.dry_run(case, full, getattr(args, "step", None) if full == "loop step" else None, _ask(getattr(args, "ask", None)))
+            lines += _executions_line(case) if full == "case replay" else []
+            if full == "loop run" and getattr(args, "launch", False):
+                from .executor import launching
+                lines += launching.after_stop(case, case.loop(), runner.load_commands(getattr(args, "commands", None), getattr(args, "context", None)),
+                                              runner.read_times(args.made_at, args.made_at_from), 0, args, dry=True)
             return done(full, {"lines": lines, "dry_run": True}, "".join(f"{l}\n" for l in lines), as_json)
         commands = runner.load_commands(getattr(args, "commands", None), getattr(args, "context", None))
         if full == "case replay":
             code, lines = runner.replay(case, args.out, commands, getattr(args, "context", None))
+            lines = [*lines, *_executions_line(case)]
             return _lines(full, code, lines, as_json, fail, done)
         loop = case.loop()
         if full == "loop next":
@@ -191,7 +209,11 @@ def run(args, as_json, fail, done):
             return done(full, got, text, as_json)
         if full == "loop run":
             times = runner.read_times(args.made_at, args.made_at_from)
-            code, lines = runner.run_steps(case, loop, commands, times, args.until, _ask(args.ask), args.context)
+            report = {}
+            code, lines = runner.run_steps(case, loop, commands, times, args.until, _ask(args.ask), args.context, report)
+            if code == 0 and getattr(args, "launch", False):
+                from .executor import launching
+                lines = [*lines, *launching.after_stop(case, loop, commands, times, report.get("used", 0), args)]
             return _lines(full, code, lines, as_json, fail, done)
     except CaseError as error:
         return fail(full, CODES.get(error.code, "rejected"), str(error), as_json, problems=error.problems)

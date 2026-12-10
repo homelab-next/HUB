@@ -1,0 +1,20 @@
+{
+ "about": {
+  "item": "req-e12f93d783b6",
+  "item_sha256": "e12f93d783b64f6fa3f9cdc18c91cb1d7ecad717ebceaf0080832088df82ed3b",
+  "library": "hub"
+ },
+ "as_role": "incident-responder",
+ "by": "model:helper",
+ "id": "ntc-e12f93d783b6-after",
+ "kind": "execution",
+ "made_at": "2026-12-13T10:10:00Z",
+ "schema": "phase-notice/1",
+ "text": "model:helper as incident-responder ran action.isolate-workstation under ACT-BG-01 at level emergency: an intruder is active on ws-01; the state is done; the adapter said: the stand-in touched nothing",
+ "under": {
+  "actions": "ACTIONS-0002",
+  "actions_sha256": "b9411172947b1fa12508acf0296adf7d35f0681b5c69fb933a8165b3bb759856",
+  "entry": "ACT-BG-01",
+  "level": "emergency"
+ }
+}
