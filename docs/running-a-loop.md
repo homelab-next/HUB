@@ -149,10 +149,10 @@ gaps a person can close:
   LEARN_20270106T090000Z.md  GAP-why-s2t-local-account-hunts-run  MEAS-s2t-local-account-hunts-run (local-account-hunts-run): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
   LEARN_20270106T090000Z.md  GAP-why-s2t-removals-planned  MEAS-s2t-removals-planned (removals-planned): no-value, and nothing was noted about why. To close it: log an issue against the item, or give the scorer's reason
   EVAL_20270105T090000Z.md  GAP-issue-plans-1b228e90  Issue, no item (unclear): The weekly check has no agreed owner. To close it: read it
-  EVAL_20270105T090000Z.md  GAP-nointent  no intent was handed in for these rows, which have an outcome To close it: hand in the goal, effect or objective document its plan item rests on, or a Strat2Task-style document that names the task's objective
-  EVAL_20270105T090000Z.md  GAP-novalue  no value was recorded for these measures To close it: hand in an outcome or a Strat2Task-style outcome that records a value
+  EVAL_20270105T090000Z.md  GAP-nointent  no intent was handed in for these rows, which have an outcome. To close it: hand in the goal, effect or objective document its plan item rests on, or a Strat2Task-style document that names the task's objective
+  EVAL_20270105T090000Z.md  GAP-novalue  no value was recorded for these measures. To close it: hand in an outcome or a Strat2Task-style outcome that records a value
   EVAL_20270105T090000Z.md  GAP-score  Score the ledger: no row has a score. To close it: [a command: see the document], then fill it
-  S2T_20261222T090000Z.md  GAP-parent-effect  Records with no effect above them: nothing says what they serve To close it: link each to an effect
+  S2T_20261222T090000Z.md  GAP-parent-effect  Records with no effect above them: nothing says what they serve. To close it: link each to an effect
 
 for attention (no decision asked):
   6 from learn, read by S2T_20261222T090000Z.md; the first three:

@@ -7,6 +7,7 @@ is not open, decisions and attention are different lists, and what was asked, do
 import re
 
 from . import authority as authority_module, danger, inputs, orient as orient_module, owed as owed_module, records, registry as registry_module
+from .phasedoc import stopped
 from .text import one_line, shown
 
 COMMAND = "[a command: see the document]"
@@ -420,7 +421,7 @@ def text_of(data):
     lines.append("")
     lines.append("gaps a person can close:")
     for g in data["gaps"]:
-        lines.append(f"  {g['document']}  {g['id']}  {g['text']}" + (f" To close it: {g['to_close']}" if g["to_close"] else ""))
+        lines.append(f"  {g['document']}  {g['id']}  " + (f"{stopped(g['text'])} To close it: {g['to_close']}" if g["to_close"] else g["text"]))
     if not data["gaps"]:
         lines.append("  none")
     lines.append("")

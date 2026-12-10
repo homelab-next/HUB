@@ -711,6 +711,12 @@ class Proof(unittest.TestCase):
         self.assertEqual((moved["step"], moved["reason"], moved["by"]), ("s2t-2", OWED2_REASON, OWED2_BY))
         self.assertEqual(moved["owed"], [{"what": "decisions", "items": [self.retire_proposal]}])
 
+    def test_a_gap_on_the_page_is_a_sentence_before_what_closes_it(self):
+        # A gap's text ends with its stop before "To close it", as the documents print it (6.1).
+        page = self.page()
+        self.assertIn("which have an outcome. To close it:", page)
+        self.assertNotIn("which have an outcome To close it", page)
+
     def test_the_page_of_the_doc_is_the_page_the_command_prints(self):
         doc = (REPO / "docs" / "running-a-loop.md").read_text(encoding="utf-8")
         self.assertIn(self.page(), doc)
