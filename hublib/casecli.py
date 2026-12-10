@@ -68,7 +68,9 @@ def add_parsers(sub, common, Parser):
     loop = sub.add_parser("loop", parents=[common], help="run a loop over a case").add_subparsers(dest="verb", parser_class=Parser,
                                                                                                   required=True)
     loop.add_parser("rules", parents=[common], help="what enforces each key of each step of a loop record").add_argument("loop")
-    loop.add_parser("next", parents=[common, commands], help="what is owed next and by whom; changes nothing").add_argument("case")
+    nxt = loop.add_parser("next", parents=[common, commands], help="what is owed next and by whom; changes nothing")
+    nxt.add_argument("case")
+    nxt.add_argument("--adapters", help="the hub's table of adapters, to say which launcher could start the doer (nothing is started)")
     step = loop.add_parser("step", parents=[common, commands, dry], help="run one step")
     step.add_argument("case")
     step.add_argument("--made-at", action="append")
@@ -177,7 +179,10 @@ def run(args, as_json, fail, done):
             answer = runner.next_of(case, loop, commands)
             from .doers import cli as doer_cli
             hint = doer_cli.next_hint(case, answer)
-            return done(full, {**answer, "brief": hint[0]}, owed_module.text_of(answer) + hint[1], as_json)
+            from .executor import view as executions_view
+            launch = executions_view.next_line(case, loop, answer, getattr(args, "adapters", None), getattr(args, "context", None))
+            return done(full, {**answer, "brief": hint[0], **({"launch": launch} if launch else {})},
+                        owed_module.text_of(answer) + hint[1] + (launch + "\n" if launch else ""), as_json)
         if full == "loop step":
             if not args.made_at or len(args.made_at) != 1:
                 raise runner.Stop(2, "--made-at is needed once: a file name needs a time, and nothing here reads a clock")

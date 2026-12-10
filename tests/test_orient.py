@@ -465,7 +465,7 @@ class Loops(unittest.TestCase):
         self.assertIn("rule: Nothing leaves the case  [advisory: checked by nothing]", out)
         self.assertIn("rule: Weighed by rank  [checked by hub orient]", out)
         self.assertIn("doer.role: checked by hub doer back (a claim, compared with the records' makers)", out)
-        self.assertIn("doer.shape: advisory: checked by nothing", out)
+        self.assertIn("doer.shape: checked by hub exec gate where the hub launches; by nothing where a person hands the brief over", out)
         self.assertIn("needs_back", inproc(["loop", "rules", REPO / "examples" / "loops" / "main-loop.toml"])[1])
 
     def test_a_rule_naming_a_check_this_hub_has_not_got_is_advisory(self):

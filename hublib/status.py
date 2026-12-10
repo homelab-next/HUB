@@ -318,6 +318,8 @@ def build(case, loop, commands=None):
     data["delegated"] = authority_module.delegated(case, reg)
     from .doers import brief as brief_module
     data["handed_out"] = brief_module.handed_out(case, loop)
+    from .executor import view as executions_view
+    data["executions"] = executions_view.build(case)
     data["direction"] = orient_module.direction(case)
     data["gaps"] = _gaps(order)
     data["attention"] = _attention(docs, order)
@@ -376,6 +378,10 @@ def text_of(data):
             back = h["last_back"]
             lines.append("    last take-back: " + (f"{back['made_at']}: {back['filed']} filed, {back['refused']} refused, {back['kept']} kept, {back['set_aside']} set aside"
                                                   if back else "none yet"))
+    if data.get("executions") is not None:
+        from .executor import view as executions_view
+        lines.append("")
+        lines += executions_view.lines(data["executions"])
     moved = data["moved_on"]
     if moved:
         lines.append("")

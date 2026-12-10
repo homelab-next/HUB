@@ -1,6 +1,7 @@
 """Step 7 of the executor (docs/executor.md, section 11): `hub exec launch`, `status --ask`, `stop`, the events and `hub doer back --launch`."""
 
 import json
+import os
 import unittest
 
 from hublib.executor import records as xr
@@ -102,7 +103,7 @@ class Launch(unittest.TestCase):
     def test_stop_needs_no_decision_records_who_asked_and_ends_the_launch(self):
         s = launching(self)
         exe = s.launch()[1]["data"]["exec"]["id"]
-        (s.case / "records" / "authority" / "list.json").unlink()                 # no list: stop passes no gate
+        os.remove(s.case / "records" / "authority" / "list.json")                 # no list: stop passes no gate
         code, said = s.x("stop", s.case, exe, "--made-at", T3, "--by", "model:helper", "--reason", "the owner asked")
         self.assertEqual(code, 0, said)
         event = s.record(f"exec/events/{exe}.1.json")

@@ -137,6 +137,12 @@ def _decision_rows(case, doc, waiting, by, reg):
     return out
 
 
+def _executions(case):
+    """The rows for the requests of the executor that wait for a decision (docs/executor.md, section 9): none where the case holds no request."""
+    from .executor import view
+    return view.owed_rows(case)
+
+
 def say(row):
     """One line of what is owed: `owed outcomes by operator (person): 1 item(s)`. A decision a delegate may make is `owed decisions by <role> (may decide
     under <entry>), or the owner`; once a list is in the case, one only the owner may make is `owed decisions by the owner`."""
@@ -156,7 +162,7 @@ def next_answer(case, loop, check_ledger=None):
     from . import orient
     if not done:
         first = loop.steps[0].id
-        left = orient.owed_rows(case, loop)
+        left = orient.owed_rows(case, loop) + _executions(case)
         return {"answer": "owed" if [r for r in left if not r.get("delegable")] else "run", "step": first, "allowed": [first], "last": None, "owed": left}
     last = done[-1]
     step = loop.by_id[last["step"]]
@@ -169,7 +175,7 @@ def next_answer(case, loop, check_ledger=None):
         left = [{"what": "document", "by": step.doer, "items": [{"id": "document", "text": "the document of the last run is not in the case"}],
                  "count": 1}]
     from . import orient
-    left = left + orient.owed_rows(case, loop)                          # a finding the orient check asks about, until it is answered
+    left = left + orient.owed_rows(case, loop) + _executions(case)      # a finding the orient check asks about, until it is answered; a request that waits
     base = {"allowed": allowed, "last": step.id, "owed": left, "orient_stale": orient.stale(case, orient.newest(case))}
     if [r for r in left if not r.get("delegable")]:                   # a row a delegate may decide does not stop the loop
         return {"answer": "owed", **base}

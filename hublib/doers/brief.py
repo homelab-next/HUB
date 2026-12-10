@@ -11,13 +11,16 @@ from pathlib import Path
 from .. import authority, case as case_module, handin, owed as owed_module, progress, records, registry as registry_module, rules as rules_module
 from ..canon import dumps, sha256, sha256_bytes
 from ..case import CaseError
-from ..text import is_time, safe_id, shown
+from ..text import TOKEN, is_time, safe_id, shown
 from . import curated_swarm, graph, person, single_agent
 
 BRIEF = "hub-brief/1"
-KEYS = ("schema", "id", "case", "step", "role", "shape", "made_at", "ask", "document", "owed", "may_decide", "restraints", "rules", "loadout", "group", "files")
-# a brief.json made before `group` (or when `members` was still written) is still read
-OLDER_KEYS = (set(KEYS) | {"members"}, (set(KEYS) | {"members"}) - {"group"})
+KEYS = ("schema", "id", "case", "step", "role", "shape", "made_at", "ask", "document", "owed", "may_decide", "may_act", "restraints", "rules", "loadout", "group", "files")
+# a brief.json made before `may_act`, before `group`, or when `members` was still written is still read
+_BEFORE_ACT = set(KEYS) - {"may_act"}
+OLDER_KEYS = tuple(base | more for base in (set(KEYS), _BEFORE_ACT) for more in (set(), {"members"})) + tuple(
+    (base | {"members"}) - {"group"} for base in (set(KEYS), _BEFORE_ACT))
+ACT_CAP = 50
 OWED_KEYS = ("kind", "item", "item_sha256", "text", "about", "who", "form")
 ABOUT_CAP = 10
 FOLDER = "briefs"
@@ -27,7 +30,7 @@ FORM_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}")
 ITEMS_CAP, MEMBERS_CAP, RULES_CAP, RESTRAINTS_CAP = 50, 40, 40, 20
 STEP_WORDS = {"needs_back": "nothing may run after this step while what it names is owed",
               "doer.role": "the makers of the records that come back are set beside the role",
-              "doer.shape": "the shape of the doer is a request: nothing checks it"}
+              "doer.shape": "the shape of the doer is a request: the hub checks it only where it launches (the launcher must declare it); where a person hands the brief over nothing does"}
 
 
 def _s(value, cap=200):
@@ -212,6 +215,37 @@ def _may(case, doc, role, ids):
     return [rows[k] for k in sorted(rows)], restraints
 
 
+def _may_act(case, role, made_at):
+    """[{action, effect, reversible, gate, verdict, entry, level, tell}] for each action of the kit of the brief's role (docs/executor.md, section 9): what
+    the gate would answer the role now (`may run under <entry>`, or `asks a person: <why>`). A kit is LOADOUT's words, read the cautious way; with no kit,
+    `[]`. Nothing is started and nothing is asked of an adapter: the request is a provisional one, judged at `made_at`."""
+    held = find_loadout(case, role)
+    if held is None:
+        return []
+    from ..executor import gate as gate_module, request as request_module, table as table_module
+    record, _ = records.read(held["path"])
+    rows = record.get("actions") if isinstance(record, dict) and isinstance(record.get("actions"), list) else []
+    ids = [r.get("id") if isinstance(r, dict) else r for r in rows]
+    facts = gate_module.Facts(case)
+    stand = type("Stand", (), {"name": "adapter"})()
+    out = []
+    for ident in [i for i in ids if isinstance(i, str) and TOKEN.fullmatch(i) and not i.endswith(":undo")][:ACT_CAP]:
+        try:
+            request = request_module.action_request(case, ident, False, {}, "what the brief says the gate would answer", [], None, "model:brief", role, stand, made_at)
+        except request_module.RequestError:
+            continue
+        who = gate_module.who(request, facts, made_at, gate_module.BRAKE_DEFAULT)
+        may = [m for m in who["may"] if m["role"] in ("*", role) and m["decision"] == "accept"]
+        action = request["action"]
+        row = {"action": ident, "effect": action["effect"], "reversible": action["reversible"], "gate": action["gate"]}
+        if may:
+            row.update(verdict=f"may run under {_s(may[0]['entry'], 60)}", entry=_s(may[0]["entry"], 60), level=_s(who["level"], 60) if who["level"] else None, tell=may[0]["tell"])
+        else:
+            row.update(verdict="asks a person: " + (_s(who["why"][0], 200) if who["why"] else "no entry of the list allows it"), entry=None, level=_s(who["level"], 60) if who["level"] else None, tell=None)
+        out.append(row)
+    return out
+
+
 def _who(case, doc, ident):
     """Who may decide a row that waits: the owner always, and each role an entry allows now (`hub decide who`)."""
     reg = registry_module.default()
@@ -284,7 +318,7 @@ def build(case, loop, step, doc, made_at):
         files[f"copies/{held['name']}"] = held["path"].read_bytes()
     data = {"schema": BRIEF, "id": "brf-" + sha256([case.id, step.id, made_at, doc.sha256])[:12], "case": case.id, "step": step.id, "role": role, "shape": shape,
             "made_at": made_at, "ask": _ask(case, step), "document": {"name": doc.name, "sha256": doc.sha256}, "owed": entries, "may_decide": may,
-            "restraints": restraints, "rules": _rules(loop, step), "loadout": {"name": held["name"], "sha256": held["sha256"]} if held else None,
+            "may_act": _may_act(case, step.doer["role"], made_at), "restraints": restraints, "rules": _rules(loop, step), "loadout": {"name": held["name"], "sha256": held["sha256"]} if held else None,
             "group": group, "files": []}
     files.update(ADAPTERS[shape].files(data))
     blobs = {name: (text if isinstance(text, bytes) else text.encode("utf-8")) for name, text in files.items()}

@@ -824,7 +824,7 @@ class Proof(unittest.TestCase):
 
     def test_the_page_is_about_one_screen_and_a_row_that_belongs_is_not_dropped(self):
         lines = self.page().splitlines()
-        self.assertLessEqual(len(lines), 75, len(lines))          # 60 before the `direction` section, which lists the seven findings of the fifth walk
+        self.assertLessEqual(len(lines), 77, len(lines))          # 60 before the `direction` section, which lists the seven findings of the fifth walk; two more for `executions: none`
 
     def test_status_after_the_plan_says_what_is_left(self):
         # the page at the stop after the first plan is the answer of `next`: what is asked, and who owes it

@@ -504,13 +504,13 @@ class Standing(unittest.TestCase):
                                                               "outputs": [{"name": s.plan}]})
         self.assertNotIn("handed out", inproc(["case", "status", s.case])[1])
 
-    def test_doer_role_is_checked_by_hub_doer_back_and_the_shape_by_nothing(self):
+    def test_doer_role_is_checked_by_hub_doer_back_and_the_shape_by_the_gate_where_the_hub_launches(self):
         path = write(tmp(self), "loop.toml", LOOP % ("", "operator", "person", ""))
         data = rules.of_loop(path)
         keys = {k["key"]: k["checked_by"] for k in data["steps"][0]["keys"]}
-        self.assertEqual((keys["doer.role"], keys["doer.shape"]), ("hub doer back", "nothing"))
+        self.assertEqual((keys["doer.role"], keys["doer.shape"]), ("hub doer back", "hub exec gate"))
         self.assertIn("doer.role: checked by hub doer back (a claim, compared with the records' makers)", rules.text_of(data))
-        self.assertIn("doer.shape: advisory: checked by nothing", rules.text_of(data))
+        self.assertIn("doer.shape: checked by hub exec gate where the hub launches; by nothing where a person hands the brief over", rules.text_of(data))
 
     def test_the_commands_are_described_and_the_two_schemas_are_in_the_registry(self):
         names = [c["name"] for c in describe.COMMANDS]

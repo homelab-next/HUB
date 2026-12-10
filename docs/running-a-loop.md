@@ -96,7 +96,7 @@ hub case status work/cases/C-DEMO
 hub case replay work/cases/C-DEMO --commands commands.toml --out replay
 ```
 
-`status` is one page about the CASE, in this order: the loop and where it stands; what is owed and by whom; the last time a person moved on with
+`status` is one page about the CASE, in this order: the loop and where it stands; what is owed and by whom; what the executor has done and what waits for it (`executions`, section 8); the last time a person moved on with
 work owed (only if there was one); what waits for a decision; the direction (the orient check, below); the gaps a person can close; what is for attention only (counts); the newest document
 of each module; and what was asked, done and left for the whole case. Only the newest document of each module speaks, and one line says how many
 earlier ones were left out. A case with nothing in it reads fine, and so does one with a damaged file (it is counted and noted; exit 0).
@@ -113,6 +113,8 @@ next: done
 
 what is owed and by whom:
   nothing
+
+executions: none
 
 moved on with work owed (the last time):
   step s2t-2, made at 2026-12-22T09:00:00Z, by person:owner (a stated claim, not checked)
@@ -342,7 +344,7 @@ nothing: every decision is the owner's.
 
 - needs_back: nothing may run after this step while what it names is owed  [checked by hub loop next]
 - doer.role: the makers of the records that come back are set beside the role  [checked by hub doer back]
-- doer.shape: the shape of the doer is a request: nothing checks it  [advisory: checked by nothing]
+- doer.shape: the shape of the doer is a request: the hub checks it only where it launches (the launcher must declare it); where a person hands the brief over nothing does  [checked by hub exec gate]
 
 ## Your loadout
 

@@ -59,6 +59,20 @@ def decide(data):
     return lines
 
 
+def acting(data):
+    """The section a doer that is not a person is given (docs/executor.md, section 9): every action on a real system goes through `hub exec act`."""
+    lines = ["Every action on a real system goes through `hub exec act CASE --action ID --params FILE --reason TEXT --by YOU --as-role ROLE --made-at TIME`. "
+             "The hub's gate judges it before anything is started, and what happened is recorded. Nothing else is yours to do to a real system."]
+    rows = [f"`{m['action']}` (effect {m['effect'] or 'not stated'}, reversible {str(m['reversible']).lower() if m['reversible'] is not None else 'not stated'}, "
+            f"gate {m['gate'] or 'not stated'}): {m['verdict']}" + (f" at level {m['level']} (the owner is told {m['tell']})" if m["entry"] else "") for m in data["may_act"]]
+    lines += _bullets(rows) if rows else ["No kit for your role names an action: every action asks a person."]
+    if data["restraints"]:
+        lines.append("The restraints above override every row:")
+        lines += _bullets([f"`{r['id']}`: {r['what']}" for r in data["restraints"]])
+    lines.append("A refusal or an ask is never counted against you: say so in a progress record and go on with what you may do.")
+    return lines
+
+
 def rules(data):
     return _bullets([f"{r['text']}  [" + ("advisory: checked by nothing" if r["advisory"] else f"checked by {r['checked_by']}") + "]" for r in data["rules"]])
 
@@ -102,7 +116,8 @@ def group(data, whole):
 def sections(data, extra=()):
     """[(heading, lines)] in the order of docs/doers.md, section 2; `extra` is [(heading, lines)] put after the progress section."""
     out = [("What is asked", asked(data)), ("The document to work from", document(data)), ("What is owed", owed(data)),
-           ("What to hand back", hand_back(data)), ("What you may decide yourself", decide(data)), ("Rules that apply", rules(data)),
+           ("What to hand back", hand_back(data)), ("What you may decide yourself", decide(data)),
+           *([("Acting on a real system", acting(data))] if data["shape"] != "person" and "may_act" in data else []), ("Rules that apply", rules(data)),
            ("Your loadout", loadout(data)), ("Progress and questions", progress(data))]
     out += list(extra)
     out.append(("Where to put what comes back", back(data)))
