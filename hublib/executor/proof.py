@@ -47,15 +47,17 @@ def ref(record):
     return {"schema": record["schema"], "id": record["id"], "sha256": spine.sha256_of(record)}
 
 
-def statement(record, key_id):
-    """The six lines a person signs, as text. Raises ValueError (one line) for a record that cannot be signed or a key id that is not a plain token."""
+def statement(record, key_id, case_id):
+    """The six lines a person signs, as text; the `record:` line names the case, so a proof made in one case holds in no other. Raises ValueError (one line) for a record that cannot be signed or a key id that is not a plain token."""
     role, principal, why = signable(record)
     if why:
         raise ValueError(why)
     if not (isinstance(key_id, str) and TOKEN.fullmatch(key_id)):
         raise ValueError("the key is one plain token")
+    if not (isinstance(case_id, str) and TOKEN.fullmatch(case_id)):
+        raise ValueError("the case id is one plain token")
     row = ref(record)
-    return "\n".join([STATEMENT, f"purpose: {PURPOSE}", f"principal: {principal}", f"key: {key_id}", f"record: {row['schema']} {row['id']}",
+    return "\n".join([STATEMENT, f"purpose: {PURPOSE}", f"principal: {principal}", f"key: {key_id}", f"record: {row['schema']} {row['id']} {case_id}",
                       f"sha256: {row['sha256']}"]) + "\n"
 
 

@@ -102,10 +102,10 @@ The hub builds it; nobody else does. It is text, ASCII, lines ended by one line 
     purpose: hub-go
     principal: person:owner
     key: KEY-0001
-    record: phase-decision/1 DEC-0042
+    record: phase-decision/1 DEC-0042 CASE-ID
     sha256: 5f0c...(64 digits)
 
-- `record` and `sha256` are the schema, the `id` and the hash of the record signed: the hash the gate already names for it (`{id, sha256}` in
+- `record` and `sha256` are the schema, the `id`, the case's id (round 3: for every kind of record, a decision too) and the hash of the record signed. A proof made in one case therefore holds in no other, and a proven list or level copied into another case is not proven there. That hash is the one the gate already names for it (`{id, sha256}` in
   `hub-exec/1`). For a decision about a request that hash covers `by`, `decision`, `made_at` and `about.item_sha256`, and the request's hash covers
   the case's `id`, the adapter, the action and its `params`. So a signature cannot be moved to another request, another case id or another answer.
 - A record with no `id` cannot be signed. (`phase-decision/1` always has one.)
@@ -345,7 +345,7 @@ Said plainly, and to be shown wherever a page says `proven`:
 7. **The mark `stand_in`.** The hub cannot tell what a program does.
 8. **`os.access` is this account, now.** It does not see an administrator's account, another machine that mounts the folder, or a change of
    ownership a minute later.
-9. **Times.** Every `made_at` stays a stated claim, inside a signed record or not. A signature proves who, never when.
+9. **Times.** Every `made_at` stays a stated claim, inside a signed record or not. A signature proves who, never when. `--made-at` is given by the caller and not checked. No proof, list or level expires: an old proven list stays in force until a person files a newer one, and nothing changes state on a date.
 10. **Roles.** `as_role` stays a stated claim. A proof names a person, not a role.
 11. **Delegates.** A `model:` or `persona:` principal is not authenticated and this design gives it no key. What bounds a delegate is the proven
     list, the proven level, E5c to E5h, and the adapter's own allow-list.
@@ -416,3 +416,4 @@ real action adapter in a table. Each is the owner's own go.
 - `hub exec who` and `hub exec form` gain `--adapters` and `--keys` (they read a table only where one is given). `may_act` of a brief (`hub doer brief --adapters`) and the owed rows of `hub loop next` (`--adapters`) judge a request on a real adapter with the gate's own functions, from the kept answers of the verifier only (`proven.from_kept`: none is asked, nothing is started), so with no kept proof they say `a person must sign the go`; with no table, or for a stand-in, they read as before. Where a table lists several action adapters, a brief reads the cautious way if any is real, since only `describe` says which one declares the action.
 - Round 2 (a real verifier, VOUCH, read the contract): `ssh-keygen -Y sign` writes a multi-line armoured file, so `signature` may be that file, kept byte for byte, with `form = "armoured"` stated in the record (a one-line proof has no `form` key and its hash is unchanged); and `--scheme` is fixed as `ssh-sig`, so `hub-verifier/1` `schemes` is exactly `["ssh-sig"]`.
 - Round 3, item 1: E2r looks at every path the verifier's command names, not the first word only (`["python3", "/abs/bin/vouch"]` had passed with a writable script): the program and the script must be absolute paths, the script's folder, its packages and every folder above a named path must not be writable by the hub's account, and the verifier runs with the fixed environment of section 3.4 (`PATH=/usr/bin:/bin`, no `PYTHONPATH`).
+- Round 3, item 2: the `record:` line of the statement names the case id (the statement stays six lines, so VOUCH reads it unchanged), so a proven `hub-actions/1` or `hub-level/1` copied into another case is not proven there. No expiry and no `until` is added (the owner's rule: no enforced deadlines): an old proven list stays in force until a person files a newer one, and `--made-at` is given by the caller and not checked (section 6, line 9).

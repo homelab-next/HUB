@@ -141,7 +141,7 @@ def _verification(replay, run, verify, facts):
             replay.differ(f"{run['id']}: the record {safe_id(ref['id'])} no longer has the hash that was signed")
         else:
             try:
-                if sha256_bytes(proof_module.statement(record, row["key"]).encode("utf-8")) != row["statement_sha256"]:
+                if sha256_bytes(proof_module.statement(record, row["key"], case.meta["id"]).encode("utf-8")) != row["statement_sha256"]:
                     replay.differ(f"{run['id']}: the statement of {name} made again is not the one that was asked")
             except ValueError:
                 replay.differ(f"{run['id']}: the statement of {name} cannot be made again")

@@ -145,41 +145,41 @@ class Statement(unittest.TestCase):
 
     def test_the_statement_is_the_six_lines_and_the_same_bytes_for_the_same_record(self):
         rec = self.record()
-        text = proof.statement(rec, "KEY-0001")
+        text = proof.statement(rec, "KEY-0001", "demo")
         lines = text.split("\n")
         self.assertEqual(lines[-1], "")
-        self.assertEqual(lines[:5], ["hub-statement/1", "purpose: hub-go", "principal: person:owner", "key: KEY-0001", "record: phase-decision/1 dec-1"])
+        self.assertEqual(lines[:5], ["hub-statement/1", "purpose: hub-go", "principal: person:owner", "key: KEY-0001", "record: phase-decision/1 dec-1 demo"])
         self.assertEqual(lines[5], "sha256: " + spine.sha256_of(rec))
         self.assertEqual(len(lines), 7)
-        self.assertEqual(text, proof.statement(json.loads(json.dumps(rec)), "KEY-0001"))
+        self.assertEqual(text, proof.statement(json.loads(json.dumps(rec)), "KEY-0001", "demo"))
         text.encode("ascii")
 
     def test_it_changes_with_every_key_of_the_record_and_with_the_key_id(self):
         rec = self.record()
-        base = proof.statement(rec, "KEY-0001")
+        base = proof.statement(rec, "KEY-0001", "demo")
         for path in leaves(rec):
             if not path or not isinstance(_get(rec, path), str) or path in (("schema",), ("by",), ("about", "library")):
                 continue
             other = make.changed(rec, list(path), _get(rec, path) + "x")
             if path[0] == "about" and path[1] == "item":
                 other["about"]["item"] = "req-ffffffffffff"
-            self.assertNotEqual(proof.statement(other, "KEY-0001"), base, path)
-        self.assertNotEqual(proof.statement(rec, "KEY-0002"), base)
+            self.assertNotEqual(proof.statement(other, "KEY-0001", "demo"), base, path)
+        self.assertNotEqual(proof.statement(rec, "KEY-0002", "demo"), base)
 
     def test_a_record_with_no_id_a_delegate_a_notice_or_a_bad_key_cannot_be_stated(self):
         rec = self.record()
         for bad in ({k: v for k, v in rec.items() if k != "id"}, self.record(by="model:helper"), {**rec, "schema": "phase-notice/1"},
                     make.changed(rec, ["about", "library"], "plans"), make.changed(rec, ["about", "item"], "other")):
             with self.assertRaises(ValueError):
-                proof.statement(bad, "KEY-0001")
+                proof.statement(bad, "KEY-0001", "demo")
         with self.assertRaises(ValueError):
-            proof.statement(rec, "bad key\n")
+            proof.statement(rec, "bad key\n", "demo")
 
     def test_a_list_and_a_level_record_can_be_stated_by_their_maker(self):
-        self.assertIn("record: hub-actions/1 ACTIONS-0002", proof.statement(g.actions(), "KEY-0001"))
-        self.assertIn("record: hub-level/1 LEVEL-0002", proof.statement(g.level(), "KEY-0001"))
+        self.assertIn("record: hub-actions/1 ACTIONS-0002", proof.statement(g.actions(), "KEY-0001", "demo"))
+        self.assertIn("record: hub-level/1 LEVEL-0002", proof.statement(g.level(), "KEY-0001", "demo"))
         with self.assertRaises(ValueError):
-            proof.statement(g.level(by="model:x"), "KEY-0001")
+            proof.statement(g.level(by="model:x"), "KEY-0001", "demo")
 
     def test_the_modules_read_no_clock_and_start_nothing(self):
         for name in ("proof.py", "keys.py"):

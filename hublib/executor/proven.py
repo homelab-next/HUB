@@ -47,7 +47,7 @@ def _ref(record, digest):
     return {"schema": record["schema"], "id": record["id"], "sha256": digest}
 
 
-def plan(cands, proofs, register, schemes):
+def plan(cands, proofs, register, schemes, case_id):
     """(asks, not_asked): for every proof about a candidate (same schema and id), either a row `not_asked` with its reason, or an ask to put to the verifier."""
     asks, set_aside = [], []
     for record, digest, role in sorted(cands, key=lambda c: (c[0]["id"], c[1])):
@@ -71,7 +71,7 @@ def plan(cands, proofs, register, schemes):
                 set_aside.append({"record": ref, "proof": proof["id"], "why": why})
                 continue
             asks.append({"record": ref, "role": role, "proof": proof["id"], "key": key.id, "principal": proof["principal"], "scheme": proof["scheme"],
-                         "statement": proof_module.statement(record, key.id).encode("utf-8"), "signature": proof["signature"].encode("utf-8"), "public": key.public.encode("utf-8")})
+                         "statement": proof_module.statement(record, key.id, case_id).encode("utf-8"), "signature": proof["signature"].encode("utf-8"), "public": key.public.encode("utf-8")})
     return asks, set_aside
 
 
@@ -80,7 +80,7 @@ def build(facts, request, case, register, verifier, ask, proofs=None):
     `verifier` is `{name, version, describe_sha256, schemes}` or None; `ask(item)` answers one question: {exit, state, note, statement_sha256, signature_sha256, public_sha256}."""
     cands = candidates(facts, request)
     schemes = verifier["schemes"] if verifier else []
-    asks, not_asked = plan(cands, read_proofs(case) if proofs is None else proofs, register, schemes)
+    asks, not_asked = plan(cands, read_proofs(case) if proofs is None else proofs, register, schemes, case.meta["id"])
     asked = []
     for item in asks:
         got = ask(item)

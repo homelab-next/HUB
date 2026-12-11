@@ -29,9 +29,9 @@ def register(**kw):
     return keys_module.parse(register_text(**kw).encode("utf-8"))
 
 
-def sign(record, key_id="KEY-0001", **over):
+def sign(record, key_id="KEY-0001", case_id="demo", **over):
     """A whole hub-proof/1 about a record, by the stand-in rule."""
-    statement = proof.statement(record, key_id)
+    statement = proof.statement(record, key_id, case_id)
     body = {"about": proof.ref(record), "principal": PRINCIPAL[key_id], "key": key_id, "signature": make.stand_in_signature(statement, PUBLIC[key_id])}
     body.update(over)
     return make.proof(**body)

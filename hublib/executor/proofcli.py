@@ -119,7 +119,7 @@ def _run(args, full, as_json, fail, done):
     if key is None:
         return fail(full, "rejected" if register is not None else "bad-input", why, as_json, problems=[])
     if full == "exec statement":
-        text = proof_module.statement(record, key.id)
+        text = proof_module.statement(record, key.id, case.meta["id"])
         lines = ["the hub's own reading of the record (not signed: the hash is):", *[f"  {l}" for l in proof_module.reading(record)], "the statement (sign these bytes):", text.rstrip("\n"),
                  *proof_module.NOT_CHECKED]
         notes = [f"the key {key.id} is revoked: a proof by it holds for nothing"] if key.revoked else []
@@ -244,7 +244,7 @@ def _ask_rows(case, table, register, facts_of, rested, cwd, places, full, as_jso
         elif key.principal != found["principal"] or key.scheme != found["scheme"] or found["scheme"] not in facts_of["schemes"]:
             state = "does not hold: the key, its person or its scheme is not what the proof says"
         else:
-            got = proving.ask(table.verifier, proving.verify_folder(case, found["id"], register.sha256), proof_module.statement(record, key.id).encode("utf-8"),
+            got = proving.ask(table.verifier, proving.verify_folder(case, found["id"], register.sha256), proof_module.statement(record, key.id, case.meta["id"]).encode("utf-8"),
                               found["signature"].encode("utf-8"), key.public.encode("utf-8"), found["scheme"], cwd, places)
             state = "holds" if got["state"] == "holds" else "does not hold"
         changed = sorted({v["keys_sha256"] for v in rested.get(found["id"], []) if v["keys_sha256"] != register.sha256})
