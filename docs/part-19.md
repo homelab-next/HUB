@@ -2,7 +2,7 @@
 
 **Approved by the owner, 2026-12-10, with every recommendation of the owner questions as written.** Built in the order of the build steps.
 
-Date: 2026-12-10. **Proposed design. Not approved and not built.** It answers question 1 of `docs/executor.md`, section 12: what must exist before
+Date: 2026-12-10. **Built in steps 1 to 6 (see the choices at the end).** It answers question 1 of `docs/executor.md`, section 12: what must exist before
 a real adapter may be listed in the hub's table of adapters. Every name of a key, a person, an adapter, a scheme and a tool below is invented or
 generic.
 
@@ -400,3 +400,16 @@ real action adapter in a table. Each is the owner's own go.
 5. **Leave the libraries' documents as they are (a `person:` decision about a row stays a stated claim), so that no spine round through the five
    libraries is needed?** Recommended: yes for part 19. What a forged decision can do there is change a document a person reads; what it can do at
    the gate is change a real system. If proof is wanted for rows later, it is one new argument to `records.counts` and a revision 7.
+
+## 10. Choices made while building
+
+- A newer person's `reject` that is not proven still stops a request and so ends a go: the voices read are the proven decisions and every reject, the newest decides. So a forged reject delays a real action until a person files a newer proven accept (section 8, line 2), including over an older proven accept.
+- The level in force for a delegate on a real adapter is the lower of the level the proven records give and the level every record gives: a forged raise allows nothing and a forged or unsigned lowering still lowers.
+- The verifier's name in `describe` must be the table's name (as every adapter's is), so the stand-in verifier is listed as `[verify.sig-check-stand-in]`. A `[verify.NAME]` entry takes `command` and `seconds` only (no `pass_env`, no `stand_in`).
+- The one seam for the owner-only check is `proving.can_write` (`os.access` of the file or its folder, this account, now); a test patches it so that a table it wrote itself passes. The first word of a bare command is looked up on `PATH` for the check.
+- `exec/verified/<exe>.json` existing before a run refuses it before anything is started: a kept verification is written by the run alone.
+- `go/` holds, for a person's go, the record, the proof and the statement of the newest proven accept (the two newest for two-person); for an entry's go, the list and the proven level records with their proofs and statements. Reviews are not copied.
+- Reviews of any execution by a person are among the records the verifier is asked about (at most 50), so that a proven review lifts the brake of section 4.2.
+- `hub exec proofs --ask` puts its three files in the verify folder outside the case (the same place and names a run uses), so it writes nothing into the case; a question whose folder holds other bytes is refused.
+- A dry run (`--dry-run`, `hub exec who`, the status page's `waiting`) of a request on a real adapter judges it with nothing proven, says `proofs are not checked in a dry run` (`proofs are checked when it is run` on the status page), and calls no verifier.
+- `hub exec who` and `hub exec form` gain `--adapters` and `--keys` (they read a table only where one is given). `may_act` of a brief and the owed rows of `hub loop next` still judge as a stand-in would; the gate at the run is what decides.

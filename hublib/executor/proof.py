@@ -74,3 +74,10 @@ def reading(record):
     else:
         lines.append(f"level: {word(record.get('level'))}")
     return lines
+
+
+# The first two lines of section 6 of docs/part-19.md: every page that says `proven` carries them, so that nobody reads `proven` as more than it is.
+NOT_CHECKED = ("not checked: that the person held the key. A proof says a registered key signed these bytes; if the private key is a file a model's account can read, "
+               "or sits in an agent that signs for any caller, a proof says nothing about a person.",
+               "not checked: that the person read and meant what was signed. The signed bytes are a hash; the lines above the statement are the hub's own reading, "
+               "and a person who signs what a model shows them has proven only that they pressed.")

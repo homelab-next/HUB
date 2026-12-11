@@ -7,7 +7,7 @@ Everything read from the case is hostile data and is shown as one printable line
 
 from .. import records as spine
 from ..text import shown
-from . import gate as gate_module, request as request_module, store, table as table_module
+from . import gate as gate_module, proof as proof_module, request as request_module, store, table as table_module
 
 NOT_ENDED = "not known to have ended"
 REVIEW_WORDS = ("waiting", "accepted", "rejected")
@@ -32,7 +32,7 @@ def who_words(who):
     return "owed by the owner" + why
 
 
-def waiting(case, facts, unreviewed):
+def waiting(case, facts, unreviewed, real=()):
     """[{request, kind, word, by, as_role, reason, who, made_at}] of the requests filed that no claim and no execution answers and that the gate
     would answer `ask` now, in the order of `made_at` then `id`."""
     ran = {r["request"]["id"] for _, r in store.runs(case)} | set(store.claims(case))
@@ -40,11 +40,14 @@ def waiting(case, facts, unreviewed):
     for _, request in sorted(store.requests(case), key=lambda r: (r[1]["made_at"], r[1]["id"])):
         if request["id"] in ran:
             continue
-        answer = gate_module.verdict(request, case, now(case, request, facts), adapter=None, unreviewed=unreviewed, facts=facts)
+        is_real = (request["adapter"]["kind"], request["adapter"]["name"]) in real
+        answer = gate_module.verdict(request, case, now(case, request, facts), adapter=None, unreviewed=unreviewed, facts=facts, real=is_real,
+                                     proven={"rows": {}, "verifier": None, "keys": {}, "dry": True} if is_real else None)
         if answer["verdict"] != "ask":
             continue
         found.append({"request": request["id"], "kind": request["kind"], "word": request["word"], "by": request["by"], "as_role": request["as_role"],
-                      "reason": answer["reason"], "who": answer["who"], "made_at": request["made_at"], "step": request["step"]})
+                      "reason": answer["reason"] + ("; proofs are checked when it is run" if is_real else ""), "who": answer["who"], "made_at": request["made_at"],
+                      "step": request["step"]})
     return found
 
 
@@ -78,7 +81,8 @@ def build(case, table=None):
             stops = [e for _, e in store.events_of(case, run["id"]) if e["what"] == "stop" and not e["ended"]]
             out["launched"].append({"exec": run["id"], "step": run["step"], "adapter": run["adapter"]["name"], "role": _s(doer.get("role"), 100) or "?",
                                     "shape": _s(doer.get("shape"), 20) or "?", "made_at": run["made_at"], "state": run["state"], "stop_asked": bool(stops)})
-    out["waiting"] = waiting(case, facts, unreviewed)
+    real = {(a.kind, a.name) for a in table.real_adapters} if table is not None else set()
+    out["waiting"] = waiting(case, facts, unreviewed, real)
     held = _reviews(facts)
     for _, run in runs:
         gate = run["gate"]
@@ -105,13 +109,25 @@ def build(case, table=None):
     out["delegated"].sort(key=lambda r: (r["made_at"], r["exec"]), reverse=True)                 # newest first, then the stable sort below
     out["delegated"].sort(key=lambda r: (0 if r["told"] == "not delivered" else 1, 0 if r["review"]["state"] == "waiting" else 1,
                                          0 if r["tell"] == "now" else 1))
+    proven_runs = []                                                                                  # part 19: the runs on a real adapter, and what proved each go
+    for _, run in sorted(runs, key=lambda r: (r[1]["made_at"], r[1]["id"])):
+        kept = store.verified_of(case, run["id"])
+        if kept is None:
+            continue
+        held = [a for a in kept["asked"] if a["state"] == "holds"]
+        who_ = next((d for d in run["gate"]["decisions"] if d["passes"] and d["by"].startswith("person:")), None)
+        proven_runs.append({"exec": run["id"], "made_at": run["made_at"], "word": run["word"], "state": run["state"], "by": who_["by"] if who_ else None,
+                            "by_is": who_["by_is"] if who_ else None, "keys": sorted({a["key"] for a in held}), "verifier": kept["verifier"]["name"] + " " + kept["verifier"]["version"],
+                            "asked": len(kept["asked"]), "not_asked": len(kept["not_asked"])})
+    if proven_runs:
+        out["real"] = proven_runs
     done = {r["request"]["id"] for _, r in runs}
     out["claims"] = [c for c in store.claims(case) if c not in done]
     return out
 
 
 def empty(data):
-    return not any(data[k] for k in ("launched", "waiting", "delegated", "claims"))
+    return not any(data.get(k) for k in ("launched", "waiting", "delegated", "claims", "real"))
 
 
 def lines(data, only=None):
@@ -142,6 +158,13 @@ def lines(data, only=None):
                     out.append(f"      notice {n['id']}: {_s(n['delivery'], 260)}")
             if row.get("restraint"):
                 out.append(f"      a person rejected it: to stop this entry, file a newer list with this restraint: {row['restraint']}")
+    mine = [r for r in data.get("real", []) if not only or r["exec"] == only]
+    if mine:
+        out.append("  ran on a real adapter:")
+        for row in mine:
+            out.append(f"    {row['made_at']}  {row['exec']}  {_s(row['word'], 100)}  {_s(row['state'], 60)}  " + (f"{row['by']}: {_s(row['by_is'], 100)}" if row["by"] else "decided by an entry")
+                       + f"  (the verifier was asked {row['asked']} time(s), {row['not_asked']} proof(s) set aside; checked by {_s(row['verifier'], 100)})")
+        out += [f"    {n}" for n in proof_module.NOT_CHECKED]
     for claim in [] if only else data["claims"]:
         out.append(f"  claimed, no record  {claim}: the adapter may or may not have run; a person looks")
     return out

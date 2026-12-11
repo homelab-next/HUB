@@ -26,7 +26,7 @@ A rule checked by `nothing` is advisory and is shown so wherever it is shown.
 | No clock is read; every time is given; same inputs and the same adapter answer give the same bytes | `hub exec replay`, and a test that reads the code |
 | What an adapter prints or writes is hostile data: read as data, capped, one printable line where shown, never run, imported or followed | `hub exec run` (the reader), fuzz |
 | No date blocks or changes anything (`valid_until` of an action record is not read) | `hub exec gate` (it has no such rule) |
-| WHO typed a principal (`by`, `as_role`, `set_by`, `issued_by`) | nothing: a stated claim until part 19 (question 1) |
+| WHO typed a principal (`by`, `as_role`, `set_by`, `issued_by`) | on a real adapter, `hub exec gate` (by a proof, part 19); elsewhere nothing: a stated claim |
 | That an adapter does only what its verb says, obeys `stop`, and that a launched doer acts on real systems only through `hub exec act` | nothing: the adapter's word |
 | The target of an action (which machine, which account) is inside what the owner meant | nothing in the hub: the adapter's own allow-list (question 6) |
 | The words of an entry's `what` ("when an intruder is active") | nothing |
@@ -359,7 +359,7 @@ executions:
 ## 10. Not in this slice
 
 Anything that sets, raises or lowers a level (no indications-and-warning matrix). Lists of assets, and any check by the hub of an action's target.
-Authenticated decisions (part 19): every principal stays a stated claim. Any real adapter: no agent framework, no security product and no message
+Authenticated decisions are part 19 (`docs/part-19.md`): a person's go on a real adapter needs a proof; a model's or a persona's principal stays a stated claim. Any real adapter: no agent framework, no security product and no message
 service is in this repository. Keeping a doer from acting outside `hub exec act` (the hub confines nothing). Talking to a doer while it works, beyond
 its action requests and progress records. Splitting work between the members of a group. A scheduler, a daemon, a wait, a poll, a retry: the hub
 does one thing per call and stops. Taking back by itself. Delivering a brief to a person. A digest of `tell = "after"`. Credentials. Running
@@ -389,7 +389,7 @@ called, so "nothing was started" is a thing a test can see.
 
 Each has the answer this design assumes. Saying otherwise changes the lines named.
 
-1. **A person's go is a stated `by`, as everywhere in the family until part 19. Build on that?** Recommended: yes for this build and the stand-in; list
+1. **Closed by part 19** (`docs/part-19.md`): a real adapter is listed only with a verifier, a register of keys and a table, a register and a verifier the account running the hub cannot write; a person's go on it counts only with a proof that holds. Until then the question read: A person's go is a stated `by`, as everywhere in the family until part 19. Build on that? Recommended: yes for this build and the stand-in; list
    no real adapter in a table until either part 19 exists or the case's `records/decisions/` and the table are writable only by the owner's own
    account (outside the hub). The design already refuses a person's go as a flag (section 5).
 2. **Break-glass: declared, standing, or both?** Recommended: build both (it is one mechanism); ship the example as *declared*; use *standing* only for
@@ -453,3 +453,9 @@ Steps 6 to 11 (running, launching, telling, replay, `loop run --launch`, the exa
 - A replay judges every execution without the brake (reviews filed later would change it) and asks `store.ended` as it stood at the execution's time (`gate.verdict` takes `claims`, which a replay gives as none). `--dry-run` on `hub exec replay` compares and writes nothing, even in `--out`. `hub case replay` adds its line only where the case holds at least one execution record, and adds it when the replay of the case could not run (a refused `--out`, a version check) or found differences.
 - A command word of a table that begins with `./` is read relative to the folder of the table file (so a table can be shipped in a repository); it is never recorded.
 - `hub loop run --launch` stops with exit 0 whatever the launch came to (a refusal, an `ask`, a failed adapter): the lines say what happened. It has no `--adapter`: the only launcher listed is used, and it reuses a launch request of the step, made from the brief now newest, that still waits, instead of making another.
+
+Part 19 (proof that a person decided; `docs/part-19.md`, its own "Choices made while building").
+
+- An adapter of a table is real unless its entry says `stand_in = true`; a verifier (`[verify.NAME]`, at most one) and a notifier take no mark. `hub exec adapters` prints `real` or `stand-in` beside each launcher and action adapter, and for a table that lists a real adapter whether a verifier is listed, a register is found and the table, the register and the verifier's program cannot be written by this account.
+- On a real adapter a person's accept counts only with a proof that holds; a `reject` still stops; every record of a stand-in and every record kept before part 19 is read as it was. `hub-exec/1` and `hub-exec-request/1` gain no key: an execution on a real adapter is known by its `exec/verified/<exe id>.json` (`hub-verify/1`).
+- The gate reads a kept verification never: `hub exec run` asks the verifier before the gate at every run, and `hub exec replay` judges a run that has a `hub-verify/1` from the answers kept in it, calling nobody.

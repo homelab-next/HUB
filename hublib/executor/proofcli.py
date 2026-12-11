@@ -97,13 +97,14 @@ def _run(args, full, as_json, fail, done):
         lines = [f"register {safe_id(register.source.name)} sha256 {register.sha256}: {len(rows)} key(s)"]
         lines += [f"{r['id']}: {r['principal']}, scheme {r['scheme']}, public sha256 {r['public_sha256'][:12]}, {'in use' if r['in_use'] else 'revoked'}" for r in rows]
         lines.append("this account could write the register: " + ("yes: a real adapter is not run" if could else "no"))
-        return done(full, {"register": {"sha256": register.sha256}, "keys": rows, "writable_by_this_account": could}, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
+        lines += proof_module.NOT_CHECKED
+        return done(full, {"register": {"sha256": register.sha256}, "keys": rows, "writable_by_this_account": could, "not_checked": list(proof_module.NOT_CHECKED)}, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
     case = case_module.Case.open(args.case)
     if full == "exec proofs":
         if args.ask:
             return ask_again(case, args, full, as_json, fail, done)
         rows = proofs_of(case)
-        lines = [f"{len(rows)} proof(s) in this case; none is checked here"]
+        lines = [f"{len(rows)} proof(s) in this case; none is checked here", *proof_module.NOT_CHECKED]
         for r in rows:
             lines.append(f"{r['file']}: " + (f"{r['id']} by {r['key']} about {r['about']['schema']} {safe_id(r['about']['id'])}: {r['record']}" if r["whole"] else f"not whole, listed, not used: {r['problem']}"))
         return done(full, {"proofs": rows, "checked": False}, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
@@ -119,9 +120,10 @@ def _run(args, full, as_json, fail, done):
         return fail(full, "rejected" if register is not None else "bad-input", why, as_json, problems=[])
     if full == "exec statement":
         text = proof_module.statement(record, key.id)
-        lines = ["the hub's own reading of the record (not signed: the hash is):", *[f"  {l}" for l in proof_module.reading(record)], "the statement (sign these bytes):", text.rstrip("\n")]
+        lines = ["the hub's own reading of the record (not signed: the hash is):", *[f"  {l}" for l in proof_module.reading(record)], "the statement (sign these bytes):", text.rstrip("\n"),
+                 *proof_module.NOT_CHECKED]
         notes = [f"the key {key.id} is revoked: a proof by it holds for nothing"] if key.revoked else []
-        return done(full, {"record": relative, "statement": text, "reading": proof_module.reading(record), "key": key.id, "revoked": key.revoked},
+        return done(full, {"record": relative, "statement": text, "reading": proof_module.reading(record), "key": key.id, "revoked": key.revoked, "not_checked": list(proof_module.NOT_CHECKED)},
                     "".join(f"{l}\n" for l in lines), as_json, notes=notes, incomplete=False)
     if not case_module.is_time(args.made_at):
         return fail(full, "bad-input", "--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller: nothing here reads a clock", as_json)
@@ -143,7 +145,7 @@ def _run(args, full, as_json, fail, done):
         return fail(full, "rejected", f"records/proofs/{made['id']}.json exists: nothing is written over it", as_json)
     case_module.write_index(case)
     notes = [NOT_CHECKED] + ([f"the key {key.id} is revoked: this proof holds for nothing"] if key.revoked else [])
-    return done(full, {"proof": made, "wrote": f"records/proofs/{made['id']}.json", "checked": False}, f"filed records/proofs/{made['id']}.json: {NOT_CHECKED}\n", as_json, notes=notes, incomplete=False)
+    return done(full, {"proof": made, "wrote": f"records/proofs/{made['id']}.json", "checked": False}, f"filed records/proofs/{made['id']}.json: {NOT_CHECKED}\n" + "".join(f"{n}\n" for n in proof_module.NOT_CHECKED), as_json, notes=notes, incomplete=False)
 
 
 def _signature(path):
@@ -245,7 +247,7 @@ def _ask_rows(case, table, register, facts_of, rested, cwd, places, full, as_jso
         rows.append({"proof": found["id"], "key": found["key"], "about": about["id"], "state": state, "rested_on": found["id"] in rested,
                      "register_changed_since_the_run": bool(changed)})
     bad = [r for r in rows if r["rested_on"] and r["state"] != "holds"]
-    lines = [f"asked the verifier {len(rows)} time(s) against the register now (sha256 {register.sha256}); nothing was written into the case"]
+    lines = [*proof_module.NOT_CHECKED, f"asked the verifier {len(rows)} time(s) against the register now (sha256 {register.sha256}); nothing was written into the case"]
     lines += [f"{r['proof']} (key {r['key']}, about {safe_id(r['about'])}): {r['state']}" + (" [an execution rested on it]" if r["rested_on"] else "")
               + ("; the register changed since the run" if r["register_changed_since_the_run"] else "") for r in rows]
     return done(full, {"proofs": rows, "register_sha256": register.sha256, "asked": True}, "".join(f"{l}\n" for l in lines), as_json, incomplete=bool(bad))

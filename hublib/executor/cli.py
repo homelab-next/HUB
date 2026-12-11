@@ -7,7 +7,7 @@ from .. import case as case_module
 from ..canon import dumps, sha256_bytes
 from ..text import safe_id
 from .. import records as spine
-from . import adapters as adapters_module, delegate, gate as gate_module, request as request_module, made, replay as replay_module, run as run_module, store, table as table_module
+from . import adapters as adapters_module, delegate, proof as proof_module, gate as gate_module, request as request_module, made, replay as replay_module, run as run_module, store, table as table_module
 
 
 def add_parsers(sub, common, Parser):
@@ -55,11 +55,11 @@ def add_parsers(sub, common, Parser):
     stop.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
     stop.add_argument("--by", required=True, metavar="PRINCIPAL", help="who asked (a stated claim)")
     stop.add_argument("--reason", help="one line")
-    who = group.add_parser("who", parents=[common], help="who may decide a request now: the owner always, and each entry that would allow a delegate")
+    who = group.add_parser("who", parents=[common, table], help="who may decide a request now: the owner always, and each entry that would allow a delegate")
     who.add_argument("case")
     who.add_argument("request", help="a request's id in the case, or a request file")
     who.add_argument("--made-at", help="the time to ask at (default: the newest time any record of the case holds)")
-    form = group.add_parser("form", parents=[common], help="print the decision form for a request (or the review of an execution), filled in")
+    form = group.add_parser("form", parents=[common, table], help="print the decision form for a request (or the review of an execution), filled in")
     form.add_argument("case")
     form.add_argument("request", help="a request's id or file, or an execution's id (a review)")
     form.add_argument("--entry", metavar="ACT-ID", help="fill `under` for a decision a delegate makes under this entry")
@@ -164,11 +164,21 @@ def gate_lines(answer):
     if who is not None:
         lines += who_lines(who)
     lines.append("would be told: " + told_words(answer))
+    if _says_proven(answer):
+        lines += [f"  {n}" for n in proof_module.NOT_CHECKED]
     return lines
+
+
+def _says_proven(answer):
+    """Whether a gate answer says `proven` anywhere a person reads it: a decision proven by a key, or the owner's keys named."""
+    return any("proven" in str(d.get("by_is", "")) or "proven" in str(d.get("reason", "")) for d in answer.get("decisions", [])) or "proven" in str(answer.get("reason", "")) \
+        or bool((answer.get("who") or {}).get("owner_is"))
 
 
 def who_lines(who):
     lines = ["owner: always"]
+    if who.get("owner_is"):
+        lines += [who["owner_is"], *[f"  {n}" for n in proof_module.NOT_CHECKED]]
     for row in who["may"]:
         role = "any role" if row["role"] == "*" else row["role"]
         lines.append(f"{role}: may {row['decision']} under {row['entry']} at level {who['level']} (tell: {row['tell']})")
@@ -313,7 +323,7 @@ def _run(args, full, as_json, fail, done):
         if full in ("exec statement", "exec proof", "exec keys", "exec proofs"):
             from . import proofcli
             return proofcli.run(args, full, as_json, fail, done)
-        table = load(args) if full not in ("exec who", "exec form", "exec replay") else table_module.NONE
+        table = load(args) if full not in ("exec who", "exec form", "exec replay") else (load(args) if full != "exec replay" and (args.adapters or args.context) else table_module.NONE)
         if full in ("exec launch", "exec act"):
             try:
                 case, request, adapter, note = make(args, full, table)
@@ -352,7 +362,7 @@ def _run(args, full, as_json, fail, done):
         if full in ("exec who", "exec form"):
             case = case_module.Case.open(args.case)
             try:
-                return who_or_form(case, args, full, as_json, fail, done)
+                return who_or_form(case, args, full, as_json, fail, done, table)
             except request_module.RequestError as error:
                 return fail(full, "rejected" if error.code == 1 else "bad-input", error.lines[0], as_json, problems=error.lines[1:])
         if full == "exec adapters":
@@ -404,7 +414,21 @@ def dry_of_request(case, request, table, args, full, as_json, done):
     return done(full, data, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
 
 
-def who_or_form(case, args, full, as_json, fail, done):
+def _keys_by_person(args):
+    """{person: [ids of the keys in use]} of the register, or {} where there is none or it is not whole."""
+    from . import keys as keys_module
+    try:
+        register = keys_module.read(getattr(args, "keys", None), getattr(args, "context", None))
+    except keys_module.KeysError:
+        return {}
+    found = {}
+    for key in register.keys if register else []:
+        if not key.revoked:
+            found.setdefault(key.principal, []).append(key.id)
+    return found
+
+
+def who_or_form(case, args, full, as_json, fail, done, table=None):
     """`hub exec who CASE REQ` and `hub exec form CASE REQ|EXE [--entry ID]`."""
     from . import records as xr
     facts = gate_module.Facts(case)
@@ -419,8 +443,11 @@ def who_or_form(case, args, full, as_json, fail, done):
     request = find_request(case, args.request)
     at = args.made_at or case_time(case, request, facts)
     if full == "exec who":
-        answer = gate_module.verdict(request, case, at, adapter=None, facts=facts)
-        who = answer["who"] or gate_module.who(request, facts, at, gate_module.BRAKE_DEFAULT)
+        one = table.find(request["adapter"]["kind"], request["adapter"]["name"]) if table is not None else None
+        real = bool(one is not None and one.real)                                              # E7: for a real adapter, the owner's keys are named
+        proven = {"rows": {}, "verifier": None, "keys": _keys_by_person(args), "dry": True} if real else None
+        answer = gate_module.verdict(request, case, at, adapter=None, facts=facts, real=real, proven=proven)
+        who = answer["who"] or gate_module.who(request, facts, at, gate_module.BRAKE_DEFAULT, gate_module.Proofs(real, proven))
         lines = [f"request {request['id']} at {at}: the gate says {answer['verdict']} ({answer['rule']}): {answer['reason']}", *who_lines(who)]
         return done(full, {"request": request["id"], "at": at, "verdict": answer["verdict"], "rule": answer["rule"], "reason": answer["reason"], "who": who},
                     "".join(f"{l}\n" for l in lines), as_json, incomplete=False)

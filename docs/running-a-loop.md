@@ -408,7 +408,10 @@ hub doer back CASE --launch EXE --made-at TIME                                  
 hub exec stop CASE EXE --made-at TIME --by person:owner --adapters TABLE                                         # one `stop`; no decision is needed
 hub loop run CASE --made-at T1 --made-at T2 --launch --adapters TABLE --commands FILE                            # runs, and at the stop launches once; never waits
 hub exec replay CASE --out DIR                                                                                   # every record made again, no adapter called
+hub exec statement CASE DEC-ID --key KEY-ID --keys REGISTER                                                       # the bytes a person signs, with the hub's own reading (docs/part-19.md)
+hub exec proof CASE DEC-ID --key KEY-ID --keys REGISTER --signature FILE --made-at TIME                           # files the signature made elsewhere; verifies nothing
+hub exec run CASE REQ --made-at TIME --adapters TABLE --keys REGISTER                                             # on a real adapter: the verifier is asked first; an unproven accept asks
 ```
 
 `automation_mode = "semi"` in the loop file lets a delegate's go start a doer under an entry of the list of authorized actions; `manual` asks a person every time. The status page
-has a section `executions`, `hub loop next` names the launcher, and a brief lists `may_act`. `docs/executor.md` is the design; the records are at the end of `docs/contract.md`.
+has a section `executions`, `hub loop next` names the launcher, and a brief lists `may_act`. `docs/executor.md` is the design; the records are at the end of `docs/contract.md`. An adapter with no `stand_in = true` mark is real: a person's go on it counts only with a proof (`docs/part-19.md`); the shipped table marks its adapters, so the rehearsal runs as it did. Not checked, wherever a page says `proven`: that the person held the key, and that they read and meant what was signed.
