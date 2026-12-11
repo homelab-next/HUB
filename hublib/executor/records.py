@@ -13,7 +13,8 @@ from ..text import HEX, TOKEN, is_one_line, is_time
 
 REQUEST, EXEC, EVENT = "hub-exec-request/1", "hub-exec/1", "hub-exec-event/1"
 ADAPTER, ANSWER = "hub-adapter/1", "hub-adapter-answer/1"
-SCHEMAS = (REQUEST, EXEC, EVENT, ADAPTER, ANSWER)
+PROOF, VERIFY, VERIFIER, VERIFY_ANSWER = "hub-proof/1", "hub-verify/1", "hub-verifier/1", "hub-verify-answer/1"        # part 19 (docs/part-19.md)
+SCHEMAS = (REQUEST, EXEC, EVENT, ADAPTER, ANSWER, PROOF, VERIFY, VERIFIER, VERIFY_ANSWER)
 KIND = "execution"                                       # the `kind` of the phase-notice/1 an execution writes
 
 KINDS, VERBS_OF = ("launch", "act", "notify"), {"launch": ("describe", "start", "status", "stop"), "act": ("describe", "do", "undo"),
@@ -296,6 +297,70 @@ def notice_problems(record):
     return _all(record, spec)
 
 
+# ------------------------------------------------------------------------------------------------------------------ part 19: proof that a person decided
+
+SIGNABLE = ("phase-decision/1", "hub-actions/1", "hub-level/1")
+ROLES = ("decision", "list", "level")
+VERIFY_STATES = ("holds", "does not hold")
+ANSWER_STATES = ("holds", "does not hold", "failed")
+PROOF_ID, VERIFY_ID = re.compile(r"prf-[0-9a-f]{12}"), re.compile(r"vfy-[0-9a-f]{12}")
+NOT_ASKED = ("the key is not in the register", "the key is revoked", "the key is registered to another person", "the scheme is not the key's",
+             "the verifier does not declare the scheme", "the proof names another hash of the record")
+PROOF_CAPS = {"signature": 8192, "scheme": 40, "key": 60, "schemes": 10, "public": 4096, "keys": 50, "asked": 200}
+PERSON_ONLY = lambda v: [] if isinstance(v, str) and spine.PERSON.fullmatch(v) else ["is a person: person:<name>"]
+SIGNED = _table({"schema": _words(*SIGNABLE), "id": _tok(), "sha256": _hex})
+
+
+def proof_hash(record):
+    """The hash of a proof: of the canonical JSON of every key but `id` (made from it) and `sha256`."""
+    return sha256({k: v for k, v in record.items() if k not in ("id", "sha256")})
+
+
+def proof_problems(record):
+    spec = {"schema": _words(PROOF), "id": _pat(PROOF_ID, "prf- and twelve hex digits"), "about": SIGNED, "principal": PERSON_ONLY, "key": _tok(PROOF_CAPS["key"]),
+            "scheme": _tok(PROOF_CAPS["scheme"]), "signature": _line(1, PROOF_CAPS["signature"]), "made_at": _time, "sha256": _hex}
+    found = _all(record, spec)
+    if not found and isinstance(record, dict):
+        if record["sha256"] != proof_hash(record):
+            found.append("sha256 is the hash of the other keys")
+        elif record["id"] != "prf-" + record["sha256"][:12]:
+            found.append("id is prf- and the first twelve digits of sha256")
+    return found
+
+
+def verifier_problems(record):
+    """The problems of what a verifier's `describe` answered (`hub-verifier/1`)."""
+    spec = {"schema": _words(VERIFIER), "name": _tok(60), "version": _line(1, 60), "kind": _words("verify"),
+            "contract": lambda v: [] if type(v) is int and v == 1 else ["is the whole number 1"],
+            "schemes": _list(_tok(PROOF_CAPS["scheme"]), PROOF_CAPS["schemes"]), "verbs": lambda v: [] if v == ["describe", "verify"] else ["is describe and verify"]}
+    found = _all(record, spec)
+    if not found and len(set(record["schemes"])) != len(record["schemes"]):
+        found.append("no scheme is listed twice")
+    return found
+
+
+def verify_answer_problems(record, verb=None):
+    """The problems of a verifier's answer to `verify` (`hub-verify-answer/1`): not usable is read as `does not hold`."""
+    spec = {"schema": _words(VERIFY_ANSWER), "verb": _words("verify"), "ok": _bool, "state": _words(*ANSWER_STATES), "note": _line(0, 200)}
+    return _all(record, spec)
+
+
+_ASKED = _table({"record": SIGNED, "role": _words(*ROLES), "proof": _pat(PROOF_ID, "a prf- id"), "key": _tok(PROOF_CAPS["key"]), "principal": PERSON_ONLY,
+                 "scheme": _tok(PROOF_CAPS["scheme"]), "statement_sha256": _hex, "signature_sha256": _hex, "public_sha256": _hex, "exit": _int(-1, 255),
+                 "state": _words(*VERIFY_STATES), "note": _line(0, 200)})
+_NOT_ASKED = _table({"record": SIGNED, "proof": _pat(PROOF_ID, "a prf- id"), "why": _words(*NOT_ASKED)})
+
+
+def verify_problems(record):
+    spec = {"schema": _words(VERIFY), "id": _pat(VERIFY_ID, "vfy- and twelve hex digits"), "case": _tok(), "made_at": _time, "exec": _pat(EXE, "an exe- id"),
+            "request": _ref, "adapter_is": _words("real"), "verifier": _table({"name": _tok(60), "version": _line(1, 60), "describe_sha256": _hex}),
+            "keys_sha256": _hex, "register": _line(1, 200), "asked": _list(_ASKED, PROOF_CAPS["asked"]), "not_asked": _list(_NOT_ASKED, PROOF_CAPS["asked"])}
+    found = _all(record, spec)
+    if not found and record["id"] != "vfy-" + record["exec"][4:]:
+        found.append("id is vfy- and the twelve digits of the execution's id")
+    return found
+
+
 def problems(record):
     """The form problems of any of the records here (by its schema); [] when it is whole."""
     if not isinstance(record, dict):
@@ -305,7 +370,8 @@ def problems(record):
         return ["schema is one of: " + ", ".join(SCHEMAS)]
     if schema == spine.NOTICE:
         return notice_problems(record)
-    work = {REQUEST: request_problems, EXEC: exec_problems, EVENT: event_problems, ADAPTER: adapter_problems, ANSWER: answer_problems}.get(schema)
+    work = {REQUEST: request_problems, EXEC: exec_problems, EVENT: event_problems, ADAPTER: adapter_problems, ANSWER: answer_problems,
+            PROOF: proof_problems, VERIFY: verify_problems, VERIFIER: verifier_problems, VERIFY_ANSWER: verify_answer_problems}.get(schema)
     return work(record) if work else ["schema is one of: " + ", ".join(SCHEMAS)]
 
 
