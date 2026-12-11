@@ -88,20 +88,13 @@ class Verifier(unittest.TestCase):
     def test_a_verifier_that_says_holds_to_everything_holds_the_hub_takes_its_word(self):
         self.assertEqual(self.ask(self.adapter("holds-all"), signature="nonsense", name="q-all")["state"], "holds")
 
-    def test_the_public_line_handed_is_the_registers_and_the_folder_is_made_once(self):
+    def test_the_public_line_handed_is_the_registers_and_each_call_has_a_fresh_folder_that_is_removed(self):
         adapter = self.adapter()
         other = "a different public line that the case holds"
         self.assertEqual(self.ask(adapter, public=other, name="q-other")["state"], "does not hold")      # signed over the register's line: not this one
-        self.assertEqual((self.work / "q-other" / "public").read_bytes(), other.encode())
-        again = self.ask(adapter, name="q-again")
-        self.assertEqual(again["state"], "holds")
-        self.assertEqual((self.work / "q-again" / "public").read_bytes(), PUBLIC.encode())
-        with self.assertRaises(made.RunError):
-            proving.lay_out(self.work / "q-again", self.statement.encode(), b"other signature", PUBLIC.encode())
-        marks = len(self.marks())
-        with self.assertRaises(made.RunError):
-            self.ask(adapter, public="changed", name="q-again")
-        self.assertEqual(len(self.marks()), marks)                                                  # the verifier was not called
+        self.assertEqual(self.ask(adapter, name="q-again")["state"], "holds")
+        self.assertEqual(list((self.work / "q-other").iterdir()), [])                                    # each call made its own folder and removed it
+        self.assertEqual(len(self.marks()), 2)
 
     def test_the_rows_carry_the_hashes_of_the_three_files(self):
         row = self.ask(self.adapter())

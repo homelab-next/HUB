@@ -61,8 +61,7 @@ class Filing(unittest.TestCase):
         kept = json.loads((self.s.case / said["data"]["wrote"]).read_text(encoding="utf-8"))
         self.assertEqual(xr.problems(kept), [])
         self.assertEqual(kept["signature"].encode("utf-8"), ARMOUR.encode("utf-8"))
-        folder = support.tmp(self) / "ask"
-        proving.lay_out(folder, b"s", kept["signature"].encode("utf-8"), b"p")
+        folder = proving.lay_out(support.tmp(self) / "ask", b"s", kept["signature"].encode("utf-8"), b"p")
         self.assertEqual((folder / "signature").read_bytes(), ARMOUR.encode("utf-8"))
 
     def test_a_one_line_file_is_filed_as_before_with_no_form(self):

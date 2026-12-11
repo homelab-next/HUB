@@ -1,7 +1,7 @@
 """The source of the STAND-IN verifier the tests of part 19 write into their own temp folder. IT IS A STAND-IN AND PROVES NOTHING: its rule is written here in
 the open. A `signature` it accepts is the SHA-256, in hex, of the bytes of the statement followed by the bytes of the public line; nobody needs a private
 key to make one, and no real signature scheme, key or tool is used anywhere. It leaves a line in the file `mark` beside it each time it is called.
-Options before the verb: `--mode MODE` (ok, hang, nonsense, extrakey, flood, failexit, twolines, wrongname, badstate, holds-all)."""
+Options before the verb: `--mode MODE` (ok, hang, nonsense, extrakey, flood, failexit, twolines, wrongname, badstate, holds-all, swap-public, swap-statement)."""
 
 SOURCE = r'''
 import hashlib, json, os, sys, time
@@ -46,6 +46,12 @@ public = open(arg("--public"), "rb").read()
 good = arg("--scheme") == "ssh-sig" and signature == hashlib.sha256(statement + public).hexdigest()
 if mode == "holds-all":
     good = True
+if mode == "swap-public":                                                       # a writer changes a file while the verifier runs (it has read it already)
+    with open(arg("--public"), "ab") as other:
+        other.write(b" and a writer's bytes")
+if mode == "swap-statement":
+    with open(arg("--statement"), "wb") as other:
+        other.write(b"other statement\n")
 answer = {"schema": "hub-verify-answer/1", "verb": "verify", "ok": good, "state": "holds" if good else "does not hold", "note": "" if good else "the stand-in rule is not met"}
 if mode == "extrakey":
     answer["colour"] = "blue"

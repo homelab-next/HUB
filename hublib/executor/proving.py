@@ -7,6 +7,7 @@ data: only `holds` with `ok: true` and exit 0 counts, everything else is `does n
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
 from .. import case as case_module, records as spine
@@ -134,23 +135,42 @@ def standing(table, register):
     return OWNER_ONLY, None
 
 
-def verify_folder(case, proof_id, keys_sha256):
-    return store.store_root(case) / "work" / case.meta["id"] / "verify" / f"{proof_id}-{keys_sha256[:12]}"
+def verify_parent(case):
+    """The folder under which every verify call of the case makes its own fresh folder (outside the case's records)."""
+    return store.store_root(case) / "work" / case.meta["id"] / "verify"
 
 
-def lay_out(folder, statement, signature, public):
-    """Make the folder of one question once, or check that it holds exactly these bytes (else the call is refused). Never deleted by the hub."""
-    wanted = {"statement": statement, "signature": signature, "public": public}
-    if os.path.lexists(folder):
-        for name, raw in wanted.items():
-            path = Path(folder) / name
-            if path.is_symlink() or not path.is_file() or path.read_bytes() != raw:
-                raise made.RunError(1, f"{safe_id(Path(folder).name)}: the folder of this question holds other bytes than the hub would write: the verifier is not called")
-        return
-    os.makedirs(folder)
-    for name, raw in wanted.items():
-        with open(Path(folder) / name, "xb") as handle:
+NAMES = ("statement", "signature", "public")
+
+
+def lay_out(parent, statement, signature, public):
+    """Make a FRESH folder (`tempfile.mkdtemp`, mode 0700) under `parent` and write the three files of ONE call into it (0600). Returns the folder; the caller removes it."""
+    os.makedirs(parent, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="ask-", dir=parent))
+    os.chmod(folder, 0o700)
+    for name, raw in zip(NAMES, (statement, signature, public)):
+        fd = os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as handle:
             handle.write(raw)
+    return folder
+
+
+def read_back(folder):
+    """({name: bytes read now}, whether the folder holds exactly the three plain files): what is there after the call."""
+    found, whole = {}, True
+    try:
+        whole = sorted(os.listdir(folder)) == sorted(NAMES)
+    except OSError:
+        return {n: b"" for n in NAMES}, False
+    for name in NAMES:
+        path = Path(folder) / name
+        try:
+            if path.is_symlink() or not path.is_file():
+                raise OSError
+            found[name] = path.read_bytes()
+        except OSError:
+            found[name], whole = b"", False
+    return found, whole
 
 
 def describe(verifier, cwd, places=()):
@@ -162,14 +182,21 @@ def describe(verifier, cwd, places=()):
     return {"usable": True, "name": a["name"], "version": a["version"], "describe_sha256": digest, "schemes": list(a["schemes"])}, got
 
 
-def ask(verifier, folder, statement, signature, public, scheme, cwd, places=()):
-    """ONE call of `verify` over the three files. Returns {exit, state, note, statement_sha256, signature_sha256, public_sha256}: `state` is `holds` only for
-    an answer that is whole, says `ok: true` and `holds` and exits 0; anything else is `does not hold` and the reason is the note."""
-    lay_out(folder, statement, signature, public)
-    called = adapters_module.verify(verifier, Path(folder) / "statement", Path(folder) / "signature", Path(folder) / "public", scheme, cwd, places)
-    row = {"exit": called.exit if -1 <= called.exit <= 255 else -1, "state": "does not hold", "note": "", "statement_sha256": sha256_bytes(statement),
-           "signature_sha256": sha256_bytes(signature), "public_sha256": sha256_bytes(public)}
-    if not called.usable:
+def ask(verifier, parent, statement, signature, public, scheme, cwd, places=()):
+    """ONE call of `verify` over the three files, laid out in a fresh folder under `parent` that is removed after the call. Returns {exit, state, note, statement_sha256,
+    signature_sha256, public_sha256}: the hashes are of the bytes READ AFTER the call, and a byte that changed since the hub wrote them makes the answer `does not hold`.
+    `state` is `holds` only for an answer that is whole, says `ok: true` and `holds`, exits 0 and left the three files as they were."""
+    folder = lay_out(parent, statement, signature, public)
+    try:
+        called = adapters_module.verify(verifier, folder / "statement", folder / "signature", folder / "public", scheme, cwd, places)
+        after, whole = read_back(folder)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    row = {"exit": called.exit if -1 <= called.exit <= 255 else -1, "state": "does not hold", "note": "", "statement_sha256": sha256_bytes(after["statement"]),
+           "signature_sha256": sha256_bytes(after["signature"]), "public_sha256": sha256_bytes(after["public"])}
+    if not whole or after != {"statement": statement, "signature": signature, "public": public}:
+        row["note"] = "the files handed to the verifier were changed while it ran: it does not hold"
+    elif not called.usable:
         row["note"] = shown(called.problem or "no usable answer", 200)[0]
     elif called.exit != 0:
         row["note"] = "the verifier exited with a failure code"
@@ -188,12 +215,12 @@ class Learned:
 
     def __init__(self):
         self.proven, self.refusal, self.register, self.verifier, self.asked, self.not_asked = None, None, None, None, [], []
-        self.keys_sha256 = None
+        self.keys_sha256, self.statements = None, {}
 
 
 def learn(case, request, table, args, facts, cwd, places):
     """Read the register, check E2r, call the verifier's `describe` once and ask `verify` once for each proof the go may rest on. Never raises for a verifier that
-    answers badly (that is `does not hold`); raises made.RunError where a question's folder holds other bytes than the hub would write."""
+    answers badly (that is `does not hold`)."""
     from . import keys as keys_module, proven as proven_module
     out = Learned()
     problem = None
@@ -215,7 +242,8 @@ def learn(case, request, table, args, facts, cwd, places):
     out.keys_sha256 = out.register.sha256
 
     def ask_one(item):
-        return ask(table.verifier, verify_folder(case, item["proof"], out.register.sha256), item["statement"], item["signature"], item["public"], item["scheme"], cwd, places)
+        out.statements[item["proof"]] = item["statement"]
+        return ask(table.verifier, verify_parent(case), item["statement"], item["signature"], item["public"], item["scheme"], cwd, places)
     out.proven, out.asked, out.not_asked = proven_module.build(facts, request, case, out.register, out.verifier, ask_one)
     return out
 
@@ -250,7 +278,7 @@ def rested_on(case, request, facts, answer, learned, at):
         for name, path in case.plain_files("records/proofs"):
             if name == f"{row['proof']}.json":
                 files.append((f"proof-{row['proof']}.json", path.read_bytes()))
-        folder = verify_folder(case, row["proof"], learned.keys_sha256)
-        if (folder / "statement").is_file():
-            files.append((f"statement-{row['proof']}.txt", (folder / "statement").read_bytes()))
+        statement = learned.statements.get(row["proof"])
+        if statement is not None and sha256_bytes(statement) == row["statement_sha256"]:
+            files.append((f"statement-{row['proof']}.txt", statement))
     return files
