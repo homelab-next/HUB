@@ -76,13 +76,13 @@ class Scenes(unittest.TestCase):
             record = json.loads(record_path.read_text(encoding="utf-8"))
 
             def remove(root=root, path=path):
-                path.unlink()
+                os.remove(path)
             out.append((f"remove {path.name}", remove))
             for label, over, key in (("another key of another person", {}, "KEY-0002"), ("another principal", {"principal": "person:ann"}, "KEY-0001"),
                                      ("a key that is not registered", {"key": "KEY-9999"}, "KEY-0001"), ("a signature that does not hold", {"signature": "bm9wZQ=="}, "KEY-0001"),
                                      ("another scheme", {"scheme": "other-scheme"}, "KEY-0001")):
                 def swap(root=root, path=path, record=record, over=over, key=key):
-                    path.unlink()
+                    os.remove(path)
                     pc.put_proof(root, record, key, **over)
                 out.append((f"{path.name}: {label}", swap))
 

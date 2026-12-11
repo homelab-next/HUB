@@ -152,9 +152,9 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 1, said)                                                              # the run is refused: a kept verification is written by the run alone
         self.assertNotIn("do", [m.split()[0] for m in s.marks("act")])
         # a proof that does not hold: the verifier is asked, says no, and the forged answer is never read
-        (s.case / "exec" / "verified" / f"{exe}.json").unlink()
+        os.remove((s.case / "exec" / "verified" / f"{exe}.json"))
         bad = json.loads(next((s.case / "records" / "proofs").glob("*.json")).read_text())
-        next((s.case / "records" / "proofs").glob("*.json")).unlink()
+        os.remove(next((s.case / "records" / "proofs").glob("*.json")))
         support.write(s.case / "records" / "proofs", "bad.json", make.proof(about=bad["about"], key="KEY-0001", signature="bm90LWEtc2ln", made_at=bad["made_at"]))
         code, said = s.run_it(request["id"], want=(3,))
         self.assertEqual(s.verifier_calls(), ["verify example-scheme"] * 2)                           # asked at the refused run too: a verification is never read from the case
@@ -221,7 +221,7 @@ class Replay(unittest.TestCase):
         for what in ("proof removed", "record changed", "verification removed", "verification with no execution", "proof changed"):
             s, request, decision, proof, run = self.ran()
             if what == "proof removed":
-                (s.case / "records" / "proofs" / f"{proof['id']}.json").unlink()
+                os.remove((s.case / "records" / "proofs" / f"{proof['id']}.json"))
             elif what == "proof changed":
                 path = s.case / "records" / "proofs" / f"{proof['id']}.json"
                 path.write_text(path.read_text().replace(proof["signature"], "b3RoZXI="))
@@ -229,7 +229,7 @@ class Replay(unittest.TestCase):
                 path = s.case / "records" / "decisions" / f"{decision['id']}.json"
                 path.write_text(json.dumps({**decision, "reason": "edited later"}))
             elif what == "verification removed":
-                (s.case / "exec" / "verified" / f"{run['id']}.json").unlink()
+                os.remove((s.case / "exec" / "verified" / f"{run['id']}.json"))
             else:
                 support.write(s.case / "exec" / "verified", "exe-ffffffffffff.json", make.verification(id="vfy-ffffffffffff", exec="exe-ffffffffffff"))
             code, text = self.replay(s)
