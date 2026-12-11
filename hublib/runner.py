@@ -212,8 +212,8 @@ def _ledger_check(commands, case):
     return check
 
 
-def next_of(case, loop, commands=None):
-    return owed_module.next_answer(case, loop, _ledger_check(commands, case) if commands else None)
+def next_of(case, loop, commands=None, table=None, register=None):
+    return owed_module.next_answer(case, loop, _ledger_check(commands, case) if commands else None, table, register)
 
 
 def _outputs(case, step, made_at, res, before):

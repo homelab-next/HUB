@@ -87,6 +87,10 @@ file's sections 2 and 3 and nothing more.
 and the last take-back. `hub loop rules` shows `doer.role` as `checked by: hub doer back (a claim, compared with the
 records' makers)` and `doer.shape` as checked by nothing.
 
+With `--adapters FILE` (`hub doer brief`, `hub loop next`), an action on an adapter the table does not mark `stand_in` is judged in `may_act` and in the owed
+`executions` rows as the gate judges it (docs/part-19.md, section 10): from the kept answers of the verifier only, and a go on it is `a person must sign`;
+nothing is started or asked. A stand-in, or no table, reads as before.
+
 ## 6. Not in this build
 
 Starting a doer. Talking to a doer while it works. Splitting work between the members of a group. Any agent

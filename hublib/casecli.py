@@ -66,6 +66,7 @@ def add_parsers(sub, common, Parser):
     brief.add_argument("--step")
     brief.add_argument("--made-at", required=True, help="a real UTC time, given by the caller")
     brief.add_argument("--out", help="a folder that exists: a copy of the brief folder is written there too, to hand over whole")
+    brief.add_argument("--adapters", help="the hub's table of adapters: where it lists a real action adapter, `may_act` is judged as the gate judges it (nothing is started or asked)")
     back = doer.add_parser("back", parents=[common, dry], help="take a folder of what came back, file by file")
     back.add_argument("case")
     back.add_argument("folder", nargs="?", help="a folder of what came back (or --launch)")
@@ -197,10 +198,11 @@ def run(args, as_json, fail, done):
             return _lines(full, code, lines, as_json, fail, done)
         loop = case.loop()
         if full == "loop next":
-            answer = runner.next_of(case, loop, commands)
+            from .executor import view as executions_view
+            table, register = executions_view.table_and_register(getattr(args, "adapters", None), getattr(args, "context", None))
+            answer = runner.next_of(case, loop, commands, table, register)
             from .doers import cli as doer_cli
             hint = doer_cli.next_hint(case, answer)
-            from .executor import view as executions_view
             launch = executions_view.next_line(case, loop, answer, getattr(args, "adapters", None), getattr(args, "context", None))
             return done(full, {**answer, "brief": hint[0], **({"launch": launch} if launch else {})},
                         owed_module.text_of(answer) + hint[1] + (launch + "\n" if launch else ""), as_json)

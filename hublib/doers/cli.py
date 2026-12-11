@@ -22,7 +22,9 @@ def next_hint(case, answer):
 def run(case, args, full, as_json, done):
     loop = case.loop()
     if full == "doer brief":
-        data, folder, notes = brief_module.make(case, loop, args.step, args.made_at, args.out, dry=args.dry_run)
+        from ..executor import view
+        table, register = view.table_and_register(getattr(args, "adapters", None), getattr(args, "context", None))
+        data, folder, notes = brief_module.make(case, loop, args.step, args.made_at, args.out, dry=args.dry_run, table=table, register=register)
         if data is None:
             return done(full, {"brief": None, "folder": None, "dry_run": args.dry_run}, f"no brief written: {notes[0]}\n", as_json, notes=notes)
         word = "would write" if args.dry_run else "wrote"

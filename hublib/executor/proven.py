@@ -7,7 +7,7 @@ case; the public line comes from the register; nothing of either is taken from a
 
 from .. import case as case_module, records as spine
 from ..text import shown
-from . import proof as proof_module, records as xr
+from . import proof as proof_module, records as xr, store
 
 REVIEWS_CAP = 50
 WHY_OF = {"the key is not in the register": "the key is not in the register", "the key is revoked": "the key is revoked",
@@ -106,3 +106,12 @@ def table(cands, asked, not_asked, verifier, register=None):
             if not key.revoked:
                 keys.setdefault(key.principal, []).append(key.id)
     return {"rows": rows, "verifier": {"name": verifier["name"], "version": verifier["version"]} if verifier else None, "keys": keys}
+
+
+def from_kept(case, facts, request, register=None):
+    """The `proven` table the gate reads, from the KEPT answers of the verifier only (`exec/verified/`): nothing is asked of an adapter and no process is
+    started, so a brief and `hub loop next` judge a request as the gate does at a run, with what an earlier run kept. With none kept, nothing is proven."""
+    kept = [v for _, v in sorted(store.verified(case), key=lambda r: (r[1]["made_at"], r[0]))]
+    asked = [a for v in kept for a in v["asked"]]
+    not_asked = [n for v in kept for n in v["not_asked"]]
+    return table(candidates(facts, request), asked, not_asked, kept[-1]["verifier"] if kept else None, register)

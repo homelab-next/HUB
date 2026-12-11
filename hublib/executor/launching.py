@@ -46,7 +46,7 @@ def after_stop(case, loop, commands, times, used, args, dry=False):
     if not held:
         if dry:
             return [f"launch: dry run: would write the brief for {step.id} at {at}, make the launch request through {adapter.name}, ask the gate and, on a go, call `start` once; nothing is started"]
-        data, folder, notes = brief_module.make(case, loop, step.id, at)
+        data, folder, notes = brief_module.make(case, loop, step.id, at, table=table)
         if data is None:
             return [f"launch: no brief was written: {_line(notes[0])}"]
         lines.append(f"brief written: {folder}")

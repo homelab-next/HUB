@@ -137,10 +137,11 @@ def _decision_rows(case, doc, waiting, by, reg):
     return out
 
 
-def _executions(case):
-    """The rows for the requests of the executor that wait for a decision (docs/executor.md, section 9): none where the case holds no request."""
+def _executions(case, table=None, register=None):
+    """The rows for the requests of the executor that wait for a decision (docs/executor.md, section 9): none where the case holds no request. With the table
+    of adapters, a request on a real adapter is judged from the kept answers of the verifier (docs/part-19.md, section 10)."""
     from .executor import view
-    return view.owed_rows(case)
+    return view.owed_rows(case, {(a.kind, a.name) for a in table.real_adapters} if table is not None else (), register)
 
 
 def say(row):
@@ -155,14 +156,14 @@ def say(row):
     return f"owed {row['what']}{by}"
 
 
-def next_answer(case, loop, check_ledger=None):
+def next_answer(case, loop, check_ledger=None, table=None, register=None):
     """The answer of `hub loop next`: {answer: run|owed|choose|done, step?, steps?, owed?, last?, allowed}. From the case alone."""
     runs, _ = case.runs()
     done = [r for r in runs if r.get("exit") in (0, 3) and isinstance(r.get("step"), str) and r["step"] in loop.by_id]
     from . import orient
     if not done:
         first = loop.steps[0].id
-        left = orient.owed_rows(case, loop) + _executions(case)
+        left = orient.owed_rows(case, loop) + _executions(case, table, register)
         return {"answer": "owed" if [r for r in left if not r.get("delegable")] else "run", "step": first, "allowed": [first], "last": None, "owed": left}
     last = done[-1]
     step = loop.by_id[last["step"]]
@@ -175,7 +176,7 @@ def next_answer(case, loop, check_ledger=None):
         left = [{"what": "document", "by": step.doer, "items": [{"id": "document", "text": "the document of the last run is not in the case"}],
                  "count": 1}]
     from . import orient
-    left = left + orient.owed_rows(case, loop) + _executions(case)      # a finding the orient check asks about, until it is answered; a request that waits
+    left = left + orient.owed_rows(case, loop) + _executions(case, table, register)      # a finding the orient check asks about, until it is answered; a request that waits
     base = {"allowed": allowed, "last": step.id, "owed": left, "orient_stale": orient.stale(case, orient.newest(case))}
     if [r for r in left if not r.get("delegable")]:                   # a row a delegate may decide does not stop the loop
         return {"answer": "owed", **base}

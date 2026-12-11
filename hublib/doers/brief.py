@@ -235,10 +235,12 @@ def _may(case, doc, role, ids):
     return [rows[k] for k in sorted(rows)], restraints
 
 
-def _may_act(case, role, made_at):
+def _may_act(case, role, made_at, table=None, register=None):
     """[{action, action_effect, reversible, gate, verdict, entry, level, tell}] for each action of the kit of the brief's role (docs/executor.md, section 9): what
     the gate would answer the role now (`may run under <entry>`, or `asks a person: <why>`). A kit is LOADOUT's words, read the cautious way; with no kit,
-    `[]`. Nothing is started and nothing is asked of an adapter: the request is a provisional one, judged at `made_at`."""
+    `[]`. Nothing is started and nothing is asked of an adapter: the request is a provisional one, judged at `made_at`. Where `table` (the table of adapters) lists a
+    real action adapter, which one runs the action is known only by `describe`, so the cautious way is read: the action is judged as the gate judges one on a real
+    adapter, from the kept answers of the verifier only, and a go on it is a person's signed go. For a stand-in, and with no table, nothing differs."""
     held = find_loadout(case, role)
     if held is None:
         return []
@@ -247,21 +249,29 @@ def _may_act(case, role, made_at):
     rows = record.get("actions") if isinstance(record, dict) and isinstance(record.get("actions"), list) else []
     ids = [r.get("id") if isinstance(r, dict) else r for r in rows]
     facts = gate_module.Facts(case)
-    stand = type("Stand", (), {"name": "adapter"})()
+    real = [a for a in table.of("act") if a.real] if table is not None else []
+    stand = type("Stand", (), {"name": real[0].name if real else "adapter"})()
     out = []
     for ident in [i for i in ids if isinstance(i, str) and TOKEN.fullmatch(i) and not i.endswith(":undo")][:ACT_CAP]:
         try:
             request = request_module.action_request(case, ident, False, {}, "what the brief says the gate would answer", [], None, "model:brief", role, stand, made_at)
         except request_module.RequestError:
             continue
-        who = gate_module.who(request, facts, made_at, gate_module.BRAKE_DEFAULT)
+        proofs = None
+        if real:
+            from ..executor import proven as proven_module
+            proofs = gate_module.Proofs(True, proven_module.from_kept(case, facts, request, register))
+        who = gate_module.who(request, facts, made_at, gate_module.BRAKE_DEFAULT, proofs)
         may = [m for m in who["may"] if m["role"] in ("*", role) and m["decision"] == "accept"]
         action = request["action"]
         row = {"action": ident, "action_effect": action["action_effect"], "reversible": action["reversible"], "gate": action["gate"]}
         if may:
             row.update(verdict=f"may run under {_s(may[0]['entry'], 60)}", entry=_s(may[0]["entry"], 60), level=_s(who["level"], 60) if who["level"] else None, tell=may[0]["tell"])
         else:
-            row.update(verdict="asks a person: " + (_s(who["why"][0], 200) if who["why"] else "no entry of the list allows it"), entry=None, level=_s(who["level"], 60) if who["level"] else None, tell=None)
+            row.update(verdict="asks a person: " + ("a person must sign the go on a real adapter; " if real else "") + (_s(who["why"][0], 200) if who["why"] else "no entry of the list allows it"),
+                       entry=None, level=_s(who["level"], 60) if who["level"] else None, tell=None)
+        if real:
+            row["real"] = True
         out.append(row)
     return out
 
@@ -293,7 +303,7 @@ def _ask(case, step):
     return {"name": "", "waits_for": ""}
 
 
-def build(case, loop, step, doc, made_at):
+def build(case, loop, step, doc, made_at, table=None, register=None):
     """({the data of hub-brief/1, {relative name: bytes} of the folder}) for a step that owes something. Raises CaseError."""
     if step.doer is None:
         raise CaseError(f"step {step.id} names no doer: the loop must say who it is for", 1)
@@ -341,7 +351,7 @@ def build(case, loop, step, doc, made_at):
         files[f"copies/{held['name']}"] = held["path"].read_bytes()
     data = {"schema": BRIEF, "id": "brf-" + sha256([case.id, step.id, made_at, doc.sha256])[:12], "case": case.id, "step": step.id, "role": role, "shape": shape,
             "made_at": made_at, "ask": _ask(case, step), "document": {"name": doc.name, "sha256": doc.sha256}, "owed": entries, "may_decide": may,
-            "may_act": _may_act(case, step.doer["role"], made_at), "restraints": restraints, "rules": _rules(loop, step), "loadout": {"name": held["name"], "sha256": held["sha256"]} if held else None,
+            "may_act": _may_act(case, step.doer["role"], made_at, table, register), "restraints": restraints, "rules": _rules(loop, step), "loadout": {"name": held["name"], "sha256": held["sha256"]} if held else None,
             "group": group, "files": []}
     data["_also"] = sorted(n[len("copies/"):] for n in files if n.startswith("copies/") and n != f"copies/{doc.name}" and n != (f"copies/{held['name']}" if held else "")
                            and n != (f"copies/{group_copy}" if group_copy else ""))   # for the page only: not a key of the record
@@ -353,7 +363,7 @@ def build(case, loop, step, doc, made_at):
     return data, blobs, cut
 
 
-def make(case, loop, want, made_at, out=None, dry=False):
+def make(case, loop, want, made_at, out=None, dry=False, table=None, register=None):
     """Write the brief folder of the step where the loop stands (or `want`). Returns (data or None, folder, notes). Raises CaseError."""
     if not is_time(made_at):
         raise CaseError("--made-at is a real UTC time YYYY-MM-DDTHH:MM:SSZ, given by the caller: nothing here reads a clock", 2)
@@ -365,7 +375,7 @@ def make(case, loop, want, made_at, out=None, dry=False):
         return None, None, [f"step {step.id} has made no document yet: nothing is owed to a doer"]
     if not any(r["what"] in (owed_module.OUTCOMES, owed_module.LEDGER, owed_module.DECISIONS) for r in owed_module.owed(case, loop, step, doc)):
         return None, None, [f"nothing is owed at step {step.id}: a doer is needed where `needs_back` is owed"]
-    data, blobs, cut = build(case, loop, step, doc, made_at)
+    data, blobs, cut = build(case, loop, step, doc, made_at, table, register)
     folder = f"{FOLDER}/{stamp(step.id, made_at)}"
     if out is not None:
         target = Path(out)

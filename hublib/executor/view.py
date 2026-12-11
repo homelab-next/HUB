@@ -7,7 +7,7 @@ Everything read from the case is hostile data and is shown as one printable line
 
 from .. import records as spine
 from ..text import shown
-from . import gate as gate_module, proof as proof_module, request as request_module, store, table as table_module
+from . import gate as gate_module, proof as proof_module, proven as proven_module, request as request_module, store, table as table_module
 
 NOT_ENDED = "not known to have ended"
 REVIEW_WORDS = ("waiting", "accepted", "rejected")
@@ -32,22 +32,25 @@ def who_words(who):
     return "owed by the owner" + why
 
 
-def waiting(case, facts, unreviewed, real=()):
+def waiting(case, facts, unreviewed, real=(), kept=None):
     """[{request, kind, word, by, as_role, reason, who, made_at}] of the requests filed that no claim and no execution answers and that the gate
-    would answer `ask` now, in the order of `made_at` then `id`."""
+    would answer `ask` now, in the order of `made_at` then `id`. For a request on an adapter in `real`, `kept` (a register, or True for none) says to judge it from
+    the kept answers of the verifier (nothing is asked); else nothing is proven and the row says that proofs are checked when it is run."""
     ran = {r["request"]["id"] for _, r in store.runs(case)} | set(store.claims(case))
     found = []
     for _, request in sorted(store.requests(case), key=lambda r: (r[1]["made_at"], r[1]["id"])):
         if request["id"] in ran:
             continue
         is_real = (request["adapter"]["kind"], request["adapter"]["name"]) in real
-        answer = gate_module.verdict(request, case, now(case, request, facts), adapter=None, unreviewed=unreviewed, facts=facts, real=is_real,
-                                     proven={"rows": {}, "verifier": None, "keys": {}, "dry": True} if is_real else None)
+        proven = None
+        if is_real:
+            proven = {"rows": {}, "verifier": None, "keys": {}, "dry": True} if kept is None else proven_module.from_kept(case, facts, request, None if kept is True else kept)
+        answer = gate_module.verdict(request, case, now(case, request, facts), adapter=None, unreviewed=unreviewed, facts=facts, real=is_real, proven=proven)
         if answer["verdict"] != "ask":
             continue
         found.append({"request": request["id"], "kind": request["kind"], "word": request["word"], "by": request["by"], "as_role": request["as_role"],
-                      "reason": answer["reason"] + ("; proofs are checked when it is run" if is_real else ""), "who": answer["who"], "made_at": request["made_at"],
-                      "step": request["step"]})
+                      "reason": answer["reason"] + ("; proofs are checked when it is run" if is_real and kept is None else ""), "who": answer["who"],
+                      "made_at": request["made_at"], "step": request["step"], **({"real": True} if is_real and kept is not None else {})})
     return found
 
 
@@ -178,15 +181,38 @@ def view_events(case, exe):
 
 # ------------------------------------------------------------------------------------------------------------------ owed rows and the line of `loop next`
 
-def owed_rows(case):
+def table_and_register(adapters=None, context=None):
+    """(the table of adapters or None, the register of keys or None) for a command that starts nothing: a table or register that cannot be read is None here
+    (`hub exec adapters` says why), and with no table given nothing is read from the case's own words."""
+    if not adapters and not context:
+        return None, None
+    try:
+        table = table_module.read(adapters, context)
+    except table_module.TableError:
+        return None, None
+    if not table.real_adapters:
+        return table, None
+    from . import keys as keys_module
+    try:
+        return table, keys_module.read(None, context)
+    except keys_module.KeysError:
+        return table, None
+
+
+SIGN = "real adapter: a person must sign the go (judged from the kept answers of the verifier only; none is asked)"
+
+
+def owed_rows(case, real=(), register=None):
     """The owed rows `what = "executions"` for the requests that wait: those only the owner may decide stop the loop (`owner_only`); those an entry
-    would let a delegate decide do not (`delegable`, with who may), as for decisions. Read the way `hub exec who` reads them; the brake is the default one."""
+    would let a delegate decide do not (`delegable`, with who may), as for decisions. Read the way `hub exec who` reads them; the brake is the default one.
+    A request on an adapter in `real` ((kind, name) pairs of the table) is judged as the gate judges it, from the kept answers of the verifier only: a go on it
+    is a person's signed go, so the row says so (and a stand-in's request that an entry would let pass is not owed, as before)."""
     if not case.plain_files("exec/requests"):
         return []
-    rows = waiting(case, gate_module.Facts(case), gate_module.BRAKE_DEFAULT)
+    rows = waiting(case, gate_module.Facts(case), gate_module.BRAKE_DEFAULT, real, (register or True) if real else None)
     owner, delegate, may = [], [], []
     for row in rows:
-        item = {"id": row["request"], "text": _s(f"{row['kind']} {row['word']} asked by {row['by'] or 'nobody named'}", 200)}
+        item = {"id": row["request"], "text": _s(f"{row['kind']} {row['word']} asked by {row['by'] or 'nobody named'}", 200) + (f"; {SIGN}" if row.get("real") else "")}
         if row["who"] and row["who"]["may"]:
             delegate.append(item)
             may += [{"role": m["role"], "entry": m["entry"], "tell": m["tell"], "assumed": []} for m in row["who"]["may"] if not any(x["entry"] == m["entry"] for x in may)]
