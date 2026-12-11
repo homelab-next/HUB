@@ -66,7 +66,7 @@ def parse(raw, source=None):
     rows = value.get("key", [])
     if not isinstance(rows, list) or len(rows) > CAP_KEYS:
         raise KeysError(f"key is a list of at most {CAP_KEYS} tables")
-    found, seen = [], set()
+    found, seen, lines = [], set(), set()
     for number, row in enumerate(rows, 1):
         where = f"key {number}"
         if not isinstance(row, dict):
@@ -89,6 +89,10 @@ def parse(raw, source=None):
             raise KeysError(f"{where}: scheme is one plain token of at most 40 characters")
         if not (isinstance(public, str) and 0 < len(public) <= 4096 and is_one_line(public, 4096)):
             raise KeysError(f"{where}: public is one printable line of at most 4096 characters")
+        line = " ".join(public.split()[:2])                                               # the key itself: its type and its base64, not the comment after them
+        if line in lines:
+            raise KeysError(f"{where}: this public key is listed twice (under another id or person): one key stands for one id and one person")
+        lines.add(line)
         revoked = row.get("revoked", False)
         if not isinstance(revoked, bool):
             raise KeysError(f"{where}: revoked is true or false")
