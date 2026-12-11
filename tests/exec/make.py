@@ -87,14 +87,14 @@ def notice(**over):
 def proof(**over):
     """A whole hub-proof/1 (about a decision); id and sha256 are made again unless `sha256` is given."""
     base = {"schema": xr.PROOF, "about": {"schema": "phase-decision/1", "id": "dec-1", "sha256": H}, "principal": "person:owner", "key": "KEY-0001",
-            "scheme": "example-scheme", "signature": "c2lnbmF0dXJl", "made_at": T}
+            "scheme": "ssh-sig", "signature": "c2lnbmF0dXJl", "made_at": T}
     base.update({k: v for k, v in over.items() if k not in ("id", "sha256")})
     digest = over.get("sha256") or xr.proof_hash(base)
     return {**base, "id": "prf-" + digest[:12], "sha256": digest}
 
 
 def verifier(**over):
-    return {"schema": xr.VERIFIER, "name": "sig-check-stand-in", "version": "1.0", "kind": "verify", "contract": 1, "schemes": ["example-scheme"],
+    return {"schema": xr.VERIFIER, "name": "sig-check-stand-in", "version": "1.0", "kind": "verify", "contract": 1, "schemes": ["ssh-sig"],
             "verbs": ["describe", "verify"], **over}
 
 
@@ -104,7 +104,7 @@ def verify_answer(**over):
 
 def verification(**over):
     row = {"record": {"schema": "phase-decision/1", "id": "dec-1", "sha256": H}, "role": "decision", "proof": "prf-0123456789ab", "key": "KEY-0001", "principal": "person:owner",
-           "scheme": "example-scheme", "statement_sha256": H, "signature_sha256": H2, "public_sha256": H, "exit": 0, "state": "holds", "note": ""}
+           "scheme": "ssh-sig", "statement_sha256": H, "signature_sha256": H2, "public_sha256": H, "exit": 0, "state": "holds", "note": ""}
     base = {"schema": xr.VERIFY, "id": "vfy-0123456789ab", "case": "demo", "made_at": T, "exec": "exe-0123456789ab", "request": {"id": "req-0123456789ab", "sha256": H},
             "adapter_is": "real", "verifier": {"name": "sig-check-stand-in", "version": "1.0", "describe_sha256": H2}, "keys_sha256": H, "register": "owner-only",
             "asked": [row], "not_asked": [{"record": {"schema": "hub-actions/1", "id": "ACTIONS-0002", "sha256": H2}, "proof": "prf-aaaaaaaaaaaa", "why": "the key is revoked"}]}

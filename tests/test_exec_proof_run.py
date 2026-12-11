@@ -87,10 +87,10 @@ class Run(unittest.TestCase):
         run = said["data"]["exec"]
         self.assertEqual(xr.problems(run), [])
         self.assertEqual([m.split()[0] for m in s.marks("act")].count("do"), 1)
-        self.assertEqual(s.verifier_calls(), ["verify example-scheme"])
+        self.assertEqual(s.verifier_calls(), ["verify ssh-sig"])
         self.assertEqual((run["gate"]["passed_by"], run["gate"]["reason"]), ("a person", "a person decided, proven by KEY-0001"))
         person = [d for d in run["gate"]["decisions"] if d["by"] == "person:owner"][0]
-        self.assertEqual(person["by_is"], "proven by KEY-0001 (example-scheme), checked by sig-check-stand-in 1.0")
+        self.assertEqual(person["by_is"], "proven by KEY-0001 (ssh-sig), checked by sig-check-stand-in 1.0")
         kept = s.record(f"exec/verified/{run['id']}.json")
         self.assertEqual(xr.problems(kept), [])
         self.assertEqual((kept["adapter_is"], kept["register"], kept["exec"]), ("real", "owner-only", run["id"]))
@@ -157,7 +157,7 @@ class Run(unittest.TestCase):
         os.remove(next((s.case / "records" / "proofs").glob("*.json")))
         support.write(s.case / "records" / "proofs", "bad.json", make.proof(about=bad["about"], key="KEY-0001", signature="bm90LWEtc2ln", made_at=bad["made_at"]))
         code, said = s.run_it(request["id"], want=(3,))
-        self.assertEqual(s.verifier_calls(), ["verify example-scheme"] * 2)                           # asked at the refused run too: a verification is never read from the case
+        self.assertEqual(s.verifier_calls(), ["verify ssh-sig"] * 2)                           # asked at the refused run too: a verification is never read from the case
         self.assertIn("does not hold", json.dumps(said["data"]["gate"]))
         self.assertNotIn("do", [m.split()[0] for m in s.marks("act")])
 

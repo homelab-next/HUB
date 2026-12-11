@@ -52,7 +52,7 @@ class Walk(unittest.TestCase):
         run = said["data"]["exec"]
         code, out, err = support.inproc(["exec", "status", s.case, "--adapters", s.table])
         self.assertIn("ran on a real adapter", out)
-        self.assertIn("proven by KEY-0001 (example-scheme), checked by sig-check-stand-in 1.0", out)
+        self.assertIn("proven by KEY-0001 (ssh-sig), checked by sig-check-stand-in 1.0", out)
         self.assertTrue(said_lines(out), out)
         code, out, err = support.inproc(["case", "status", s.case])
         self.assertIn("ran on a real adapter", out)

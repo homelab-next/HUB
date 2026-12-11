@@ -306,9 +306,26 @@ ANSWER_STATES = ("holds", "does not hold", "failed")
 PROOF_ID, VERIFY_ID = re.compile(r"prf-[0-9a-f]{12}"), re.compile(r"vfy-[0-9a-f]{12}")
 NOT_ASKED = ("the key is not in the register", "the key is revoked", "the key is registered to another person", "the scheme is not the key's",
              "the verifier does not declare the scheme", "the proof names another hash of the record")
+SCHEME = "ssh-sig"                                       # the one scheme word handed to a verifier as `--scheme` (docs/part-19.md, 3.4)
+ARMOUR_BEGIN, ARMOUR_END = "-----BEGIN SSH SIGNATURE-----", "-----END SSH SIGNATURE-----"
 PROOF_CAPS = {"signature": 8192, "scheme": 40, "key": 60, "schemes": 10, "public": 4096, "keys": 50, "asked": 200}
 PERSON_ONLY = lambda v: [] if isinstance(v, str) and spine.PERSON.fullmatch(v) else ["is a person: person:<name>"]
 SIGNED = _table({"schema": _words(*SIGNABLE), "id": _tok(), "sha256": _hex})
+
+
+def is_armour(text, cap=None):
+    """Whether `text` is an armoured signature as `ssh-keygen -Y sign` writes it: printable ASCII lines and line feeds only, the first line the BEGIN line, the last
+    the END line, a line feed after it, at most `cap` characters."""
+    cap = cap or PROOF_CAPS["signature"]
+    if not (isinstance(text, str) and 0 < len(text) <= cap and text.endswith("\n") and text.isascii()):
+        return False
+    lines = text[:-1].split("\n")
+    return len(lines) >= 3 and lines[0] == ARMOUR_BEGIN and lines[-1] == ARMOUR_END and all(l and all(32 <= ord(c) < 127 for c in l) for l in lines)
+
+
+def _signature(v):
+    return [] if is_armour(v) or _line(1, PROOF_CAPS["signature"])(v) == [] else \
+        ["is one printable line of 1 to 8192 characters, or the armoured file of `ssh-keygen -Y sign` (BEGIN and END SSH SIGNATURE lines, printable ASCII)"]
 
 
 def proof_hash(record):
@@ -318,8 +335,11 @@ def proof_hash(record):
 
 def proof_problems(record):
     spec = {"schema": _words(PROOF), "id": _pat(PROOF_ID, "prf- and twelve hex digits"), "about": SIGNED, "principal": PERSON_ONLY, "key": _tok(PROOF_CAPS["key"]),
-            "scheme": _tok(PROOF_CAPS["scheme"]), "signature": _line(1, PROOF_CAPS["signature"]), "made_at": _time, "sha256": _hex}
-    found = _all(record, spec)
+            "scheme": _tok(PROOF_CAPS["scheme"]), "signature": _signature, "form": lambda v: [] if v == "armoured" else ["is armoured, or left out for one line"],
+            "made_at": _time, "sha256": _hex}
+    found = _all(record, spec, optional=("form",))
+    if not found and isinstance(record, dict) and is_armour(record["signature"]) != ("form" in record):
+        found.append("form is armoured where the signature is the armoured file, and is left out where it is one line")
     if not found and isinstance(record, dict):
         if record["sha256"] != proof_hash(record):
             found.append("sha256 is the hash of the other keys")
@@ -332,7 +352,7 @@ def verifier_problems(record):
     """The problems of what a verifier's `describe` answered (`hub-verifier/1`)."""
     spec = {"schema": _words(VERIFIER), "name": _tok(60), "version": _line(1, 60), "kind": _words("verify"),
             "contract": lambda v: [] if type(v) is int and v == 1 else ["is the whole number 1"],
-            "schemes": _list(_tok(PROOF_CAPS["scheme"]), PROOF_CAPS["schemes"]), "verbs": lambda v: [] if v == ["describe", "verify"] else ["is describe and verify"]}
+            "schemes": lambda v: [] if v == [SCHEME] else [f"is [{SCHEME}]: the one scheme the hub hands a verifier is {SCHEME}, and a verifier that names another is refused"], "verbs": lambda v: [] if v == ["describe", "verify"] else ["is describe and verify"]}
     found = _all(record, spec)
     if not found and len(set(record["schemes"])) != len(record["schemes"]):
         found.append("no scheme is listed twice")

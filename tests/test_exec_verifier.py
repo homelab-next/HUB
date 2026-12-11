@@ -48,7 +48,7 @@ class Verifier(unittest.TestCase):
         self.script = script
         return table.parse({"verify": {"sig-check-stand-in": {"command": words, "seconds": 3}}}).verifier
 
-    def ask(self, adapter, signature=None, public=None, scheme="example-scheme", name="q1"):
+    def ask(self, adapter, signature=None, public=None, scheme="ssh-sig", name="q1"):
         public = self.public if public is None else public
         sig = signature if signature is not None else make.stand_in_signature(self.statement, self.public)
         return proving.ask(adapter, self.work / name, self.statement.encode(), sig.encode(), public.encode(), scheme, self.folder)
@@ -60,7 +60,7 @@ class Verifier(unittest.TestCase):
     def test_describe_is_read_as_a_verifier_and_the_name_is_marked_a_stand_in(self):
         facts, got = proving.describe(self.adapter(), self.folder)
         self.assertTrue(facts["usable"], facts)
-        self.assertEqual((facts["name"], facts["schemes"]), ("sig-check-stand-in", ["example-scheme"]))
+        self.assertEqual((facts["name"], facts["schemes"]), ("sig-check-stand-in", ["ssh-sig"]))
         self.assertIn("stand-in", facts["name"])
 
     def test_a_wrong_name_or_an_odd_describe_is_not_usable(self):
@@ -72,7 +72,7 @@ class Verifier(unittest.TestCase):
         adapter = self.adapter()
         row = self.ask(adapter)
         self.assertEqual((row["state"], row["exit"]), ("holds", 0))
-        self.assertEqual(self.marks(), ["verify example-scheme"])
+        self.assertEqual(self.marks(), ["verify ssh-sig"])
         self.assertEqual(self.ask(adapter, signature="0" * 64, name="q2")["state"], "does not hold")
         self.assertEqual(self.ask(adapter, scheme="another", name="q3")["state"], "does not hold")
 
@@ -167,7 +167,7 @@ class Listing(unittest.TestCase):
         rows = {r["name"]: r for r in said["data"]["adapters"]}
         self.assertEqual(code, 3)                                                                   # "marked" answers as "plain": not the adapter its entry names
         self.assertEqual((rows["plain"]["real"], rows["marked"]["real"], rows["sig-check-stand-in"]["real"]), (True, False, None))
-        self.assertEqual(rows["sig-check-stand-in"]["schemes"], ["example-scheme"])
+        self.assertEqual(rows["sig-check-stand-in"]["schemes"], ["ssh-sig"])
         self.assertEqual(said["data"]["real"]["verifier"], "sig-check-stand-in")
         self.assertFalse(said["data"]["real"]["owner_only"])                                       # the test's own folder is writable by the test
         self.assertEqual(said["data"]["real"]["adapters"], ["plain"])

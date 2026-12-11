@@ -21,14 +21,14 @@ REGISTER = '''schema = "hub-keys/1"
 [[key]]
 id = "KEY-0001"
 principal = "person:owner"
-scheme = "example-scheme"
+scheme = "ssh-sig"
 public = "one public line (a stand-in, not a key)"
 note = "added by a test"
 
 [[key]]
 id = "KEY-0002"
 principal = "person:ann"
-scheme = "example-scheme"
+scheme = "ssh-sig"
 public = "another public line"
 revoked = true
 '''

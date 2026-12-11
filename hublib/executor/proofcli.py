@@ -26,7 +26,7 @@ def add_parsers(group, common, Parser):
     filing.add_argument("case")
     filing.add_argument("record", metavar="RECORD-ID")
     filing.add_argument("--key", required=True, metavar="KEY-ID")
-    filing.add_argument("--signature", required=True, metavar="FILE", help="a file holding the signature on ONE line")
+    filing.add_argument("--signature", required=True, metavar="FILE", help="a file holding the signature: one line, or the armoured file of an SSH signing tool, kept byte for byte")
     filing.add_argument("--made-at", required=True, help="the time the proof is filed, given by the caller (a stated claim)")
     group.add_parser("keys", parents=[common, ask], help="the register of public keys and whether this account could write it")
     listing = group.add_parser("proofs", parents=[common, ask], help="the proofs of a case and what each is about")
@@ -130,7 +130,7 @@ def _run(args, full, as_json, fail, done):
     signature, why = _signature(args.signature)
     if signature is None:
         return fail(full, "bad-input", why, as_json)
-    body = {"schema": xr.PROOF, "about": proof_module.ref(record), "principal": principal, "key": key.id, "scheme": key.scheme, "signature": signature, "made_at": args.made_at}
+    body = {"schema": xr.PROOF, "about": proof_module.ref(record), "principal": principal, "key": key.id, "scheme": key.scheme, "signature": signature, **({"form": "armoured"} if xr.is_armour(signature) else {}), "made_at": args.made_at}
     digest = xr.proof_hash(body)
     made = {**body, "id": "prf-" + digest[:12], "sha256": digest}
     problems = xr.problems(made)
@@ -149,16 +149,20 @@ def _run(args, full, as_json, fail, done):
 
 
 def _signature(path):
-    """(the signature as one line, None) or (None, why): a file of at most 8192 characters, one printable line (a final line feed is dropped)."""
+    """(the signature, None) or (None, why): a plain file of at most 8192 characters that is either one printable line (a final line feed is dropped) or the
+    armoured file an SSH signing tool writes (printable ASCII, BEGIN and END SSH SIGNATURE lines), kept byte for byte."""
+    wrong = f"--signature is a plain file holding the armoured signature (BEGIN and END SSH SIGNATURE lines, printable ASCII) or one printable line, of at most {SIGNATURE_CAP} characters"
     try:
         if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) > SIGNATURE_CAP + 16:
-            return None, "--signature is a plain file holding the signature on one line"
+            return None, wrong
         text = open(path, "rb").read().decode("utf-8")
     except (OSError, UnicodeDecodeError):
-        return None, "--signature is a plain file holding the signature on one line"
+        return None, wrong
+    if xr.is_armour(text):
+        return text, None
     text = text[:-1] if text.endswith("\n") else text
     if not text or len(text) > SIGNATURE_CAP or not is_one_line(text, SIGNATURE_CAP):
-        return None, f"the signature is one printable line of 1 to {SIGNATURE_CAP} characters"
+        return None, wrong
     return text, None
 
 

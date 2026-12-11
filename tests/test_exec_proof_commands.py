@@ -68,7 +68,7 @@ class Proofs(unittest.TestCase):
         self.assertTrue(any("verifies nothing" in n for n in said["notes"]) or "verifies nothing" in json.dumps(said))
         stored = json.loads((self.s.case / said["data"]["wrote"]).read_text(encoding="utf-8"))
         self.assertEqual(stored, made)
-        self.assertEqual((made["about"]["id"], made["key"], made["scheme"], made["principal"]), (self.decision["id"], "KEY-0001", "example-scheme", "person:owner"))
+        self.assertEqual((made["about"]["id"], made["key"], made["scheme"], made["principal"]), (self.decision["id"], "KEY-0001", "ssh-sig", "person:owner"))
         self.assertIn("records/proofs/" + made["id"] + ".json", [r["path"] for r in json.loads((self.s.case / "index.json").read_text())["files"]])
         kinds = {r["path"]: r["kind"] for r in json.loads((self.s.case / "index.json").read_text())["files"]}
         self.assertEqual(kinds["records/proofs/" + made["id"] + ".json"], "proof")

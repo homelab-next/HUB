@@ -147,8 +147,8 @@ COMMANDS = (
     _command("progress new", ANSWER, ["document", "item", "json"], ["progress", "new", DOC, "NOTE-001", "--json"],
              ["progress", "new", DOC, "NOTE-999", "--json"]),
     # handing a step to a doer and taking the work back (docs/doers.md): files in, files out; nothing is launched
-    _command("doer brief", ANSWER, ["case", "step", "made-at", "out", "dry-run", "json"],
-             ["doer", "brief", DEMO_CASE, "--made-at", "2026-12-09T09:00:00Z", "--dry-run", "--json"],
+    _command("doer brief", ANSWER, ["case", "step", "made-at", "out", "adapters", "dry-run", "json"],
+             ["doer", "brief", DEMO_CASE, "--made-at", "2026-12-09T09:00:00Z", "--adapters", EXEC_TABLE, "--dry-run", "--json"],
              ["doer", "brief", "no-such-case", "--made-at", "2026-12-09T09:00:00Z", "--json"]),
     _command("doer back", ANSWER, ["case", "folder", "step", "made-at", "dry-run", "json"],
              ["doer", "back", DEMO_CASE, "examples/loops", "--made-at", "2026-12-09T09:00:00Z", "--dry-run", "--json"],

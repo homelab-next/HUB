@@ -62,7 +62,7 @@ class Real(unittest.TestCase):
         pc.sign_all(root)
         got = self.judge(case, request, at, adapter, unreviewed)
         self.assertEqual((got["verdict"], got["passed_by"], got["reason"]), ("go", "a person", "a person decided, proven by KEY-0001"))
-        self.assertEqual(got["decisions"][0]["by_is"], "proven by KEY-0001 (example-scheme), checked by sig-check-stand-in 1.0")
+        self.assertEqual(got["decisions"][0]["by_is"], "proven by KEY-0001 (ssh-sig), checked by sig-check-stand-in 1.0")
         self.assertLessEqual(len(got["decisions"][0]["by_is"]), 100)
 
     def test_e5a_each_reason_a_proof_does_not_count(self):

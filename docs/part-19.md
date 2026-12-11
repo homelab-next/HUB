@@ -126,8 +126,9 @@ Four kinds of record can be signed, and no other: a `phase-decision/1` about a r
 | `about` | `{schema, id, sha256}` of the record signed |
 | `principal` | the `person:` the signer claims to be; must equal the record's `by`, `issued_by` or `set_by` |
 | `key` | the id of a key in the register, one plain token |
-| `scheme` | one plain token of at most 40 characters: the kind of signature. The hub does not understand it; the verifier does |
-| `signature` | one printable line of at most 8192 characters (the tool's output, base64 where it is not already text) |
+| `scheme` | one plain token of at most 40 characters: the kind of signature, handed to the verifier as `--scheme`. The one scheme the hub knows is **`ssh-sig`** (an SSH-format signature, as `ssh-keygen -Y sign` makes); a key of another scheme is set aside as `the verifier does not declare the scheme` |
+| `signature` | either one printable line of at most 8192 characters (a proof filed so stays readable), or the armoured file `ssh-keygen -Y sign` writes, kept byte for byte: printable ASCII, at most 8192 characters, a first line `-----BEGIN SSH SIGNATURE-----`, a last line `-----END SSH SIGNATURE-----` and a line feed after it. `hub exec proof --signature FILE` takes either; it checks the form and nothing of the signature |
+| `form` | `armoured` where `signature` is the armoured file, and absent for one line; stated so, and read as a fault where it disagrees with the signature. It is inside `sha256` |
 | `made_at` | the time given when it was filed. Stated; read by nothing |
 | `sha256` | the SHA-256 of the canonical JSON of every key above except `id` |
 
@@ -143,7 +144,7 @@ It is never in a case, never in a brief, never in this repository, and the hub n
     [[key]]
     id = "KEY-0001"                  # one plain token, at most 60 characters, none twice
     principal = "person:owner"       # must be a person
-    scheme = "example-scheme"        # the one scheme this key signs with
+    scheme = "ssh-sig"               # the one scheme this key signs with
     public = "one printable line"    # at most 4096 characters; handed to the verifier as it stands
     revoked = false                  # optional; true: this key proves nothing from now on
     note = "added 2026-12-10"        # optional, one line; read by nothing
@@ -172,7 +173,7 @@ It is run as every adapter is (argument list, no shell, `stdin` closed, time lim
 
 | Verb, as called | Must do | Answer |
 |---|---|---|
-| `describe --json` | change nothing | **`hub-verifier/1`**: `schema`; `name` (the table's name); `version` (one line, at most 60); `kind` (`verify`); `contract` (the whole number 1); `schemes` (at most 10 plain tokens); `verbs` (`["describe", "verify"]`). Any other key, or one missing: not usable. Its hash is `describe_sha256` |
+| `describe --json` | change nothing | **`hub-verifier/1`**: `schema`; `name` (the table's name); `version` (one line, at most 60); `kind` (`verify`); `contract` (the whole number 1); `schemes` (exactly `["ssh-sig"]`: a verifier whose `describe` names another scheme is refused, as not usable, with the reason `is [ssh-sig]: the one scheme the hub hands a verifier is ssh-sig, and a verifier that names another is refused`); `verbs` (`["describe", "verify"]`). Any other key, or one missing: not usable. Its hash is `describe_sha256` |
 | `verify --statement FILE --signature FILE --public FILE --scheme WORD --json` | change nothing; open no connection; answer from the three files alone | **`hub-verify-answer/1`**: `schema`; `verb` (`verify`); `ok` (true or false); `state` (`holds`, `does not hold`, `failed`); `note` (one line of at most 200 characters, or `""`). Any other key, one missing, another word, too much printed, or no answer in time: **not usable, and read as `does not hold`** |
 
 - The three files are written by the hub into `<store>/work/<case id>/verify/<proof id>-<first twelve digits of keys_sha256>/`: `statement` (built by
@@ -274,7 +275,7 @@ is byte for byte what it is today. With `real` true, added to E1 to E7:
 | a list or a level record under which a delegate asks for a real adapter | allows nothing; a lowering still lowers |
 | a review of an execution on a real adapter | does not lift the brake |
 | `hub exec stop` | unchanged: no gate, any principal, a stated claim |
-| the status page, `hub exec status`, `hub-exec/1` `gate.decisions[].by_is` | `a stated claim, not authenticated` (today's words), or `proven by KEY-0001 (example-scheme), checked by sig-check 1.0` |
+| the status page, `hub exec status`, `hub-exec/1` `gate.decisions[].by_is` | `a stated claim, not authenticated` (today's words), or `proven by KEY-0001 (ssh-sig), checked by sig-check 1.0` |
 
 `by_is` is an existing one-line text of `hub-exec/1`; its second wording needs no new key and no new schema number.
 
@@ -300,7 +301,7 @@ handed to the adapter: **`go/`**, holding byte for byte each record the go reste
 | The gate never reads a kept verification as proof: the verifier is asked at every run | `hub exec run`; a test with a forged `hub-verify/1` in the case |
 | No real adapter is run where the hub's account can write the table, the register or the verifier | `hub exec run` (E2r) |
 | A revoked key proves nothing from the next call | `hub exec gate` |
-| A private key is never in the case, the register, a work folder or this repository | nothing in the hub can know a private key from other text; the forms and caps keep `public` and `signature` to one line each. Advisory |
+| A private key is never in the case, the register, a work folder or this repository | nothing in the hub can know a private key from other text; the forms and caps keep `public` to one line and `signature` to one line or the armoured file. Advisory |
 | That an unmarked adapter is real and a marked one is a stand-in | the mark: nothing. The default: `hub exec gate` |
 | That the key is held by the person alone | nothing |
 | That a real adapter checks `go/` itself | nothing: the adapter's word |
@@ -413,3 +414,4 @@ real action adapter in a table. Each is the owner's own go.
 - `hub exec proofs --ask` puts its three files in the verify folder outside the case (the same place and names a run uses), so it writes nothing into the case; a question whose folder holds other bytes is refused.
 - A dry run (`--dry-run`, `hub exec who`, the status page's `waiting`) of a request on a real adapter judges it with nothing proven, says `proofs are not checked in a dry run` (`proofs are checked when it is run` on the status page), and calls no verifier.
 - `hub exec who` and `hub exec form` gain `--adapters` and `--keys` (they read a table only where one is given). `may_act` of a brief (`hub doer brief --adapters`) and the owed rows of `hub loop next` (`--adapters`) judge a request on a real adapter with the gate's own functions, from the kept answers of the verifier only (`proven.from_kept`: none is asked, nothing is started), so with no kept proof they say `a person must sign the go`; with no table, or for a stand-in, they read as before. Where a table lists several action adapters, a brief reads the cautious way if any is real, since only `describe` says which one declares the action.
+- Round 2 (a real verifier, VOUCH, read the contract): `ssh-keygen -Y sign` writes a multi-line armoured file, so `signature` may be that file, kept byte for byte, with `form = "armoured"` stated in the record (a one-line proof has no `form` key and its hash is unchanged); and `--scheme` is fixed as `ssh-sig`, so `hub-verifier/1` `schemes` is exactly `["ssh-sig"]`.

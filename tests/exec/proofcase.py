@@ -12,7 +12,7 @@ from hublib import case as case_module, records as spine
 from hublib.executor import gate, keys as keys_module, proof, proven
 from tests.exec import gatecase as g, make
 
-VERIFIER = {"name": "sig-check-stand-in", "version": "1.0", "describe_sha256": make.H2, "schemes": ["example-scheme"]}
+VERIFIER = {"name": "sig-check-stand-in", "version": "1.0", "describe_sha256": make.H2, "schemes": ["ssh-sig"]}
 PUBLIC = {"KEY-0001": "public line of key one", "KEY-0002": "public line of key two", "KEY-0003": "public line of key three"}
 PRINCIPAL = {"KEY-0001": "person:owner", "KEY-0002": "person:ann", "KEY-0003": "person:owner"}
 
@@ -21,7 +21,7 @@ def register_text(revoked=(), principals=None, only=None):
     rows = ['schema = "hub-keys/1"', ""]
     for ident in (only or sorted(PUBLIC)):
         who = (principals or {}).get(ident, PRINCIPAL[ident])
-        rows += ["[[key]]", f'id = "{ident}"', f'principal = "{who}"', 'scheme = "example-scheme"', f'public = "{PUBLIC[ident]}"', f"revoked = {'true' if ident in revoked else 'false'}", ""]
+        rows += ["[[key]]", f'id = "{ident}"', f'principal = "{who}"', 'scheme = "ssh-sig"', f'public = "{PUBLIC[ident]}"', f"revoked = {'true' if ident in revoked else 'false'}", ""]
     return "\n".join(rows)
 
 
@@ -39,7 +39,7 @@ def sign(record, key_id="KEY-0001", **over):
 
 def stand_in_ask(item):
     """The stand-in verifier's rule, in this process: the answer the verifier adapter would have printed."""
-    good = item["scheme"] == "example-scheme" and item["signature"].decode() == hashlib.sha256(item["statement"] + item["public"]).hexdigest()
+    good = item["scheme"] == "ssh-sig" and item["signature"].decode() == hashlib.sha256(item["statement"] + item["public"]).hexdigest()
     return {"exit": 0, "state": "holds" if good else "does not hold", "note": "", "statement_sha256": hashlib.sha256(item["statement"]).hexdigest(),
             "signature_sha256": hashlib.sha256(item["signature"]).hexdigest(), "public_sha256": hashlib.sha256(item["public"]).hexdigest()}
 

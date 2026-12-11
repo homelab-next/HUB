@@ -35,7 +35,7 @@ if mode == "twolines":
     sys.exit(0)
 if verb == "describe":
     doc = {"schema": "hub-verifier/1", "name": "wrong-name" if mode == "wrongname" else "sig-check-stand-in", "version": "1.0", "kind": "verify", "contract": 1,
-           "schemes": ["example-scheme"], "verbs": ["describe", "verify"]}
+           "schemes": ["ssh-sig"], "verbs": ["describe", "verify"]}
     if mode == "extrakey":
         doc["colour"] = "blue"
     print(json.dumps(doc))
@@ -43,7 +43,7 @@ if verb == "describe":
 statement = open(arg("--statement"), "rb").read()
 signature = open(arg("--signature"), "rb").read().decode().strip()
 public = open(arg("--public"), "rb").read()
-good = arg("--scheme") == "example-scheme" and signature == hashlib.sha256(statement + public).hexdigest()
+good = arg("--scheme") == "ssh-sig" and signature == hashlib.sha256(statement + public).hexdigest()
 if mode == "holds-all":
     good = True
 answer = {"schema": "hub-verify-answer/1", "verb": "verify", "ok": good, "state": "holds" if good else "does not hold", "note": "" if good else "the stand-in rule is not met"}
