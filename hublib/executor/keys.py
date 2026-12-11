@@ -89,7 +89,8 @@ def parse(raw, source=None):
             raise KeysError(f"{where}: scheme is one plain token of at most 40 characters")
         if not (isinstance(public, str) and 0 < len(public) <= 4096 and is_one_line(public, 4096)):
             raise KeysError(f"{where}: public is one printable line of at most 4096 characters")
-        line = " ".join(public.split()[:2])                                               # the key itself: its type and its base64, not the comment after them
+        words = public.split()
+        line = " ".join(words[:2]) if words[0].startswith(("ssh-", "sk-", "ecdsa-")) else " ".join(words)       # an OpenSSH line is its type and its base64: the comment is not the key
         if line in lines:
             raise KeysError(f"{where}: this public key is listed twice (under another id or person): one key stands for one id and one person")
         lines.add(line)
