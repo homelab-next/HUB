@@ -154,7 +154,8 @@ def table_text(entries, unreviewed=None):
     """TOML text of a table of adapters: entries are (kind, name, script, seconds, pass_env)."""
     lines = []
     for kind, name, script, seconds, env in entries:
-        lines += [f"[{kind}.{name}]", f'command = ["{sys.executable}", "{script}"]', f"seconds = {seconds}", "pass_env = [" + ", ".join(f'"{e}"' for e in env) + "]", ""]
+        lines += [f"[{kind}.{name}]", f'command = ["{sys.executable}", "{script}"]', f"seconds = {seconds}", "pass_env = [" + ", ".join(f'"{e}"' for e in env) + "]",
+                  *(["stand_in = true"] if kind in ("launch", "act") else []), ""]
     if unreviewed is not None:
         lines += ["[limits]", f"unreviewed = {unreviewed}", ""]
     return "\n".join(lines)
@@ -164,3 +165,29 @@ def marks(script):
     """The lines the stand-in left in its mark file (none where it was never called)."""
     path = Path(script).parent / "mark"
     return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+# ---------------------------------------------------------------- the STAND-IN verifier (tests/exec/verifier_source.py): it proves nothing
+
+import hashlib
+
+from tests.exec.verifier_source import SOURCE as VERIFIER_SOURCE
+
+
+def verifier_standin(test, mode="ok"):
+    """(folder, script, command words) of the stand-in verifier written into a new temp folder of the test; it leaves a line in `mark` beside it per call."""
+    folder = support.tmp(test)
+    script = folder / "verifier.py"
+    script.write_text(VERIFIER_SOURCE, encoding="utf-8")
+    return folder, script, [sys.executable, str(script), "--mode", mode]
+
+
+def stand_in_signature(statement, public):
+    """What the stand-in verifier accepts for a statement and a public line: a hash anyone can make. NOT a signature."""
+    return hashlib.sha256(statement.encode("utf-8") + public.encode("utf-8")).hexdigest()
+
+
+def verifier_table(entries, verifier_words, seconds=10):
+    """TOML text of a table: the entries of `table_text`, and the `[verify.sig-check-stand-in]` entry of the stand-in verifier."""
+    words = ", ".join('"' + w.replace("\\", "\\\\") + '"' for w in verifier_words)
+    return table_text(entries) + f"\n[verify.sig-check-stand-in]\ncommand = [{words}]\nseconds = {seconds}\n"

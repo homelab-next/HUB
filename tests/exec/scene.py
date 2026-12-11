@@ -37,8 +37,8 @@ class Scene(Doing):
         def common(kind, name, mode, **more):
             config = write(self.folder, f"{kind}.config.json", {"kind": kind, "name": name, "mode": mode, "mark": str(self.mark[kind]), "look": str(notices), **more})
             return [str(sys.executable), str(STANDIN), "--config", str(config)]
-        text = [f"[launch.agent-desk]\ncommand = {toml_list(common('launch', 'agent-desk', launch_mode, shapes=shapes, note='started', **(launch_extra or {})))}\nseconds = 10\n",
-                f"[act.containment]\ncommand = {toml_list(common('act', 'containment', act_mode, actions=','.join([ACTION, *extra_act])))}\nseconds = 10\n"]
+        text = [f"[launch.agent-desk]\ncommand = {toml_list(common('launch', 'agent-desk', launch_mode, shapes=shapes, note='started', **(launch_extra or {})))}\nseconds = 10\nstand_in = true\n",
+                f"[act.containment]\ncommand = {toml_list(common('act', 'containment', act_mode, actions=','.join([ACTION, *extra_act])))}\nseconds = 10\nstand_in = true\n"]
         if notifier:
             text.append(f"[notify.owner-line]\ncommand = {toml_list(common('notify', 'owner-line', notify_mode))}\nseconds = 10\n")
         if unreviewed is not None:

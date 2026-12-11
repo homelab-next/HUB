@@ -1,0 +1,182 @@
+"""Asking the verifier (docs/part-19.md, sections 3.4, 4.3 and 5): the three files of one question, the call, what the call comes to, and the check that
+the table, the register and the verifier's program cannot be changed by the account that runs the hub.
+
+This module starts nothing itself: it calls `adapters.py`, the one module that starts a process. It reads no clock. What the verifier prints is hostile
+data: only `holds` with `ok: true` and exit 0 counts, everything else is `does not hold` with the reason in one line.
+"""
+
+import os
+import shutil
+from pathlib import Path
+
+from .. import case as case_module, records as spine
+from ..canon import sha256_bytes
+from ..text import safe_id, shown
+from . import adapters as adapters_module, made, records as xr, store
+
+OWNER_ONLY = "owner-only"
+CHANGEABLE = "the table, the register or the verifier can be changed by the account running the hub: a real adapter is not run"
+
+
+def can_write(path):
+    """Whether this account could write the file or the folder it is in (os.access: this account, now; an administrator's account, another machine that
+    mounts the folder and a change of ownership a minute later are not seen). The one seam a test patches, so that a table it wrote itself passes."""
+    if path is None:
+        return False
+    target = os.path.abspath(path)
+    return bool(os.access(target, os.W_OK) or os.access(os.path.dirname(target), os.W_OK))
+
+
+def program_of(verifier):
+    """The file the first word of the verifier's command names (a bare word is looked up on PATH), or None where it cannot be found."""
+    word = verifier.command[0]
+    found = word if os.sep in word else shutil.which(word)
+    return found if found and os.path.exists(found) else None
+
+
+def changeable(table, register):
+    """[what this account could change], one line each: the table, the register, and the first word of the verifier's command. Empty where none can be."""
+    found = []
+    if table.source is None or can_write(table.source):
+        found.append("the table of adapters")
+    if register is None or register.source is None or can_write(register.source):
+        found.append("the register of keys")
+    verifier = table.verifier
+    if verifier is None or can_write(program_of(verifier)):
+        found.append("the verifier's program")
+    return found
+
+
+def standing(table, register):
+    """(register word, refusal or None) for a table that lists a real adapter: `owner-only`, or why a real adapter is not run (E2r)."""
+    verifier = table.verifier
+    if verifier is None:
+        return "no verifier", "no verifier is listed: a real adapter is not run"
+    if register is None:
+        return "no register", "no register of keys is found: a real adapter is not run"
+    found = changeable(table, register)
+    if found:
+        return CHANGEABLE, CHANGEABLE
+    return OWNER_ONLY, None
+
+
+def verify_folder(case, proof_id, keys_sha256):
+    return store.store_root(case) / "work" / case.meta["id"] / "verify" / f"{proof_id}-{keys_sha256[:12]}"
+
+
+def lay_out(folder, statement, signature, public):
+    """Make the folder of one question once, or check that it holds exactly these bytes (else the call is refused). Never deleted by the hub."""
+    wanted = {"statement": statement, "signature": signature, "public": public}
+    if os.path.lexists(folder):
+        for name, raw in wanted.items():
+            path = Path(folder) / name
+            if path.is_symlink() or not path.is_file() or path.read_bytes() != raw:
+                raise made.RunError(1, f"{safe_id(Path(folder).name)}: the folder of this question holds other bytes than the hub would write: the verifier is not called")
+        return
+    os.makedirs(folder)
+    for name, raw in wanted.items():
+        with open(Path(folder) / name, "xb") as handle:
+            handle.write(raw)
+
+
+def describe(verifier, cwd, places=()):
+    """(the facts of the verifier's `describe`, the Called): `{usable, name, version, describe_sha256, schemes}`."""
+    got, digest = adapters_module.describe(verifier, cwd, places)
+    if not got.usable:
+        return {"usable": False, "problem": got.problem}, got
+    a = got.answer
+    return {"usable": True, "name": a["name"], "version": a["version"], "describe_sha256": digest, "schemes": list(a["schemes"])}, got
+
+
+def ask(verifier, folder, statement, signature, public, scheme, cwd, places=()):
+    """ONE call of `verify` over the three files. Returns {exit, state, note, statement_sha256, signature_sha256, public_sha256}: `state` is `holds` only for
+    an answer that is whole, says `ok: true` and `holds` and exits 0; anything else is `does not hold` and the reason is the note."""
+    lay_out(folder, statement, signature, public)
+    called = adapters_module.verify(verifier, Path(folder) / "statement", Path(folder) / "signature", Path(folder) / "public", scheme, cwd, places)
+    row = {"exit": called.exit if -1 <= called.exit <= 255 else -1, "state": "does not hold", "note": "", "statement_sha256": sha256_bytes(statement),
+           "signature_sha256": sha256_bytes(signature), "public_sha256": sha256_bytes(public)}
+    if not called.usable:
+        row["note"] = shown(called.problem or "no usable answer", 200)[0]
+    elif called.exit != 0:
+        row["note"] = "the verifier exited with a failure code"
+    elif called.answer["ok"] is True and called.answer["state"] == "holds":
+        row["state"], row["note"] = "holds", shown(called.answer["note"], 200)[0]
+    else:
+        row["note"] = shown(called.answer["note"] or f"the verifier said {called.answer['state']}", 200)[0]
+    return row
+
+
+# ------------------------------------------------------------------------------------------------------------------ a run on a real adapter
+
+class Learned:
+    """What `hub exec run` learned by asking the verifier BEFORE the gate (docs/part-19.md, 4.3): handed to the gate as `proven` and `refusal`, and kept as
+    `hub-verify/1` where the run goes on."""
+
+    def __init__(self):
+        self.proven, self.refusal, self.register, self.verifier, self.asked, self.not_asked = None, None, None, None, [], []
+        self.keys_sha256 = None
+
+
+def learn(case, request, table, args, facts, cwd, places):
+    """Read the register, check E2r, call the verifier's `describe` once and ask `verify` once for each proof the go may rest on. Never raises for a verifier that
+    answers badly (that is `does not hold`); raises made.RunError where a question's folder holds other bytes than the hub would write."""
+    from . import keys as keys_module, proven as proven_module
+    out = Learned()
+    problem = None
+    try:
+        out.register = keys_module.read(getattr(args, "keys", None), getattr(args, "context", None))
+    except keys_module.KeysError as error:
+        problem = f"the register of keys is not whole ({error.problems[0]}): a real adapter is not run"
+    word, refusal = standing(table, out.register)
+    out.refusal = problem or refusal
+    if out.refusal is None:
+        facts_of, _ = describe(table.verifier, cwd, places)
+        if not facts_of["usable"]:
+            out.refusal = f"the verifier is not usable ({shown(facts_of['problem'] or 'its describe is not whole', 120)[0]}): a real adapter is not run"
+        else:
+            out.verifier = facts_of
+    if out.refusal is not None:
+        out.proven = {"rows": {}, "verifier": None, "keys": {}}
+        return out
+    out.keys_sha256 = out.register.sha256
+
+    def ask_one(item):
+        return ask(table.verifier, verify_folder(case, item["proof"], out.register.sha256), item["statement"], item["signature"], item["public"], item["scheme"], cwd, places)
+    out.proven, out.asked, out.not_asked = proven_module.build(facts, request, case, out.register, out.verifier, ask_one)
+    return out
+
+
+def verification(case, request, exe, at, learned):
+    """The hub-verify/1 of an execution on a real adapter."""
+    return {"schema": xr.VERIFY, "id": "vfy-" + exe[4:], "case": case.meta["id"], "made_at": at, "exec": exe, "request": {"id": request["id"], "sha256": request["sha256"]},
+            "adapter_is": "real", "verifier": {k: learned.verifier[k] for k in ("name", "version", "describe_sha256")}, "keys_sha256": learned.keys_sha256,
+            "register": OWNER_ONLY, "asked": learned.asked, "not_asked": learned.not_asked}
+
+
+def rested_on(case, request, facts, answer, learned, at):
+    """The proofs a go rested on, for the folder `go/` handed to a real adapter: [(name, bytes)] of the records the go named (the decisions that passed, the list and
+    the proven level records where an entry decided), each proof that held and the statement it was a proof of. Byte for byte from the case and the verify folder."""
+    from . import gate as gate_module
+    passing = {d["sha256"] for d in answer["decisions"] if d["passes"] and d["by"].startswith("person:")}
+    newest = sorted(((rec["made_at"], digest) for rec, digest in facts.decisions if digest in passing), reverse=True)
+    wanted = {digest for _, digest in newest[:2 if gate_module.needs_two(request, facts) else 1]} if answer["passed_by"] == "a person" else set()
+    if answer["passed_by"] == "an entry":
+        wanted |= {answer["list"]["sha256"]} if answer["list"] else set()
+        wanted |= {a["record"]["sha256"] for a in learned.asked if a["role"] == "level"}
+    files, seen = [], set()
+    for row in learned.asked:
+        if row["state"] != "holds" or row["record"]["sha256"] not in wanted:
+            continue
+        for folder in ("records/decisions", "records/authority"):
+            for name, path in case.plain_files(folder):
+                value, _ = case_module.read_small(path)
+                if isinstance(value, dict) and value.get("id") == row["record"]["id"] and spine.sha256_of(value) == row["record"]["sha256"] and ("r", row["record"]["id"]) not in seen:
+                    seen.add(("r", row["record"]["id"]))
+                    files.append((f"record-{safe_id(row['record']['id'])}.json", path.read_bytes()))
+        for name, path in case.plain_files("records/proofs"):
+            if name == f"{row['proof']}.json":
+                files.append((f"proof-{row['proof']}.json", path.read_bytes()))
+        folder = verify_folder(case, row["proof"], learned.keys_sha256)
+        if (folder / "statement").is_file():
+            files.append((f"statement-{row['proof']}.txt", (folder / "statement").read_bytes()))
+    return files

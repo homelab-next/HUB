@@ -14,7 +14,8 @@ def add_parsers(sub, common, Parser):
     """Add `exec` and its verbs to the top-level subparsers."""
     table = Parser(add_help=False)
     table.add_argument("--adapters", help="the hub's table of adapters: a TOML file (else hub/adapters.toml in the overlay)")
-    table.add_argument("--context", help="the private overlay: its hub/adapters.toml holds the table of adapters")
+    table.add_argument("--context", help="the private overlay: its hub/adapters.toml holds the table of adapters (and hub/keys.toml the register of keys)")
+    table.add_argument("--keys", metavar="FILE", help="the register of public keys, outside every case (needed where a real adapter is listed)")
     dry = Parser(add_help=False)
     dry.add_argument("--dry-run", action="store_true", help="say what would be done: nothing is started and nothing is written")
     group = sub.add_parser("exec", parents=[common], help="the executor: adapters, requests, the gate").add_subparsers(dest="verb", parser_class=Parser, required=True)
@@ -84,7 +85,7 @@ def describe_all(table, dry=False):
     for one in sorted(table.adapters, key=lambda a: (table_module.KINDS.index(a.kind), a.name)):
         got, digest = (None, None) if dry else adapters_module.describe(one, cwd)
         rows.append({"adapter": one, "called": got, "hash": digest})
-        for action in got.answer["actions"] if got is not None and got.usable else []:
+        for action in got.answer.get("actions", []) if got is not None and got.usable else []:
             if one.kind == "act" and held.setdefault(action, one.name) != one.name:
                 raise table_module.TableError(f"two action adapters declare the action {safe_id(action)}: {safe_id(held[action])} and {safe_id(one.name)}")
     return rows
@@ -92,26 +93,50 @@ def describe_all(table, dry=False):
 
 def _row(entry):
     one, got = entry["adapter"], entry["called"]
-    row = {**one.shown(), "usable": None, "version": None, "shapes": [], "actions": [], "verbs": [], "describe_sha256": None, "problem": None, "notes": []}
+    row = {**one.shown(), "usable": None, "version": None, "shapes": [], "actions": [], "verbs": [], "describe_sha256": None, "problem": None, "notes": [],
+           "real": one.real if one.kind in ("launch", "act") else None}
     if got is not None:
         row["usable"] = got.usable
         row["notes"] = got.notes
         if got.usable:
-            row.update(version=got.answer["version"], shapes=got.answer["shapes"], actions=got.answer["actions"], verbs=got.answer["verbs"],
+            row.update(version=got.answer["version"], shapes=got.answer.get("shapes", []), actions=got.answer.get("actions", []), verbs=got.answer["verbs"],
                        describe_sha256=entry["hash"])
+            if one.kind == "verify":
+                row["schemes"] = got.answer["schemes"]
         else:
             row["problem"] = got.problem
     return row
 
 
 def _line(row):
-    head = f"{row['kind']} {row['name']}: "
+    head = f"{row['kind']} {row['name']}" + ("" if row["real"] is None else " (real)" if row["real"] else " (stand-in)") + ": "
     if row["usable"] is None:
         return head + f"listed ({row['seconds']} s); not asked in a dry run"
     if not row["usable"]:
         return head + f"not usable: {row['problem']}; the state recorded would be: not known: the adapter may have run"
     more = (f", shapes {' '.join(row['shapes'])}" if row["shapes"] else "") + (f", {len(row['actions'])} action(s)" if row["actions"] else "")
     return head + f"usable, version {row['version']}{more}, describe sha256 {row['describe_sha256']}"
+
+
+def real_facts(table, args):
+    """{lines, data} for a table that lists a real adapter (docs/part-19.md, 4.1): whether a verifier is listed, whether a register is found, and whether the
+    table, the register and the verifier's program can be written by this account. A table of stand-ins says nothing more."""
+    if not table.real_adapters:
+        return {"lines": [], "data": None}
+    from . import keys as keys_module, proving
+    try:
+        register = keys_module.read(getattr(args, "keys", None), getattr(args, "context", None))
+        problem = None
+    except keys_module.KeysError as error:
+        register, problem = None, error.problems[0]
+    word, refusal = proving.standing(table, register)
+    verifier = table.verifier
+    lines = [f"real adapters are listed: {', '.join(a.name for a in table.real_adapters)}",
+             "verifier: " + (f"{verifier.name} ({verifier.seconds} s)" if verifier else "none is listed"),
+             "register of keys: " + (f"found, sha256 {register.sha256}, {len(register.keys)} key(s)" if register else problem or "none is found"),
+             "owner-only (table, register, verifier's program): " + ("yes" if refusal is None else "no: " + refusal)]
+    return {"lines": lines, "data": {"adapters": [a.name for a in table.real_adapters], "verifier": verifier.name if verifier else None, "register": register.sha256 if register else None,
+                                     "owner_only": refusal is None, "standing": word}}
 
 
 def _handed(request, work):
@@ -163,7 +188,10 @@ def judge(case, request, args, table, adapter=None):
             facts.decisions.append((decision, spine.sha256_of(decision)))
     elif getattr(args, "entry", None):
         note = "--entry goes with --by and --as-role"
-    return gate_module.verdict(request, case, args.made_at, adapter=adapter, unreviewed=table.unreviewed, facts=facts), decision, note
+    one = table.find(request["adapter"]["kind"], request["adapter"]["name"])
+    real = bool(one is not None and one.real)                                                       # part 19: a dry run asks no verifier, so nothing is proven in it
+    proven = {"rows": {}, "verifier": None, "keys": {}, "dry": True} if real else None
+    return gate_module.verdict(request, case, args.made_at, adapter=adapter, unreviewed=table.unreviewed, facts=facts, real=real, proven=proven), decision, note
 
 
 def dry_run(case, request, adapter, full, answer=None, decision=None, note=None):
@@ -180,6 +208,10 @@ def dry_run(case, request, adapter, full, answer=None, decision=None, note=None)
         lines.append(f"decision: none made: {note}" if decision is None else f"decision made in memory for this dry run: {note}")
     if answer is not None:
         lines += gate_lines(answer)
+    if adapter.real:
+        from . import proofcli
+        filed = proofcli.proofs_of(case)
+        lines.append(f"proofs are not checked in a dry run; {len(filed)} filed" + "".join(f"; {r['id']} about {r['about']['id']}: {r['record']}" for r in filed if r["whole"])[:600])
     return {"dry_run": True, "request": request, "exec": exe, "adapter": adapter.shown(), "verb": request["verb"], "handed": handed, "empty": empty,
             "work": f"work/{case.meta['id']}/{exe}", "gate": answer, "decision": decision, "decision_note": note}, lines
 
@@ -327,8 +359,11 @@ def _run(args, full, as_json, fail, done):
             rows = [_row(e) for e in describe_all(table, args.dry_run)]
             lines = [_line(r) for r in rows] if rows else ["no table of adapters: nothing can be started"]
             lines.append(f"limits.unreviewed = {table.unreviewed}")
+            proof = real_facts(table, args)
+            lines += proof["lines"]
             notes = [f"{r['kind']} {r['name']}: not usable: {r['problem']}" for r in rows if r["usable"] is False]
-            return done(full, {"table": not table.empty, "adapters": rows, "unreviewed": table.unreviewed, "dry_run": args.dry_run},
+            return done(full, {"table": not table.empty, "adapters": rows, "unreviewed": table.unreviewed, "dry_run": args.dry_run,
+                               **({"real": proof["data"]} if proof["data"] else {})},
                         "".join(f"{l}\n" for l in lines), as_json, notes=notes)
     except table_module.TableError as error:
         return fail(full, "bad-input", error.problems[0], as_json, problems=error.problems[1:])

@@ -246,7 +246,7 @@ class Reads(unittest.TestCase):
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom) and "adapters" in ((node.module or "").split(".") + [a.name for a in node.names]):
                     with self.subTest(relative):
-                        self.assertIn(relative, ("executor/cli.py", "executor/run.py"), f"{relative} imports the module that starts an adapter")
+                        self.assertIn(relative, ("executor/cli.py", "executor/run.py", "executor/proving.py"), f"{relative} imports the module that starts an adapter")
 
 
 if __name__ == "__main__":

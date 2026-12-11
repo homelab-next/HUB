@@ -72,7 +72,10 @@ def call(adapter, arguments, cwd, verb, places=(), env_root=None):
     record, why = made.read_answer(result.out)
     if record is None:
         return Called(result.code, result.out, None, why, notes)
-    faults = xr.adapter_problems(record) if verb == "describe" else xr.answer_problems(record, verb)
+    if adapter.kind == "verify":                                                  # part 19: a verifier answers in its own two records
+        faults = xr.verifier_problems(record) if verb == "describe" else xr.verify_answer_problems(record, verb)
+    else:
+        faults = xr.adapter_problems(record) if verb == "describe" else xr.answer_problems(record, verb)
     if faults:
         return Called(result.code, result.out, None, "the answer is not usable: " + faults[0], notes)
     return Called(result.code, result.out, record, None, notes)
@@ -84,6 +87,12 @@ def describe(adapter, cwd, places=()):
     if got.usable and (got.answer["name"] != adapter.name or got.answer["kind"] != adapter.kind):
         got.answer, got.problem = None, "the adapter says it is not the one the table names"
     return got, (sha256(got.answer) if got.usable else None)
+
+
+def verify(adapter, statement, signature, public, scheme, cwd, places=()):
+    """ONE call of the verifier's `verify` over three files (docs/part-19.md, 3.4). It changes nothing and opens no connection; what it printed is hostile data."""
+    return call(adapter, ["verify", "--statement", str(statement), "--signature", str(signature), "--public", str(public), "--scheme", scheme, "--json"],
+                cwd, "verify", places)
 
 
 def start(adapter, request, brief_in, back, case, cwd, places=()):

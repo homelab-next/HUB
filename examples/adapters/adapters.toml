@@ -3,10 +3,12 @@
 [launch.agent-desk]
 command = ["python3", "./standin.py", "--config", "./launcher.json"]
 seconds = 20
+stand_in = true
 
 [act.containment]
 command = ["python3", "./standin.py", "--config", "./containment.json"]
 seconds = 20
+stand_in = true
 
 [notify.owner-line]
 command = ["python3", "./standin.py", "--config", "./owner-line.json"]
