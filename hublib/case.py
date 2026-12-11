@@ -26,7 +26,7 @@ RUN_KEYS = ("schema", "case", "seq", "step", "phase", "made_at", "command", "exi
             "notes", "problem")
 INDEX_KEYS = ("schema", "case", "files", "cut")
 RECORD_FOLDERS = ("outcomes", "issues", "decisions", "proposals", "notices", "ledgers", "authority", "progress")
-ADD_KINDS = {"inputs": "inputs", "catalogues": "catalogues", **{k: f"records/{k}" for k in RECORD_FOLDERS}}
+ADD_KINDS = {"inputs": "inputs", "catalogues": "catalogues", **{k: f"records/{k}" for k in RECORD_FOLDERS}, "proofs": "records/proofs"}   # proofs: part 19, made on first use
 FOLDERS = ("documents", "inputs", "catalogues", "runs", *(f"records/{k}" for k in RECORD_FOLDERS), "records/orient")
 MAX_FILE, MAX_FILES, MAX_TOTAL, MAX_DEPTH = 16 * 2 ** 20, 1000, 64 * 2 ** 20, 6
 MAX_SMALL = 200_000                                  # the most a case.toml, a run record or a record read from the case holds
@@ -302,6 +302,16 @@ def _checked(kind, rows):
                 wrong.append((relative, f"the schema is not {records.ACTIONS} or {records.LEVEL}"))
             else:
                 wrong += [(relative, problem) for problem in records.problems(record)[:3]]
+    elif kind == "proofs":                                     # part 19: a proof made elsewhere is checked for form only; nothing is verified
+        from .executor import records as executor_records
+        for relative, path, _ in rows:
+            record, notes = records.read(path)
+            if record is None:
+                wrong.append((relative, notes[0] if notes else "the file holds no readable record"))
+            elif record.get("schema") != executor_records.PROOF:
+                wrong.append((relative, f"the schema is not {executor_records.PROOF}"))
+            else:
+                wrong += [(relative, problem) for problem in executor_records.problems(record)[:3]]
     elif kind == "progress":                                   # phase-progress/1: the form is checked by the hub's own module, not the spine
         from . import progress
         for relative, path, _ in rows:
@@ -369,9 +379,9 @@ def kind_of(relative):
     if parts[0] == "documents":
         return "answer" if relative.endswith(".json") else "document"
     if parts[0] == "records" and len(parts) > 2:
-        return "record:" + parts[1]
+        return "proof" if parts[1] == "proofs" else "record:" + parts[1]
     if parts[0] == "exec" and len(parts) > 2:
-        return {"requests": "exec-request", "claims": "exec-claim", "runs": "exec", "answers": "exec-answer", "out": "exec-out", "events": "exec-event"}.get(parts[1], "other")
+        return {"requests": "exec-request", "claims": "exec-claim", "runs": "exec", "answers": "exec-answer", "verified": "exec-verify", "out": "exec-out", "events": "exec-event"}.get(parts[1], "other")
     return {"inputs": "input", "catalogues": "catalogue", "runs": "run", "briefs": "brief", "backs": "back"}.get(parts[0], "other")
 
 

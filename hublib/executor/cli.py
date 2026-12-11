@@ -66,6 +66,8 @@ def add_parsers(sub, common, Parser):
     again = group.add_parser("replay", parents=[common, dry], help="make every record of the executor again from the case and compare byte for byte; no adapter is called")
     again.add_argument("case")
     again.add_argument("--out", metavar="DIR", help="a new or empty folder the records made again are written into (with --dry-run: none is written)")
+    from . import proofcli
+    proofcli.add_parsers(group, common, Parser)
     group.add_parser("adapters", parents=[common, table, dry], help="the table of adapters and what each says it is (calls `describe` of each, once)")
 
 
@@ -276,6 +278,9 @@ def run(args, full, as_json, fail, done):
 
 def _run(args, full, as_json, fail, done):
     try:
+        if full in ("exec statement", "exec proof", "exec keys", "exec proofs"):
+            from . import proofcli
+            return proofcli.run(args, full, as_json, fail, done)
         table = load(args) if full not in ("exec who", "exec form", "exec replay") else table_module.NONE
         if full in ("exec launch", "exec act"):
             try:
