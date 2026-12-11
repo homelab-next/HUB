@@ -114,4 +114,6 @@ def from_kept(case, facts, request, register=None):
     kept = [v for _, v in sorted(store.verified(case), key=lambda r: (r[1]["made_at"], r[0]))]
     asked = [a for v in kept for a in v["asked"]]
     not_asked = [n for v in kept for n in v["not_asked"]]
-    return table(candidates(facts, request), asked, not_asked, kept[-1]["verifier"] if kept else None, register)
+    got = table(candidates(facts, request), asked, not_asked, kept[-1]["verifier"] if kept else None, register)
+    got["kept"] = True                                                           # advisory: the gate words every `proven` of it as `from kept answers, not checked now`
+    return got

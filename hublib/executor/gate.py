@@ -17,6 +17,9 @@ BRAKE_DEFAULT = 5
 NO_PROOF = "no proof is filed"
 
 
+KEPT_NOTE = " (from kept answers, not checked now)"
+
+
 class Proofs:
     """What the caller learned by asking the verifier BEFORE the gate (docs/part-19.md, 4.2), as a table of records: for each record (by its hash) whether
     a proof of it holds and by which key. With `real` false every record counts as it did before part 19 and nothing here is read. The gate never asks."""
@@ -28,6 +31,7 @@ class Proofs:
         self.verifier = proven.get("verifier") if self.real else None
         self.keys = proven.get("keys", {}) if self.real else {}
         self.dry = bool(proven.get("dry")) if self.real else False
+        self.kept = bool(proven.get("kept")) if self.real else False             # judged from kept answers, not from a call made now
 
     def ok(self, digest):
         """Whether a proof of the record with this hash holds (true for every record where the adapter is not real: nothing is asked of a stand-in)."""
@@ -44,7 +48,13 @@ class Proofs:
         if not self.real or not self.ok(digest):
             return STATED
         row, checker = self.rows[digest], self.verifier or {}
-        return shown(f"proven by {row['key']} ({row['scheme']}), checked by {checker.get('name', 'the verifier')} {checker.get('version', '')}".strip(), 100)[0]
+        text = f"proven by {row['key']} ({row['scheme']}), checked by {checker.get('name', 'the verifier')} {checker.get('version', '')}".strip()
+        return shown(text + KEPT_NOTE, 160)[0] if self.kept else shown(text, 100)[0]
+
+    @property
+    def note(self):
+        """` (from kept answers, not checked now)` where the table was read from the answers an earlier run kept, else nothing."""
+        return KEPT_NOTE if self.kept else ""
 
 
 def _line(text, cap=300):
@@ -168,7 +178,7 @@ def passes(decision, digest, request, facts, at, unreviewed, proofs=None):
     if spine.PERSON.fullmatch(by):
         if not proofs.ok(digest):                                                                                  # E5a on a real adapter
             return False, f"not proven: {_line(proofs.why(digest), 120)}", None
-        return True, ("a person decided, proven by " + proofs.key(digest)) if proofs.real else "a person decided", None
+        return True, ("a person decided, proven by " + proofs.key(digest) + proofs.note) if proofs.real else "a person decided", None
     listing = facts.list_in_force
     held = [listing] if listing is not None else []
     said = spine.delegation(decision, {"library": "hub", "kind": request["kind"], "change": request["word"]}, [*held, *[f for f in facts.levels if f.value["made_at"] <= at]])
@@ -225,7 +235,7 @@ def who(request, facts, at, unreviewed, proofs=None):
     out = {"owner": True, "may": [], "why": [], "level": None}
     if proofs is not None and proofs.real:                                                                         # E7
         found = [f"{who} {', '.join(ids)}" for who, ids in sorted(proofs.keys.items()) if ids]
-        out["owner_is"] = "the owner, with a proof by a key of the register" + (": " + "; ".join(found[:10]) if found else "")
+        out["owner_is"] = "the owner, with a proof by a key of the register" + (": " + "; ".join(found[:10]) if found else "") + proofs.note
     listing = facts.list_in_force
     if listing is None:
         out["why"].append("no list of authorized actions was handed in")
@@ -340,7 +350,7 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
                 return out
             if proofs.real:
                 out["passed_by"] = "a person"
-                return end("go", "E6", f"two people decided, proven by {proofs.key(ranked[0][1])} and {proofs.key(ranked[1][1])}")
+                return end("go", "E6", f"two people decided, proven by {proofs.key(ranked[0][1])} and {proofs.key(ranked[1][1])}{proofs.note}")
         out["passed_by"] = "a person"
         return end("go", "E6", row["reason"] if proofs.real else "a person decided")
     passing = [r for r in delegates if r[2]]

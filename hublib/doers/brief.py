@@ -266,7 +266,7 @@ def _may_act(case, role, made_at, table=None, register=None):
         action = request["action"]
         row = {"action": ident, "action_effect": action["action_effect"], "reversible": action["reversible"], "gate": action["gate"]}
         if may:
-            row.update(verdict=f"may run under {_s(may[0]['entry'], 60)}", entry=_s(may[0]["entry"], 60), level=_s(who["level"], 60) if who["level"] else None, tell=may[0]["tell"])
+            row.update(verdict=f"may run under {_s(may[0]['entry'], 60)}" + (gate_module.KEPT_NOTE if real else ""), entry=_s(may[0]["entry"], 60), level=_s(who["level"], 60) if who["level"] else None, tell=may[0]["tell"])
         else:
             row.update(verdict="asks a person: " + ("a person must sign the go on a real adapter; " if real else "") + (_s(who["why"][0], 200) if who["why"] else "no entry of the list allows it"),
                        entry=None, level=_s(who["level"], 60) if who["level"] else None, tell=None)

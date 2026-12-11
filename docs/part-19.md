@@ -351,8 +351,9 @@ Said plainly, and to be shown wherever a page says `proven`:
 11. **Delegates.** A `model:` or `persona:` principal is not authenticated and this design gives it no key. What bounds a delegate is the proven
     list, the proven level, E5c to E5h, and the adapter's own allow-list.
 12. **The libraries' documents.** A model can still write a `person:` decision about a row and every phase module will count it, as today.
-13. **Removal.** Whoever can write the case can delete a reject, a restraint's list or a lowering. A newer proven list is the person's answer;
-    replay names what is gone from a case that ran.
+13. **Removal.** The case folder is not append-only: whoever can write it can delete a file. Deleting a newer unproven lowering or restraint (a reject, a list with a
+    restraint, a lower level record) brings back an OLDER, MORE PERMISSIVE proven list or level, which is then the one in force, and nothing says a file was there. A newer
+    proven list is the person's answer; replay names what is gone from a case that ran, and only for a case that ran.
 
 ## 7. Build steps
 
@@ -420,3 +421,5 @@ real action adapter in a table. Each is the owner's own go.
 - Round 3, item 2: the `record:` line of the statement names the case id (the statement stays six lines, so VOUCH reads it unchanged), so a proven `hub-actions/1` or `hub-level/1` copied into another case is not proven there. No expiry and no `until` is added (the owner's rule: no enforced deadlines): an old proven list stays in force until a person files a newer one, and `--made-at` is given by the caller and not checked (section 6, line 9).
 - Round 3, item 3: each verify call is laid out in a fresh `tempfile.mkdtemp` folder (0700) that the hub removes after it; the three files are hashed again after the call and a changed byte is `does not hold`; `hub-verify/1` keeps the hashes read after the call. Replay is unchanged: it works from the kept answers and calls no verifier.
 - Round 3, item 4: a register that lists the same public key twice (under two ids or two persons; the comment after the key's first two fields is not part of the key) is refused whole, so two-person approval cannot come from one key.
+- Round 3, item 5: `proven.from_kept` stays advisory and now marks its table `kept`; the gate then words every `proven` it prints from it (`by_is`, the reason of a go, `owner_is`) and a brief's `may run under` with `(from kept answers, not checked now)`. A run still asks the verifier itself and says nothing of the kind.
+- Round 3, item 6: section 6, line 13 now says plainly that removing a newer unproven lowering or restraint brings back an older, more permissive proven list or level, and that the case folder is not append-only. Words only; no code changed.
