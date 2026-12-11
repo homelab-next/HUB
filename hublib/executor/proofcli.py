@@ -31,6 +31,8 @@ def add_parsers(group, common, Parser):
     group.add_parser("keys", parents=[common, ask], help="the register of public keys and whether this account could write it")
     listing = group.add_parser("proofs", parents=[common, ask], help="the proofs of a case and what each is about")
     listing.add_argument("case")
+    listing.add_argument("--ask", action="store_true", help="ask the verifier again for every proof against the register as it is NOW (changes no state)")
+    listing.add_argument("--adapters", help="the table of adapters, for its verifier (with --ask)")
 
 
 def _register(args):
@@ -98,6 +100,8 @@ def _run(args, full, as_json, fail, done):
         return done(full, {"register": {"sha256": register.sha256}, "keys": rows, "writable_by_this_account": could}, "".join(f"{l}\n" for l in lines), as_json, incomplete=False)
     case = case_module.Case.open(args.case)
     if full == "exec proofs":
+        if args.ask:
+            return ask_again(case, args, full, as_json, fail, done)
         rows = proofs_of(case)
         lines = [f"{len(rows)} proof(s) in this case; none is checked here"]
         for r in rows:
@@ -178,3 +182,70 @@ def proofs_of(case):
                        else "the record in the case has another hash")
         rows.append(row)
     return rows
+
+
+def ask_again(case, args, full, as_json, fail, done):
+    """`hub exec proofs CASE --ask --adapters FILE --keys FILE` (docs/part-19.md, section 5): call the verifier for every whole proof of the case against the register as it is
+    NOW, and say for each: holds, does not hold, key revoked since, key no longer in the register, record changed or gone, register changed since the run. It writes
+    nothing into the case and changes no state. Exit 0 when every proof an execution rested on still holds, 3 otherwise."""
+    from . import made, proven as proven_module, proving, store, table as table_module
+    from pathlib import Path
+    try:
+        table = table_module.read(getattr(args, "adapters", None), getattr(args, "context", None))
+    except table_module.TableError as error:
+        return fail(full, "bad-input", error.problems[0], as_json, problems=error.problems[1:])
+    register, error = _register(args)
+    if error is not None:
+        return fail(full, "bad-input", error.problems[0], as_json, problems=error.problems[1:])
+    if register is None or table.verifier is None:
+        return fail(full, "bad-input", "--ask needs a register of keys and a verifier in the table of adapters", as_json)
+    cwd = Path(table.source).resolve().parent if table.source else Path.cwd()
+    places = [str(case.root)]
+    facts_of, _ = proving.describe(table.verifier, cwd, places)
+    if not facts_of["usable"]:
+        return fail(full, "rejected", f"the verifier is not usable: {safe_id(facts_of['problem'] or 'its describe is not whole')}", as_json)
+    rested = {}
+    for _, verify in store.verified(case):
+        for row in verify["asked"]:
+            if row["state"] == "holds":
+                rested.setdefault(row["proof"], []).append(verify)
+    rows = []
+    try:
+        return _ask_rows(case, table, register, facts_of, rested, cwd, places, full, as_json, done, proven_module, proving)
+    except made.RunError as error:
+        return fail(full, "rejected", error.lines[0], as_json)
+
+
+def _ask_rows(case, table, register, facts_of, rested, cwd, places, full, as_json, done, proven_module, proving):
+    rows = []
+    for found in proven_module.read_proofs(case):
+        about = found["about"]
+        record = None
+        for folder in ("records/decisions", "records/authority"):
+            for _, path in case.plain_files(folder):
+                value, _ = case_module.read_small(path)
+                if isinstance(value, dict) and value.get("schema") == about["schema"] and value.get("id") == about["id"]:
+                    record = value
+        key = register.find(found["key"])
+        if record is None:
+            state = "the record is not in the case"
+        elif spine.sha256_of(record) != about["sha256"]:
+            state = "the record in the case has another hash than the one signed"
+        elif key is None:
+            state = "key no longer in the register"
+        elif key.revoked:
+            state = "key revoked since"
+        elif key.principal != found["principal"] or key.scheme != found["scheme"] or found["scheme"] not in facts_of["schemes"]:
+            state = "does not hold: the key, its person or its scheme is not what the proof says"
+        else:
+            got = proving.ask(table.verifier, proving.verify_folder(case, found["id"], register.sha256), proof_module.statement(record, key.id).encode("utf-8"),
+                              found["signature"].encode("utf-8"), key.public.encode("utf-8"), found["scheme"], cwd, places)
+            state = "holds" if got["state"] == "holds" else "does not hold"
+        changed = sorted({v["keys_sha256"] for v in rested.get(found["id"], []) if v["keys_sha256"] != register.sha256})
+        rows.append({"proof": found["id"], "key": found["key"], "about": about["id"], "state": state, "rested_on": found["id"] in rested,
+                     "register_changed_since_the_run": bool(changed)})
+    bad = [r for r in rows if r["rested_on"] and r["state"] != "holds"]
+    lines = [f"asked the verifier {len(rows)} time(s) against the register now (sha256 {register.sha256}); nothing was written into the case"]
+    lines += [f"{r['proof']} (key {r['key']}, about {safe_id(r['about'])}): {r['state']}" + (" [an execution rested on it]" if r["rested_on"] else "")
+              + ("; the register changed since the run" if r["register_changed_since_the_run"] else "") for r in rows]
+    return done(full, {"proofs": rows, "register_sha256": register.sha256, "asked": True}, "".join(f"{l}\n" for l in lines), as_json, incomplete=bool(bad))

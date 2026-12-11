@@ -15,7 +15,7 @@ from pathlib import Path
 from .. import case as case_module, records as spine
 from ..canon import dumps, sha256_bytes
 from ..text import safe_id, shown
-from . import gate as gate_module, made, records as xr, request as request_module, store, tell
+from . import gate as gate_module, made, proof as proof_module, proven as proven_module, records as xr, request as request_module, store, tell
 
 
 class Replay:
@@ -116,11 +116,67 @@ def _adapter_facts(request, run):
     return {"found": True, "usable": True, "describe_sha256": a["describe_sha256"], "shapes": shapes, "actions": actions, "verbs": ["describe", "do", "undo"]}
 
 
+def _find(case, schema, ident):
+    """The record of this schema and id in the decisions or the authority of the case, or None."""
+    for folder in ("records/decisions", "records/authority"):
+        for _, path in case.plain_files(folder):
+            value, _ = case_module.read_small(path)
+            if isinstance(value, dict) and value.get("schema") == schema and value.get("id") == ident:
+                return value
+    return None
+
+
+def _verification(replay, run, verify, facts):
+    """(the `proven` table, whether it is whole) of an execution on a real adapter, from the answers KEPT in its hub-verify/1: the statement of each row is built
+    again from the record in the case and its hash compared, and so are the hashes of the proof's signature; the state, exit and note of each row are taken as
+    recorded, as an adapter's kept answer is. No verifier is called and no register is read."""
+    case = replay.case
+    held = {p["id"]: p for p in proven_module.read_proofs(case)}
+    for row in verify["asked"]:
+        name, ref = row["proof"], row["record"]
+        record = _find(case, ref["schema"], ref["id"])
+        if record is None:
+            replay.differ(f"{run['id']}: the record {safe_id(ref['id'])} a proof rested on is not in the case")
+        elif spine.sha256_of(record) != ref["sha256"]:
+            replay.differ(f"{run['id']}: the record {safe_id(ref['id'])} no longer has the hash that was signed")
+        else:
+            try:
+                if sha256_bytes(proof_module.statement(record, row["key"]).encode("utf-8")) != row["statement_sha256"]:
+                    replay.differ(f"{run['id']}: the statement of {name} made again is not the one that was asked")
+            except ValueError:
+                replay.differ(f"{run['id']}: the statement of {name} cannot be made again")
+        found = held.get(name)
+        if found is None:
+            replay.differ(f"{run['id']}: the proof {name} was removed from the case or is not whole")
+        elif sha256_bytes(found["signature"].encode("utf-8")) != row["signature_sha256"]:
+            replay.differ(f"{run['id']}: the proof {name} changed: its signature is not the one that was asked")
+    cands = proven_module.candidates(facts, request_of(run))
+    return proven_module.table(cands, verify["asked"], verify["not_asked"], verify["verifier"])
+
+
+def request_of(run):
+    """The part of a request `candidates` reads, from the run: its id and hash."""
+    return {"id": run["request"]["id"], "sha256": run["request"]["sha256"]}
+
+
+def _verify_again(replay, run, verify):
+    """The hub-verify/1 made again from the execution and what it kept, and compared with the file (a replay changes nothing it was not given)."""
+    again = {"schema": xr.VERIFY, "id": "vfy-" + run["id"][4:], "case": run["case"], "made_at": run["made_at"], "exec": run["id"], "request": dict(run["request"]),
+             "adapter_is": "real", "verifier": verify["verifier"], "keys_sha256": verify["keys_sha256"], "register": verify["register"], "asked": verify["asked"],
+             "not_asked": verify["not_asked"]}
+    replay.same(f"exec/verified/{run['id']}.json", dumps(again).encode("utf-8"), "the kept verification")
+
+
 def _execution(replay, recorded, request, run):
     """Make the execution record again; returns it (None where the gate no longer says go)."""
     case = replay.case
     facts = _facts_as_then(case, run, replay)
-    answer = gate_module.verdict(request, case, run["made_at"], adapter=_adapter_facts(request, run), unreviewed=0, facts=facts, claims=[])
+    verify = store.verified_of(case, run["id"])                                  # an execution with a hub-verify/1 is judged as real, one with none as a stand-in
+    table = _verification(replay, run, verify, facts) if verify is not None else None
+    if verify is not None:
+        _verify_again(replay, run, verify)
+    answer = gate_module.verdict(request, case, run["made_at"], adapter=_adapter_facts(request, run), unreviewed=0, facts=facts, claims=[],
+                                 real=verify is not None, proven=table)
     if answer["verdict"] != "go":
         replay.differ(f"{run['id']}: the gate no longer says go: {answer['verdict']}: {shown(answer['reason'], 200)[0]}")
         return None, answer
@@ -210,6 +266,9 @@ def replay(case, out):
         if record is not None:
             r.same(f"exec/runs/{run['id']}.json", dumps(record).encode("utf-8"), "the execution record")
         _events(r, run, recorded)
+    for _, verify in store.verified(case):
+        if verify["exec"] not in {run["id"] for run in runs.values()}:
+            r.differ(f"exec/verified/{verify['exec']}.json: a kept verification of an execution that is not in the case")
     known = {rec["id"] for _, rec in store.requests(case)}
     for claim in sorted(claims - known):
         r.differ(f"{claim}: a claim for a request that is not in the case")

@@ -6,7 +6,7 @@ import os
 from .. import case as case_module
 from . import records as xr
 
-FOLDERS = {"request": "exec/requests", "run": "exec/runs", "event": "exec/events", "claim": "exec/claims", "answer": "exec/answers", "out": "exec/out"}
+FOLDERS = {"request": "exec/requests", "run": "exec/runs", "event": "exec/events", "claim": "exec/claims", "answer": "exec/answers", "out": "exec/out", "verified": "exec/verified"}
 
 
 def _plain(case, relative):
@@ -73,3 +73,12 @@ def store_root(case):
 def work_folder(case, exe_id):
     """`<store>/work/<case id>/<exe id>/`: outside the case, made new by the hub and never deleted by it."""
     return store_root(case) / "work" / case.meta["id"] / exe_id
+
+
+def verified(case):
+    """[(name, hub-verify/1)] of the kept verifications of the runs on real adapters (part 19), whole ones only."""
+    return read_all(case, "verified", xr.VERIFY, xr.verify_problems)
+
+
+def verified_of(case, exe_id):
+    return next((v for _, v in verified(case) if v["exec"] == exe_id), None)

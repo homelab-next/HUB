@@ -13,7 +13,7 @@ from pathlib import Path
 from .. import case as case_module, records as spine
 from ..canon import dumps, sha256_bytes
 from ..text import TOKEN, is_one_line, safe_id, shown
-from . import adapters as adapters_module, made, delegate, gate as gate_module, records as xr, request as request_module, store, table as table_module, tell
+from . import adapters as adapters_module, made, delegate, gate as gate_module, proving, records as xr, request as request_module, store, table as table_module, tell
 
 FILE_CAP = 1024 * 1024
 
@@ -203,7 +203,12 @@ def run(case, request, table, args, at, copy_to=None):
     decision, note, filed = decide(case, request, args, table, at)
     facts = gate_module.Facts(case)
     info, described, one = adapter_facts(table, request, cwd, case)
-    answer = gate_module.verdict(request, case, at, adapter=info, unreviewed=table.unreviewed, facts=facts)
+    real = one is not None and one.real
+    learned = None
+    if real and info.get("usable") and request["id"] not in store.claims(case):                  # part 19: the verifier is asked BEFORE the gate, once per proof
+        learned = proving.learn(case, request, table, args, facts, cwd, places_of(case))
+    answer = gate_module.verdict(request, case, at, adapter=info, unreviewed=table.unreviewed, facts=facts, real=real,
+                                 proven=learned.proven if learned else {"rows": {}, "verifier": None, "keys": {}}, refusal=learned.refusal if learned else None)
     base = {"request": request, "decision": decision, "decision_note": note, "decision_file": filed, "gate": answer}
     lines = [f"request {request['id']}: {request['kind']} {request['word']}"]
     if filed:
@@ -221,6 +226,8 @@ def run(case, request, table, args, at, copy_to=None):
     work = store.work_folder(case, exe)
     if os.path.lexists(work):
         raise RunError(1, f"the work folder of {exe} exists: nothing is written over it, and nothing was started")
+    if real and os.path.lexists(case.root / "exec" / "verified" / f"{exe}.json"):
+        raise RunError(1, f"exec/verified/{exe}.json exists before the run: a kept verification is written by the run alone, and nothing is written over it; nothing was started")
     why = check_inputs(case, request)
     if why:
         raise RunError(1, why + ": nothing was started")
@@ -236,6 +243,10 @@ def run(case, request, table, args, at, copy_to=None):
         path = _write_notice(case, before)
         notices.append({"id": before["id"], "sha256": spine.sha256_of(before), "delivery": send(table, case.root / path, place, places_of(case))})
     lay_out(case, request, work)
+    if real:                                                                                       # `go/`: what the go rested on, byte for byte
+        os.mkdir(work / "go")
+        for name, raw in proving.rested_on(case, request, facts, answer, learned, at):
+            _new(work / "go" / name, raw)
     handed_rows = made.handed(request)
     places = [*places_of(case), str(work)]
     if request["kind"] == "launch":
@@ -260,6 +271,12 @@ def run(case, request, table, args, at, copy_to=None):
     problems = xr.exec_problems(record)
     if problems:
         raise RunError(1, "the record of the execution is not whole (" + problems[0] + "): the adapter ran and the claim stands")
+    if real:                                                                                       # the kept answer of the verifier, in the same step as the record
+        kept_verify = proving.verification(case, request, exe, at, learned)
+        faults = xr.verify_problems(kept_verify)
+        if faults:
+            raise RunError(1, "the record of the verification is not whole (" + faults[0] + "): the adapter ran and the claim stands")
+        _new(case.root / "exec" / "verified" / f"{exe}.json", dumps(kept_verify).encode("utf-8"))
     _new(case.root / "exec" / "runs" / f"{exe}.json", dumps(record).encode("utf-8"))
     case_module.write_index(case)
     ok = made.succeeded(info_, state)
