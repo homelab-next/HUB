@@ -38,6 +38,10 @@ class Hygiene(unittest.TestCase):
         for path in sorted((REPO / "hublib").rglob("*.py")):
             text = path.read_text(encoding="utf-8")
             with self.subTest(path.name):
+                if path.name == "proving.py":                          # round 3: the one module that makes the fresh 0700 folder of a verify call, and removes exactly that folder
+                    self.assertEqual(sorted(w for w in ("tempfile", "mkdtemp", "TemporaryDirectory") if w in text), ["mkdtemp", "tempfile"])
+                    self.assertEqual(text.count("rmtree("), 1)
+                    continue
                 for word in ("tempfile", "mkdtemp", "rmtree", "TemporaryDirectory"):
                     self.assertNotIn(word, text)
 

@@ -3,7 +3,6 @@ environment. The attack: `["python3", "/abs/bin/vouch"]` was checked by its firs
 
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
