@@ -4,7 +4,11 @@ It imports the standard library only: nothing of `hublib`. It reads the case's f
 the nine steps of revision 6 again; so a mistake in `hublib/executor/gate.py` or in `records.delegation` is not shared. A test (`tests/test_exec_oracle.py`)
 reads this file's code to prove it. It covers a launch without a `group`.
 
-    decide(root, request, at, adapter, unreviewed) -> {verdict, rule, entry, passed_by, reason, may}
+    decide(root, request, at, adapter, unreviewed, real=False, proven=None, refusal=None) -> {verdict, rule, entry, passed_by, reason, may}
+
+Part 19 (docs/part-19.md, section 4.2): with `real` true, `proven` says which records (by the canonical hash) a verifier said hold, and `refusal` is the one
+line of why a real adapter is not run (E2r). The oracle verifies nothing itself: it takes the table, as the gate does, and applies E2r, E5a, E5i, E6 and the
+brake of section 4.2 from its own reading of the files.
 """
 import hashlib
 import json
@@ -52,7 +56,8 @@ def read_folder(root, relative):
         if name.startswith(".") or os.path.islink(path) or not os.path.isfile(path):
             continue
         try:
-            text = open(path, "rb").read().decode("utf-8")
+            with open(path, "rb") as handle:
+                text = handle.read().decode("utf-8")
             value = json.loads(text) if text.lstrip().startswith("{") else tomllib.loads(text)
         except (OSError, ValueError, UnicodeDecodeError):
             continue
@@ -179,7 +184,8 @@ class Case:
         self.level_record = newest(self.levels) if self.listing else None
         self.decisions = [(d, h) for d, h in read_folder(self.root, "records/decisions") if decision_whole(d) and d["about"]["library"] == "hub"]
         try:
-            self.loop = tomllib.loads(open(os.path.join(self.root, "loop.toml"), encoding="utf-8").read())
+            with open(os.path.join(self.root, "loop.toml"), encoding="utf-8") as handle:
+                self.loop = tomllib.loads(handle.read())
         except (OSError, ValueError):
             self.loop = {}
         self.runs = [r for r, _ in read_folder(self.root, "exec/runs") if r.get("schema") == "hub-exec/1"]
@@ -204,17 +210,29 @@ def loadout_ok(a):
     return a["gate"] in ("none", "approve")
 
 
-def passes(case, d, request, at, unreviewed):
-    """(passes, entry or None) of a decision: E5 a to h."""
+def holds(real, proven, h):
+    """Whether a proof of the record with hash `h` holds: always, where the adapter is not real."""
+    return (not real) or bool(h is not None and proven and proven["rows"].get(h, {}).get("proven"))
+
+
+def passes(case, d, request, at, unreviewed, h=None, real=False, proven=None):
+    """(passes, entry or None) of a decision: E5 a to i."""
     if PERSON.fullmatch(d["by"]):
-        return True, None
-    levels = [(r, h) for r, h in case.levels if r["made_at"] <= at]
+        return holds(real, proven, h), None
+    levels = [(r, h_) for r, h_ in case.levels if r["made_at"] <= at]
     held = case.listing
     ok, _, entry = counts(d, request["kind"], request["word"], held[0] if held else None, held[1] if held else None, levels)
     if not ok:
         return False, None
     if not (entry.get("library") == "hub" and isinstance(entry.get("about_kind"), str) and isinstance(entry.get("change"), str)):
         return False, entry
+    if real:                                                                                                                          # E5i
+        if held is None or not holds(real, proven, held[1]):
+            return False, entry
+        words = [w for w in held[0].get("levels", []) if isinstance(w, str)]
+        raised = level_word(held[0], [(r, h_) for r, h_ in levels if holds(real, proven, h_)], d["made_at"])
+        if raised not in words or words.index(raised) < words.index(entry["from_level"]):
+            return False, entry
     floor = request["made_at"] if case.level_record is None else max(request["made_at"], case.level_record[0]["made_at"])
     if d["made_at"] < floor or d["made_at"] > at:
         return False, entry
@@ -232,7 +250,7 @@ def passes(case, d, request, at, unreviewed):
         if run["state"] != "started" or any(e["exec"]["id"] == run["id"] and e["ended"] is True for e in case.events):
             return False, entry
     if unreviewed:
-        reviewed = {(x["about"]["item"], x["about"]["item_sha256"]) for x, _ in case.decisions if PERSON.fullmatch(x["by"])}
+        reviewed = {(x["about"]["item"], x["about"]["item_sha256"]) for x, xh in case.decisions if PERSON.fullmatch(x["by"]) and holds(real, proven, xh)}
         waiting = [r for r in case.runs if r["gate"]["passed_by"] == "an entry" and r["gate"]["entry"] == entry["id"] and (r["id"], canon_hash(r)) not in reviewed]
         if len(waiting) >= unreviewed:
             return False, entry
@@ -246,7 +264,7 @@ def two_needed(case, request):
     return word not in ("none", "approve")
 
 
-def may_decide(case, request, at, unreviewed):
+def may_decide(case, request, at, unreviewed, real=False, proven=None):
     """The ids of the entries whose accept, made now, would pass."""
     held = case.listing
     if held is None:
@@ -260,12 +278,12 @@ def may_decide(case, request, at, unreviewed):
             role = entry["role"] if isinstance(entry.get("role"), str) and entry["role"] != "*" else (request["as_role"] or "any-role")
             sim = {"decision": wanted, "by": request["by"] or "model:who", "made_at": at, "as_role": role,
                    "under": {"actions": held[0].get("id"), "actions_sha256": held[1], "entry": entry["id"], "level": word}}
-            if passes(case, sim, request, at, unreviewed)[0] and entry["id"] not in found:
+            if passes(case, sim, request, at, unreviewed, None, real, proven)[0] and entry["id"] not in found:
                 found.append(entry["id"])
     return found
 
 
-def decide(root, request, at, adapter, unreviewed):
+def decide(root, request, at, adapter, unreviewed, real=False, proven=None, refusal=None):
     case = Case(root)
     out = {"verdict": None, "rule": None, "entry": None, "passed_by": None, "may": []}
 
@@ -284,6 +302,8 @@ def decide(root, request, at, adapter, unreviewed):
             return end("refuse", "E2")
         if request["kind"] == "action" and (request["action"]["id"] not in adapter["actions"] or (request["verb"] == "undo" and "undo" not in adapter["verbs"])):
             return end("refuse", "E2")
+        if real and refusal:                                                                                                            # E2r
+            return end("refuse", "E2r")
     if request["id"] in case.claims:                                                                                                    # E3
         return end("refuse", "E3")
     held = case.listing
@@ -293,20 +313,23 @@ def decide(root, request, at, adapter, unreviewed):
     for d, h in case.decisions:                                                                                                         # E5
         if d["about"]["item"] != request["id"] or d["about"]["item_sha256"] != request["sha256"]:
             continue
-        ok, entry = passes(case, d, request, at, unreviewed)
+        ok, entry = passes(case, d, request, at, unreviewed, h, real, proven)
         (persons if PERSON.fullmatch(d["by"]) else delegates).append((d, h, ok, entry))
     pick = lambda rows: max(rows, key=lambda r: (r[0]["made_at"], r[1]))                                                                 # E6
-    if persons:
-        d = pick(persons)[0]
+    mine = [r for r in persons if r[2]]                                                          # proven (every person's, where the adapter is not real)
+    voices = persons if not real else [*mine, *[r for r in persons if not r[2] and r[0]["decision"] == "reject"]]
+    if voices:
+        d, h, ok_, _ = pick(voices)
         if d["decision"] == "reject":
             return end("rejected", "E6")
         if two_needed(case, request):
-            top = sorted(persons, key=lambda r: (r[0]["made_at"], r[1]), reverse=True)[:2]
-            if len(top) < 2 or any(r[0]["decision"] != "accept" for r in top) or top[0][0]["by"] == top[1][0]["by"]:
-                return end("ask", "E6", may=may_decide(case, request, at, unreviewed))
+            top = sorted(mine, key=lambda r: (r[0]["made_at"], r[1]), reverse=True)[:2]
+            keys = [proven["rows"][r[1]]["key"] for r in top] if real and len(top) == 2 else []
+            if len(top) < 2 or any(r[0]["decision"] != "accept" for r in top) or top[0][0]["by"] == top[1][0]["by"] or (real and keys[0] == keys[1]):
+                return end("ask", "E6", may=may_decide(case, request, at, unreviewed, real, proven))
         return end("go", "E6", passed_by="a person")
     good = [r for r in delegates if r[2]]
     if good:
         d, h, _, entry = pick(good)
         return end("rejected" if d["decision"] == "reject" else "go", "E6", entry=entry["id"], passed_by="an entry")
-    return end("ask", "E6", may=may_decide(case, request, at, unreviewed))
+    return end("ask", "E6", may=may_decide(case, request, at, unreviewed, real, proven))

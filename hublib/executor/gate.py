@@ -14,6 +14,37 @@ from . import records as xr, store
 LEVEL_WORDS = ("none", "approve")                         # the gates a delegate may pass (docs/executor.md, E5e and E5f)
 STATED = "a stated claim, not authenticated"
 BRAKE_DEFAULT = 5
+NO_PROOF = "no proof is filed"
+
+
+class Proofs:
+    """What the caller learned by asking the verifier BEFORE the gate (docs/part-19.md, 4.2), as a table of records: for each record (by its hash) whether
+    a proof of it holds and by which key. With `real` false every record counts as it did before part 19 and nothing here is read. The gate never asks."""
+
+    def __init__(self, real=False, proven=None):
+        self.real = bool(real)
+        proven = proven or {}
+        self.rows = proven.get("rows", {}) if self.real else {}
+        self.verifier = proven.get("verifier") if self.real else None
+        self.keys = proven.get("keys", {}) if self.real else {}
+        self.dry = bool(proven.get("dry")) if self.real else False
+
+    def ok(self, digest):
+        """Whether a proof of the record with this hash holds (true for every record where the adapter is not real: nothing is asked of a stand-in)."""
+        return (not self.real) or bool(self.rows.get(digest, {}).get("proven"))
+
+    def key(self, digest):
+        return self.rows.get(digest, {}).get("key") if self.real else None
+
+    def why(self, digest):
+        return self.rows.get(digest, {}).get("why") or NO_PROOF
+
+    def by_is(self, digest):
+        """The words of `by_is` for a person's decision: today's for a stand-in or an unproven one, else who proved it and who checked."""
+        if not self.real or not self.ok(digest):
+            return STATED
+        row, checker = self.rows[digest], self.verifier or {}
+        return shown(f"proven by {row['key']} ({row['scheme']}), checked by {checker.get('name', 'the verifier')} {checker.get('version', '')}".strip(), 100)[0]
 
 
 def _line(text, cap=300):
@@ -96,9 +127,10 @@ def needs_two(request, facts):
     return word not in LEVEL_WORDS
 
 
-def waiting_for_review(facts, entry_id):
-    """How many executions that passed under the entry wait for a review by a person (E5h)."""
-    reviewed = {(r["about"].get("item"), r["about"].get("item_sha256")) for r, _ in facts.decisions if spine.PERSON.fullmatch(r["by"])}
+def waiting_for_review(facts, entry_id, proofs=None):
+    """How many executions that passed under the entry wait for a review by a person (E5h). On a real adapter only a PROVEN review lifts the brake."""
+    proofs = proofs or Proofs()
+    reviewed = {(r["about"].get("item"), r["about"].get("item_sha256")) for r, d in facts.decisions if spine.PERSON.fullmatch(r["by"]) and proofs.ok(d)}
     count = 0
     for _, run in store.runs(facts.case):
         gate = run["gate"]
@@ -129,11 +161,14 @@ def _loadout_reason(request):
     return None
 
 
-def passes(decision, digest, request, facts, at, unreviewed):
-    """(whether a decision passes, the reason, the entry or None) by E5 a to h."""
+def passes(decision, digest, request, facts, at, unreviewed, proofs=None):
+    """(whether a decision passes, the reason, the entry or None) by E5 a to i."""
+    proofs = proofs or Proofs()
     by = decision["by"]
     if spine.PERSON.fullmatch(by):
-        return True, "a person decided", None
+        if not proofs.ok(digest):                                                                                  # E5a on a real adapter
+            return False, f"not proven: {_line(proofs.why(digest), 120)}", None
+        return True, ("a person decided, proven by " + proofs.key(digest)) if proofs.real else "a person decided", None
     listing = facts.list_in_force
     held = [listing] if listing is not None else []
     said = spine.delegation(decision, {"library": "hub", "kind": request["kind"], "change": request["word"]}, [*held, *[f for f in facts.levels if f.value["made_at"] <= at]])
@@ -142,6 +177,13 @@ def passes(decision, digest, request, facts, at, unreviewed):
     entry = said["entry"]
     if not _hub_entry(entry):
         return False, f"the entry {_line(entry.get('id'), 60)} does not name an execution", None
+    if proofs.real:                                                                                                # E5i
+        if listing is None or not proofs.ok(listing.sha256):
+            return False, "the list in force carries no proof that holds", entry
+        raised, _ = spine.level_in_force(listing.value, [f.value for f in facts.levels if f.value["made_at"] <= at and proofs.ok(f.sha256)], decision["made_at"])
+        words = [w for w in listing.value.get("levels", []) if isinstance(w, str) and w]
+        if raised not in words or entry.get("from_level") not in words or words.index(raised) < words.index(entry["from_level"]):
+            return False, "the level in force is not proven high enough", entry
     record = facts.level_record
     if decision["made_at"] < request["made_at"] or (record is not None and decision["made_at"] < record.value["made_at"]):
         return False, "the decision was made before the request or before the level record in force", entry
@@ -172,15 +214,18 @@ def passes(decision, digest, request, facts, at, unreviewed):
             return False, "the role claimed is not the role the doer was launched in", entry
         if store.ended(facts.case, run, at):
             return False, "the launch has ended", entry
-    if unreviewed and waiting_for_review(facts, entry["id"]) >= unreviewed:
+    if unreviewed and waiting_for_review(facts, entry["id"], proofs) >= unreviewed:
         return False, f"{unreviewed} or more executions under {_line(entry['id'], 60)} wait for a review by a person: the next asks a person", entry
     return True, said["reason"], entry
 
 
-def who(request, facts, at, unreviewed):
+def who(request, facts, at, unreviewed, proofs=None):
     """E7: {owner: True, may: [{role, entry, list, tell, decision}], why: [text], level} for a request that asks: the owner always, and each entry whose
     accept, made now, would pass b to h."""
     out = {"owner": True, "may": [], "why": [], "level": None}
+    if proofs is not None and proofs.real:                                                                         # E7
+        found = [f"{who} {', '.join(ids)}" for who, ids in sorted(proofs.keys.items()) if ids]
+        out["owner_is"] = "the owner, with a proof by a key of the register" + (": " + "; ".join(found[:10]) if found else "")
     listing = facts.list_in_force
     if listing is None:
         out["why"].append("no list of authorized actions was handed in")
@@ -195,7 +240,7 @@ def who(request, facts, at, unreviewed):
             sim = {"schema": spine.DECISION, "id": "who", "decision": wanted, "by": request["by"] or "model:who", "made_at": at, "as_role": role,
                    "about": {"library": "hub", "item": request["id"], "item_sha256": request["sha256"]},
                    "under": {"actions": listing.value.get("id"), "actions_sha256": listing.sha256, "entry": entry["id"], "level": word}}
-            ok, why, _ = passes(sim, "0" * 64, request, facts, at, unreviewed)
+            ok, why, _ = passes(sim, "0" * 64, request, facts, at, unreviewed, proofs)
             if ok:
                 row = {"role": entry["role"], "entry": entry["id"], "list": listing.value.get("id"), "tell": entry.get("tell"), "decision": wanted}
                 if row not in out["may"]:
@@ -208,11 +253,14 @@ def who(request, facts, at, unreviewed):
     return out
 
 
-def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=None, claims=None):
+def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=None, claims=None, real=False, proven=None, refusal=None):
     """The answer of the gate: {verdict, rule, reason, ...} for a request at the time `at`. `adapter` is what the caller learned of the adapter by
     `describe` (`{found, usable, describe_sha256, shapes, actions, verbs}`), or None where nothing was asked (a dry run: E2 is `not checked`).
-    `unreviewed` is `limits.unreviewed` of the table (0: no brake)."""
+    `unreviewed` is `limits.unreviewed` of the table (0: no brake). `real` is whether the adapter acts on a real system (docs/part-19.md): then `proven` is
+    what the caller learned by asking the verifier (see `Proofs`), and `refusal` is the reason, if any, the table, the register or the verifier can be
+    changed by the account running the hub (E2r). With `real` false none of the three is read and the answer is what it was before part 19."""
     facts = facts or Facts(case)
+    proofs = Proofs(real, proven)
     out = {"verdict": "refuse", "rule": None, "reason": "", "passed_by": None, "decisions": [], "stale": [], "entry": None, "list": _ref(facts.list_in_force),
            "level": None, "level_record": _ref(facts.level_record), "ignored_levels": list(facts.ignored), "tell": None, "loop_mode": None, "loadout": None,
            "who": None, "notes": []}
@@ -227,6 +275,8 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
         return end("refuse", "E1", "the request was made without describe (a dry run): it cannot be run")
     if adapter is None:
         out["notes"].append("E2 is not checked in a dry run")
+        if proofs.real:
+            out["notes"].append("proofs are not checked in a dry run")
     else:                                                                                                         # E2
         if not adapter.get("found"):
             return end("refuse", "E2", "the adapter is not in the table of adapters")
@@ -241,6 +291,8 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
                 return end("refuse", "E2", f"the adapter does not declare the action {_line(request['action']['id'], 100)}")
             if request["verb"] == "undo" and "undo" not in adapter.get("verbs", []):
                 return end("refuse", "E2", "the adapter has no undo verb")
+        if proofs.real and refusal:                                                                               # E2r
+            return end("refuse", "E2r", _sent(refusal))
     if request["id"] in (store.claims(case) if claims is None else claims):                                       # E3
         return end("refuse", "E3", "this request was already run, or is being run")
     listing, record = facts.list_in_force, facts.level_record
@@ -256,28 +308,41 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
         about = decision["about"]
         if about.get("item") != request["id"]:
             continue
-        row = {"id": _line(decision["id"], 100), "sha256": digest, "by": decision["by"], "by_is": STATED, "decision": decision["decision"], "passes": False, "reason": ""}
+        row = {"id": _line(decision["id"], 100), "sha256": digest, "by": decision["by"], "by_is": proofs.by_is(digest) if spine.PERSON.fullmatch(decision["by"]) else STATED, "decision": decision["decision"], "passes": False, "reason": ""}
         if about.get("item_sha256") != request["sha256"]:
             out["stale"].append({**row, "reason": "the decision names another hash of the request: it is stale and is not used"})
             continue
-        ok, why, entry = passes(decision, digest, request, facts, at, unreviewed)
+        ok, why, entry = passes(decision, digest, request, facts, at, unreviewed, proofs)
         row.update(passes=ok, reason=_sent(why))
         read.append((row, decision, entry))
         (persons if spine.PERSON.fullmatch(decision["by"]) else delegates).append((decision, digest, ok, row, entry))
     out["decisions"] = [r for r, _, _ in read]
     newest = lambda rows: max(rows, key=lambda r: (r[0]["made_at"], r[1]))
-    if persons:                                                                                                    # E6
-        decision, digest, _, row, _ = newest(persons)
+    if proofs.real:                    # E6 on a real adapter: the newest PROVEN decision decides; a reject needs no proof to stop, an accept does
+        proven_people = [r for r in persons if r[2]]
+        voices = [*proven_people, *[r for r in persons if not r[2] and r[0]["decision"] == "reject"]]
+        unproven = [r for r in persons if not r[2]]
+    else:
+        proven_people, voices, unproven = persons, persons, []
+    if voices:                                                                                                     # E6
+        decision, digest, ok_, row, _ = newest(voices)
         if decision["decision"] == "reject":
-            return end("rejected", "E6", f"a person rejected it: {_line(decision.get('reason'), 200) or 'no reason given'}")
+            word = "" if ok_ else " (not proven: a reject needs no proof to stop)"
+            return end("rejected", "E6", f"a person rejected it{word}: {_line(decision.get('reason'), 200) or 'no reason given'}")
         if needs_two(request, facts):
-            ranked = sorted(persons, key=lambda r: (r[0]["made_at"], r[1]), reverse=True)[:2]
-            if len(ranked) < 2 or any(r[0]["decision"] != "accept" for r in ranked) or ranked[0][0]["by"] == ranked[1][0]["by"]:
-                out.update(verdict="ask", rule="E6", reason="one more person: the gate is two-person or not known, and a go needs two accepts by two different people")
-                out["who"] = who(request, facts, at, unreviewed)
+            ranked = sorted(proven_people, key=lambda r: (r[0]["made_at"], r[1]), reverse=True)[:2]
+            if len(ranked) < 2 or any(r[0]["decision"] != "accept" for r in ranked) or ranked[0][0]["by"] == ranked[1][0]["by"] \
+                    or (proofs.real and proofs.key(ranked[0][1]) == proofs.key(ranked[1][1])):
+                more = "two different people" + (" with two different keys" if proofs.real else "")
+                alone = " (the register holds the keys of fewer than two people: two-person cannot pass)" if proofs.real and len([k for k, v in proofs.keys.items() if v]) < 2 else ""
+                out.update(verdict="ask", rule="E6", reason=f"one more person: the gate is two-person or not known, and a go needs two accepts by {more}{alone}")
+                out["who"] = who(request, facts, at, unreviewed, proofs)
                 return out
+            if proofs.real:
+                out["passed_by"] = "a person"
+                return end("go", "E6", f"two people decided, proven by {proofs.key(ranked[0][1])} and {proofs.key(ranked[1][1])}")
         out["passed_by"] = "a person"
-        return end("go", "E6", "a person decided")
+        return end("go", "E6", row["reason"] if proofs.real else "a person decided")
     passing = [r for r in delegates if r[2]]
     if passing:
         decision, digest, _, row, entry = newest(passing)
@@ -285,7 +350,12 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
         if decision["decision"] == "reject":
             return end("rejected", "E6", f"a delegate rejected it under {_line(entry['id'], 60)}")
         return end("go", "E6", f"allowed by {_line(entry['id'], 60)} at level {_line(out['level'], 60)}")
-    reason = newest(delegates)[3]["reason"] if delegates else "no decision about this request is filed"
+    if delegates:
+        reason = newest(delegates)[3]["reason"]
+    elif unproven:
+        reason = f"a person's accept is not proven, so it is set aside: {newest(unproven)[3]['reason']}"
+    else:
+        reason = "no decision about this request is filed"
     out.update(verdict="ask", rule="E6", reason=reason)
-    out["who"] = who(request, facts, at, unreviewed)                                                              # E7
+    out["who"] = who(request, facts, at, unreviewed, proofs)                                                              # E7
     return out
