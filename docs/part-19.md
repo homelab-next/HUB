@@ -77,7 +77,7 @@ takes the adapter (question 1 asks the owner).
 | Replay | the recorded answer, byte for byte; and the signature can be asked again at any time, with the same answer | computed again, no adapter | the recorded answer only; it cannot be asked again | nothing to replay: `stat` is not a record | needs the repository, not the case alone |
 | What is trusted | the table, the register, the verifier's program, the hub's code | the register, the hub's code, the hand-written arithmetic | the adapter, the service, the person's device | the operating system's accounts | git, the commit discipline |
 | Spine | unchanged | unchanged | unchanged | unchanged | unchanged |
-| Cost to the person per go | one signing command (one touch, with a hardware key) | the same | one reply | none | a signed commit |
+| Cost to the person per go | one signing command (a passphrase; a touch with a hardware key) | the same | one reply | none | a signed commit |
 
 ### Recommended: A, with C for the register only
 
@@ -332,8 +332,8 @@ nothing`.
 Said plainly, and to be shown wherever a page says `proven`:
 
 1. **That the person held the key.** A proof says a registered key signed these bytes. If the private key is a file the model's account can read,
-   or sits in an agent that signs for any caller, a proof says nothing about a person. The design means: a hardware key that needs a touch, or a key
-   on a machine no model works on. Nothing checks which.
+   or sits in an agent that signs for any caller, a proof says nothing about a person. The design means: a key file only the owning account can read (the owner
+   has no hardware key; one works too), or a key on a machine no model works on. Nothing checks which.
 2. **That the person read and meant what was signed.** The signed bytes are a hash. The lines `hub exec statement` prints above it are the hub's own
    reading of the record. A person who signs what a model shows them has proven only that they pressed.
 3. **The hub's own code, and the account that runs it.** A changed `hublib` decides whatever it likes. E2r checks three files and every path the verifier's command names (and the folders above them), not the program's own code.
@@ -391,7 +391,7 @@ real action adapter in a table. Each is the owner's own go.
    out of a public core, and the hub records its answer as it records every adapter's. The hand-written verifier is worth a second look once the
    records are settled: it would let replay check signatures again with no adapter, and it would change only step 3.
 2. **Which signature tool and where the private key lives, for the first real verifier.** Recommended: the SSH signature format made by the common
-   `ssh-keygen` tool, with a hardware-backed key that needs a touch for every signature, the verifier adapter kept in its own small repository
+   `ssh-keygen` tool, with a key the hub's account cannot read, the verifier adapter kept in its own small repository
    outside HUB. A key file on a machine where a model works makes the whole part worth nothing (section 6, line 1).
 3. **May the hub refuse a real adapter whenever its own account can write the table, the register or the verifier (E2r)?** That means those three
    belong to another account than the one that runs the hub, and the owner edits them with that account. Recommended: yes, refuse. A warning alone
@@ -423,3 +423,5 @@ real action adapter in a table. Each is the owner's own go.
 - Round 3, item 4: a register that lists the same public key twice (under two ids or two persons; the comment after the key's first two fields is not part of the key) is refused whole, so two-person approval cannot come from one key.
 - Round 3, item 5: `proven.from_kept` stays advisory and now marks its table `kept`; the gate then words every `proven` it prints from it (`by_is`, the reason of a go, `owner_is`) and a brief's `may run under` with `(from kept answers, not checked now)`. A run still asks the verifier itself and says nothing of the kind.
 - Round 3, item 6: section 6, line 13 now says plainly that removing a newer unproven lowering or restraint brings back an older, more permissive proven list or level, and that the case folder is not append-only. Words only; no code changed.
+
+- Owner, 2026-12-11: there is no hardware key. The signing key is an ordinary ed25519 key with a passphrase, held by the owning account (or another machine) where the hub's account cannot read it. A hardware key stays optional.
