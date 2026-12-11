@@ -34,15 +34,86 @@ def program_of(verifier):
     return found if found and os.path.exists(found) else None
 
 
+PACKAGE_FILES_CAP = 2000
+
+
+def _package_files(folder):
+    """The `.py` files and the folders of the package that starts at `folder` (every folder below it that has an `__init__.py`), at most PACKAGE_FILES_CAP names."""
+    found = []
+    for here, folders, files in os.walk(folder):
+        folders[:] = sorted(d for d in folders if os.path.isfile(os.path.join(here, d, "__init__.py")))
+        found += [here] + [os.path.join(here, f) for f in sorted(files) if f.endswith(".py")]
+        if len(found) > PACKAGE_FILES_CAP:
+            break
+    return found[:PACKAGE_FILES_CAP]
+
+
+def named_paths(verifier):
+    """([every path the verifier's command names that it loads], None) or ([], why in one line). The program (first word) and the script (the first word after it that does
+    not start with `-`) must be absolute paths: `python3` or `-m module` or `bin/x` is looked up or found where the hub happens to be, and is refused. Every later argument that is
+    an absolute path to something that exists is named too. For a script, its folder and the folders and `.py` files of every package beside it or above it count, and of
+    the folder above its folder (a `bin/` script that imports its sibling package)."""
+    command = list(verifier.command)
+    if not os.path.isabs(command[0]):
+        return [], "the verifier's program is not an absolute path"
+    paths = [command[0]]
+    script = next((w for w in command[1:] if not w.startswith("-")), None)
+    if script is not None and not os.path.isabs(script):
+        return [], "the verifier's script is not an absolute path"
+    for word in command[1:]:
+        if os.path.isabs(word) and os.path.exists(word):
+            paths.append(word)
+    if script is not None and os.path.isfile(script):
+        here = os.path.dirname(os.path.realpath(script))
+        for folder in {here, os.path.dirname(here)}:
+            try:
+                names = sorted(os.listdir(folder))
+            except OSError:
+                continue
+            paths += [os.path.join(folder, n) for n in names if n.endswith(".py")]
+            for n in names:
+                if os.path.isfile(os.path.join(folder, n, "__init__.py")):
+                    paths += _package_files(os.path.join(folder, n))
+        top = here
+        while os.path.isfile(os.path.join(top, "__init__.py")) and os.path.dirname(top) != top:
+            paths.append(top)
+            top = os.path.dirname(top)
+    return paths, None
+
+
+def _ancestors(path):
+    found, here = [], os.path.dirname(os.path.realpath(path))
+    while True:
+        found.append(here)
+        if os.path.dirname(here) == here:
+            return found
+        here = os.path.dirname(here)
+
+
+def verifier_problem(verifier):
+    """None, or one line: the command is not made of absolute paths, or this account can write a path it names or a folder above one."""
+    paths, why = named_paths(verifier)
+    if why:
+        return why
+    seen = set()
+    for path in paths:
+        for one in [path, *_ancestors(path)]:
+            if one not in seen:
+                seen.add(one)
+                if can_write(one):
+                    return "this account can write " + shown(os.path.basename(one) or one, 60)[0]
+    return None
+
+
 def changeable(table, register):
-    """[what this account could change], one line each: the table, the register, and the first word of the verifier's command. Empty where none can be."""
+    """[what this account could change], one line each: the table, the register, and the verifier's program (every path its command names, and the folders above them). Empty where none can be."""
     found = []
     if table.source is None or can_write(table.source):
         found.append("the table of adapters")
     if register is None or register.source is None or can_write(register.source):
         found.append("the register of keys")
     verifier = table.verifier
-    if verifier is None or can_write(program_of(verifier)):
+    if verifier is None or verifier_problem(verifier):
         found.append("the verifier's program")
     return found
 
@@ -55,6 +126,9 @@ def standing(table, register):
     if register is None:
         return "no register", "no register of keys is found: a real adapter is not run"
     found = changeable(table, register)
+    named = named_paths(verifier)[1]
+    if named:
+        return "not absolute", f"{named}: a real adapter is not run"
     if found:
         return CHANGEABLE, CHANGEABLE
     return OWNER_ONLY, None

@@ -33,8 +33,14 @@ class Called:
         return self.answer is not None
 
 
+VERIFIER_PATH = "/usr/bin:/bin"                                                  # the PATH of a verifier, whatever the hub's is (docs/part-19.md, 3.4)
+
+
 def environment(adapter, root):
-    """The runner's small environment plus the variables the table names, where this process has them. The values go to the process and nowhere else."""
+    """The runner's small environment plus the variables the table names, where this process has them. The values go to the process and nowhere else.
+    A VERIFIER gets a FIXED environment: PATH is `VERIFIER_PATH`, no PYTHONPATH and nothing else from the hub's own environment."""
+    if adapter.kind == "verify":
+        return {"PATH": VERIFIER_PATH, "PYTHONDONTWRITEBYTECODE": "1", "LC_ALL": "C", "TZ": "UTC", "HOME": str(root)}
     env = runner.environment(root)
     for name in adapter.pass_env:
         if name in os.environ:

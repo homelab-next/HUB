@@ -169,7 +169,7 @@ At most 50 keys. Any other key, table or shape: exit 2 and no proof holds. Its h
     command = ["python3", "-m", "sigcheck_adapter"]
     seconds = 30
 
-It is run as every adapter is (argument list, no shell, `stdin` closed, time limit, 64 KiB, the small environment). Two verbs:
+It is run as every adapter is (argument list, no shell, `stdin` closed, time limit, 64 KiB) but with a FIXED environment: `PATH=/usr/bin:/bin`, `PYTHONDONTWRITEBYTECODE=1`, `LC_ALL=C`, `TZ=UTC`, `HOME` the folder it runs in, no `PYTHONPATH` and no other variable of the hub's environment. The command names its program and its script by absolute paths (`["/usr/bin/python3", "/opt/vouch/bin/vouch"]`): `python3` alone, `-m module` or a relative script is refused. Two verbs:
 
 | Verb, as called | Must do | Answer |
 |---|---|---|
@@ -244,8 +244,8 @@ BEFORE the gate, as `adapter` is made by asking `describe`: for each record, whe
 is byte for byte what it is today. With `real` true, added to E1 to E7:
 
 - **E2r** (with E2, a refusal). `refuse` when: no verifier is listed or its `describe` is not usable; no register is found or it is not whole; or
-  the account running the hub can write the table, the register, the folder of either, or the first word of the verifier's command
-  (`os.access`, standard library): `the table, the register or the verifier can be changed by the account running the hub: a real adapter is not
+  the account running the hub can write the table, the register, the folder of either, or any path the verifier's command names (round 3: the program and the script must be absolute paths; every absolute path the command
+  names that exists, the folder and the package files of a script, and every folder above them; `os.access`, standard library): `the table, the register or the verifier can be changed by the account running the hub: a real adapter is not
   run`. Checked by the caller (`hub exec run`) and handed to the gate as a fact, as `describe` is.
 - **A record is proven** when at least one proof about it (same schema, id and hash) names a key of the register that is not revoked, whose
   `principal` equals the proof's `principal` and the record's own `by` (or `issued_by`, or `set_by`), whose `scheme` equals the proof's and is one
@@ -335,7 +335,7 @@ Said plainly, and to be shown wherever a page says `proven`:
    on a machine no model works on. Nothing checks which.
 2. **That the person read and meant what was signed.** The signed bytes are a hash. The lines `hub exec statement` prints above it are the hub's own
    reading of the record. A person who signs what a model shows them has proven only that they pressed.
-3. **The hub's own code, and the account that runs it.** A changed `hublib` decides whatever it likes. E2r checks three files, not the program.
+3. **The hub's own code, and the account that runs it.** A changed `hublib` decides whatever it likes. E2r checks three files and every path the verifier's command names (and the folders above them), not the program's own code.
 4. **Anything done without the hub** (T7). Whoever can start the real adapter's program, or read its credential, needs no go. Only an adapter that
    checks `go/` itself, under a credential no model can read, closes this.
 5. **A true go run again in a copy of the case** (T5). The claim file is in the case; a copy made before the run has none. Only the adapter's own
@@ -415,3 +415,4 @@ real action adapter in a table. Each is the owner's own go.
 - A dry run (`--dry-run`, `hub exec who`, the status page's `waiting`) of a request on a real adapter judges it with nothing proven, says `proofs are not checked in a dry run` (`proofs are checked when it is run` on the status page), and calls no verifier.
 - `hub exec who` and `hub exec form` gain `--adapters` and `--keys` (they read a table only where one is given). `may_act` of a brief (`hub doer brief --adapters`) and the owed rows of `hub loop next` (`--adapters`) judge a request on a real adapter with the gate's own functions, from the kept answers of the verifier only (`proven.from_kept`: none is asked, nothing is started), so with no kept proof they say `a person must sign the go`; with no table, or for a stand-in, they read as before. Where a table lists several action adapters, a brief reads the cautious way if any is real, since only `describe` says which one declares the action.
 - Round 2 (a real verifier, VOUCH, read the contract): `ssh-keygen -Y sign` writes a multi-line armoured file, so `signature` may be that file, kept byte for byte, with `form = "armoured"` stated in the record (a one-line proof has no `form` key and its hash is unchanged); and `--scheme` is fixed as `ssh-sig`, so `hub-verifier/1` `schemes` is exactly `["ssh-sig"]`.
+- Round 3, item 1: E2r looks at every path the verifier's command names, not the first word only (`["python3", "/abs/bin/vouch"]` had passed with a writable script): the program and the script must be absolute paths, the script's folder, its packages and every folder above a named path must not be writable by the hub's account, and the verifier runs with the fixed environment of section 3.4 (`PATH=/usr/bin:/bin`, no `PYTHONPATH`).
