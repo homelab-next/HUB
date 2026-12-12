@@ -211,7 +211,7 @@ def build():
         "part17_revision": phasedoc.REVISION,
         "part17_patch": phasedoc.PATCH,
         "phase_describe_keys": dict(PHASE_KEYS),
-        "private_inputs": [],
+        "private_inputs": ["--context", "FAMILY_PRIVATE_DIR"],      # `--context DIR`, else FAMILY_PRIVATE_DIR; only <dir>/hub/ is read
         "exit": {"0": "done", "1": "refused or a failed check", "2": "input it does not know", "3": "served, with a note"},
         "limits": {"text": phasedoc.TEXT_CAP if hasattr(phasedoc, "TEXT_CAP") else 400, "document_bytes": phasedoc.MAX_BYTES,
                    "screen": f"{phasedoc.SCREEN_LINES} lines of at most {phasedoc.SCREEN_WIDTH} characters"},

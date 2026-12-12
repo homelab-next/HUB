@@ -2,7 +2,7 @@
 
 HUB: Human-agent Unified Broker. Apache-2.0. Python standard library only; the package is `hublib`, the command is `hub`.
 
-**Status: slice 2 of 4 (the case and the loop runner). It takes no action. It runs a loop only by calling each phase module's own `phase` command, and it executes nothing.**
+**Status: built: the shared phase-document piece and its checker (slice 1), the case and the loop runner (slice 2), decisions (slice 3), the executor (slice 4, `docs/executor.md`) and the proof that a person decided (part 19, `docs/part-19.md`). Not built: any real adapter. The adapters listed in `examples/adapters/` are stand-ins that act on nothing; a real one needs a second owning account and a key register. HUB starts something only through a program the operator lists in the table of adapters.**
 
 The phase modules of the family (HUNT, CLEAR, HARDEN, ASSESS, Strat2Task, GOALS, PLANS, EVAL, LEARN and the rest) are functions: documents in,
 one Markdown document out, for an operator or an agent to act on. HUB is the interface between them and the rest of the ecosystem. Slice 1
@@ -10,7 +10,7 @@ is the one shared piece every phase module uses, and the way to test that a modu
 specification this slice is built from is part 17 of the family contract, `docs/contract-17.md` (parts 1 to 16 are `docs/contract.md`).
 Where the contract was silent or could not be built as written, the designer's rulings are in `docs/decisions.md` and the points settled are in the one table of `docs/notes.md`.
 
-What slice 1 holds (and slice 2 adds the rows below it):
+What slice 1 holds (and slice 2 adds the rows below it; slices 3 and 4 and part 19 are described in the pages named in the status line):
 
 | Part | What it is |
 |---|---|
@@ -23,8 +23,8 @@ What slice 1 holds (and slice 2 adds the rows below it):
 | `hublib/case.py`, `loop.py`, `handin.py`, `owed.py`, `runner.py`, `status.py`, `casecli.py` | the case folder, the loop record, what a step is handed, what is owed, the runner that calls each module's `phase` command, the status page (`docs/slice-2.md`, `docs/running-a-loop.md`) |
 | `hub` | check a document, show it, print the blank forms (filled in for the item), list the items no outcome names, check a filled record, print the registry |
 
-What it does not hold: decisions (slice 3), the executor (slice 4). The verbs of slice 1 write no file; a form is printed for a person to
-fill. Only `hub case` and `hub loop` write, and only into a case folder.
+The verbs of slice 1 write no file; a form is printed for a person to
+fill. Only `hub case`, `hub loop` and `hub exec` write, and only into a case folder.
 
 ## Use
 

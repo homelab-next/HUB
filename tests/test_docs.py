@@ -36,7 +36,7 @@ class Readme(unittest.TestCase):
 
     def test_it_says_what_it_is_and_that_it_acts_on_nothing(self):
         first = " ".join((REPO / "README.md").read_text(encoding="utf-8").split("## Use")[0].split())
-        for words in ("takes no action", "executes nothing", "slice 2 of 4", "docs/notes.md", "Apache-2.0"):
+        for words in ("Status: built", "Not built: any real adapter", "second owning account", "docs/notes.md", "Apache-2.0"):
             self.assertIn(words, first)
 
     def test_five_steps(self):
