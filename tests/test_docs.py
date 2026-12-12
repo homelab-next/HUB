@@ -54,6 +54,19 @@ class Docs(unittest.TestCase):
         for name in ("adopting.md", "testing.md", "notes.md"):
             self.assertIsNone(re.search("/" + "home" + "/|/" + "Users" + "/|/dev" + "/shm", self.read(name)), name)
 
+    def test_the_family_page_names_every_built_module_and_its_command(self):
+        text = self.read("family.md")
+        self.assertIsNone(re.search("/" + "home" + "/|/" + "Users" + "/|/dev" + "/shm", text))
+        with open(REPO / "hublib" / "data" / "registry.toml", "rb") as handle:
+            modules = [m for m in tomllib.load(handle)["module"] if m["status"] == "built"]
+        self.assertGreaterEqual(len(modules), 17)
+        for module in modules:
+            row = [line for line in text.splitlines() if line.startswith(f"| {module['name']} |")]
+            self.assertEqual(len(row), 1, module["name"])
+            if module["command"]:
+                self.assertIn(f"`{module['command']}`", row[0], module["name"])
+        self.assertIn("docs/family.md", (REPO / "README.md").read_text(encoding="utf-8"))
+
     def test_adopting_names_every_key_every_kit_rule_and_every_describe_key(self):
         text = self.read("adopting.md")
         for key in phasedoc.KEYS:

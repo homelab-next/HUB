@@ -26,6 +26,8 @@ What slice 1 holds (and slice 2 adds the rows below it; slices 3 and 4 and part 
 The verbs of slice 1 write no file; a form is printed for a person to
 fill. Only `hub case`, `hub loop` and `hub exec` write, and only into a case folder.
 
+Which repository is which, and what to copy for which job, is `docs/family.md`: every module runs from its own copy, and only the loop needs HUB with the five modules of the main loop beside it.
+
 ## Use
 
 Every command below runs from a checkout; the examples are an invented case made by running the code (`tests/make_examples.py`). `hub` is the installed command (`pip install .`);
