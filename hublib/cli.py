@@ -11,7 +11,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from . import contract, describe, inputs, owed, phasedoc, records, registry as registry_module
+from . import contract, describe, inputs, owed, phasedoc, private, records, registry as registry_module
 from .canon import dumps
 from .contract import TOKEN
 from .text import safe_id, shown
@@ -317,6 +317,8 @@ def main(argv=None):
         return _fail(made_out, "unknown-argument", f"the command line cannot be read: see {TOKEN} --help", as_json)
     except SystemExit as stop:
         return stop.code or 0
+    if getattr(args, "context", 0) is None:
+        args.context = private.folder(None)
     try:
         return _run(args, args.json)
     except BrokenPipeError:

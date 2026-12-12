@@ -93,6 +93,12 @@ a table that lists it and `examples/cases/exec-demo`, which `tests/make_exec_exa
 Exit codes are the family's: 0 done; 3 done with a note (a hand-edited text, for example); 1 refused or a failed check; 2 input it does not know.
 With `--json` a command prints one `library-answer/1` and nothing else, and no failure is a traceback.
 
+### The private folder
+
+Where a command takes `--context DIR`, the folder `FAMILY_PRIVATE_DIR` names is the fallback (the argument wins; one helper, `hublib/private.py`,
+reads the variable). Only its `hub/` subfolder is read, as before: `commands.toml`, `adapters.toml`, `keys.toml`. A phase module run by the loop is handed
+the folder with `--context`. With the variable unset or empty every output is what it was.
+
 ## How a library adopts the contract in five steps
 
 1. Add the verb `<command> phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--json]`. A verb you already have for this
