@@ -15,7 +15,7 @@ dependencies = []
 hub = "hublib.cli:main"
 
 [tool.setuptools]
-packages = ["hublib"]
+packages = ["hublib", "hublib.doers", "hublib.executor"]
 
 [tool.setuptools.package-data]
 hublib = ["data/*.toml", "data/examples/case/*", "data/examples/case/*/*"]
