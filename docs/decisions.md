@@ -411,3 +411,8 @@ Choices the spec (`docs/orient.md`) left open, each one line:
 - `a-limit-was-crossed` reads `wait:A>B` and `exclude:REF` limits, and `cap` where a `plans-limits/1` record with `max_steps_per_goal` is among the inputs; every other limit (`have:`, `rank:`, `order`, `owner:`, `lesson:` and the rest) is advisory, checked by nothing.
 - A finding's identity is the rule, the item and the record it rests on, so an answer stays an answer until that record changes. A rejected finding stays owed.
 - A `Rank` row that does not start with a whole number of 1 or more is read as not stated, with a note.
+
+## Review fixes, 2026-12-12
+
+- **Owner-only means not owned by the hub's account (part 19, round 4).** `proving.can_write` is true where the account can write, owns the file or a folder above it, or is uid 0. `contract-17` is untouched; the ruling is in `docs/part-19.md`, section 10.
+- **Every child process runs in its own session and group** (`runner.run_limited`). At the time limit, past the output limit, or when the child has exited but a descendant still holds the pipe at the limit, the group is killed; the call returns within about the limit plus a second. A process that leaves the group is neither stopped nor waited for (`docs/executor.md`).

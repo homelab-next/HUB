@@ -19,13 +19,26 @@ OWNER_ONLY = "owner-only"
 CHANGEABLE = "the table, the register or the verifier can be changed by the account running the hub: a real adapter is not run"
 
 
+def _owned(path):
+    """Whether this account owns `path` (so it can chmod it, whatever the mode says). A path that is not there is not owned."""
+    try:
+        return os.stat(path).st_uid == os.geteuid()
+    except OSError:
+        return False
+
+
 def can_write(path):
-    """Whether this account could write the file or the folder it is in (os.access: this account, now; an administrator's account, another machine that
-    mounts the folder and a change of ownership a minute later are not seen). The one seam a test patches, so that a table it wrote itself passes."""
+    """Whether this account could change the file or the folder it is in: it can write there (os.access), or it OWNS the file or the folder (an owner can chmod it back,
+    so a read-only mode proves nothing), or it is uid 0 (which can change any file). Called for the file and for every folder above it. This account, now: an
+    administrator's account, another machine that mounts the folder and a change of ownership a minute later are not seen. The one seam a test patches, so that a table
+    it wrote itself passes."""
     if path is None:
         return False
+    if os.geteuid() == 0:
+        return True
     target = os.path.abspath(path)
-    return bool(os.access(target, os.W_OK) or os.access(os.path.dirname(target), os.W_OK))
+    folder = os.path.dirname(target)
+    return bool(os.access(target, os.W_OK) or os.access(folder, os.W_OK) or _owned(target) or _owned(folder))
 
 
 def program_of(verifier):
@@ -92,7 +105,7 @@ def _ancestors(path):
 
 
 def verifier_problem(verifier):
-    """None, or one line: the command is not made of absolute paths, or this account can write a path it names or a folder above one."""
+    """None, or one line: the command is not made of absolute paths, or this account can write or owns a path it names or a folder above one."""
     paths, why = named_paths(verifier)
     if why:
         return why
@@ -102,7 +115,7 @@ def verifier_problem(verifier):
             if one not in seen:
                 seen.add(one)
                 if can_write(one):
-                    return "this account can write " + shown(os.path.basename(one) or one, 60)[0]
+                    return "this account can change " + shown(os.path.basename(one) or one, 60)[0]
     return None
 
 
