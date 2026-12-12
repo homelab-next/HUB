@@ -193,6 +193,8 @@ def build():
             case_module.CASE: {"private": True, "form": "toml", "maps": [], "hash": None},
             case_module.RUN: {"private": True, "form": "json", "maps": [], "hash": None},
             case_module.INDEX: {"private": True, "form": "json", "maps": [], "hash": None},
+            "hub-orient/1": {"private": True, "form": "json", "maps": [], "hash": None},
+            "phase-progress/1": {"private": True, "form": "toml", "maps": [], "hash": None},
             "hub-brief/1": {"private": True, "form": "json", "maps": [], "hash": None},
             "hub-back/1": {"private": True, "form": "json", "maps": [], "hash": None},
             **{schema: {"private": True, "form": "json", "maps": [], "hash": None} for schema in executor_records.SCHEMAS},
