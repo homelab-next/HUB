@@ -156,6 +156,16 @@ class Real(unittest.TestCase):
         got = self.judge(case, request, at, adapter, unreviewed)
         self.assertEqual((got["verdict"], got["passed_by"], got["entry"]), ("go", "an entry", "ACT-BG-01"))
 
+    def test_e6_the_reason_names_an_unproven_persons_accept_as_well_as_the_delegates_refusal(self):
+        root, case, request, at, adapter, unreviewed = self.delegate()
+        (Path(root) / "records" / "decisions" / "d1.json").write_text(json.dumps(
+            json.loads(json.dumps(g.decision(ident="dec-p", by="person:owner", word="accept", at=g.DEC_AT)).replace('"REQ"', json.dumps(request["id"])).replace('"REQSHA"', json.dumps(request["sha256"])))))
+        got = self.judge(case, request, at, adapter, unreviewed)
+        self.assertEqual(got["verdict"], "ask")
+        self.assertIn("the list in force carries no proof that holds", got["reason"])
+        self.assertIn("a person's accept is not proven, so it is set aside", got["reason"])
+        self.assertIn("no proof is filed", got["reason"])
+
     def test_e5i_a_delegate_goes_only_under_a_proven_list_and_a_proven_level(self):
         root, case, request, at, adapter, unreviewed = self.delegate()
         got = self.judge(case, request, at, adapter, unreviewed)

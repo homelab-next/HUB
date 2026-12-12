@@ -362,6 +362,8 @@ def verdict(request, case, at, adapter=None, unreviewed=BRAKE_DEFAULT, facts=Non
         return end("go", "E6", f"allowed by {_line(entry['id'], 60)} at level {_line(out['level'], 60)}")
     if delegates:
         reason = newest(delegates)[3]["reason"]
+        if unproven:                                                                                               # a person who signed with the wrong key is told so
+            reason += f"; a person's accept is not proven, so it is set aside: {newest(unproven)[3]['reason']}"
     elif unproven:
         reason = f"a person's accept is not proven, so it is set aside: {newest(unproven)[3]['reason']}"
     else:
