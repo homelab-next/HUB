@@ -8,6 +8,7 @@ output size limit; what it prints is hostile data. No clock is read here: every 
 
 import os
 import re
+import signal
 import socket
 import subprocess
 import threading
@@ -38,50 +39,112 @@ class Result:
         self.code, self.out, self.err, self.problem = code, out, err, problem
 
 
-def _drain(stream, box, limit, proc):
-    chunks, size = [], 0
+def _drain(stream, box, limit, stop):
+    """Read `stream` into box["chunks"] as it comes (so what was read is there even if the reader is left behind); `stop()` ends the child's group."""
+    size = 0
+    box["chunks"] = chunks = []
     try:
         while True:
-            block = stream.read(4096)
+            block = stream.read1(4096)
             if not block:
                 break
             size += len(block)
             if size > limit:
                 box["over"] = True
-                proc.kill()
+                stop()
                 break
             chunks.append(block)
     except (OSError, ValueError):
         pass
-    box["data"] = b"".join(chunks)
+
+
+JOIN_GRACE = 1.0
+
+
+def _group_of(proc):
+    """The process group of `proc` where it is ours: the child was started as the leader of its own session, so its group id is its pid. None where that is not so."""
+    try:
+        group = os.getpgid(proc.pid)
+    except OSError:
+        return None
+    return group if group == proc.pid and group != os.getpgrp() else None
+
+
+def _stop_group(proc):
+    """Kill every process in the child's own group. Only a group this call made and whose leader has not been reaped (so the id cannot have been given to another process)."""
+    group = _group_of(proc) if proc.returncode is None else None
+    if group is not None:
+        try:
+            os.killpg(group, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def run_limited(argv, cwd, env, seconds=SECONDS, limit=PHASE_OUT):
-    """Run a command as a fresh process: an argument list, no shell, a time limit, an output size limit. Never raises."""
+    """Run a command as a fresh process: an argument list, no shell, a time limit, an output size limit. Never raises.
+
+    The child is the leader of a new session and group. When the time is up (one timer; no clock is read), when it prints too much, or when it has exited but something it
+    started still holds its output open at the limit, the whole group is killed with SIGKILL, so the call returns within about `seconds` plus a second. A process that
+    leaves the group (it calls `setsid` or `setpgid` itself) is not killed and may still hold the output: the call does not wait for it (its reader is left behind and
+    what was read is kept)."""
     try:
         proc = subprocess.Popen(argv, cwd=str(cwd), env=env, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
+                                stderr=subprocess.PIPE, start_new_session=True)
     except (OSError, ValueError):
         return Result(-1, b"", b"", "the command cannot be started")
+    state, lock, settled = {"exited": False, "open": 2, "expired": False}, threading.Lock(), threading.Event()
+
+    def check():
+        if state["exited"] and state["open"] == 0:
+            settled.set()
+
+    def reader(stream, box):
+        _drain(stream, box, limit, lambda: _stop_group(proc))
+        with lock:
+            state["open"] -= 1
+            check()
+
+    def waiter():
+        try:                                          # blocks until the child has exited WITHOUT reaping it: its pid, which is its group id, stays ours
+            os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+        except (ChildProcessError, OSError):
+            pass
+        with lock:
+            state["exited"] = True
+            check()
+
+    def expire():
+        with lock:
+            state["expired"] = True
+        settled.set()
+
     boxes = ({}, {})
-    threads = [threading.Thread(target=_drain, args=(stream, box, limit, proc), daemon=True)
-               for stream, box in ((proc.stdout, boxes[0]), (proc.stderr, boxes[1]))]
-    for thread in threads:
+    readers = [threading.Thread(target=reader, args=(stream, box), daemon=True) for stream, box in ((proc.stdout, boxes[0]), (proc.stderr, boxes[1]))]
+    watcher = threading.Thread(target=waiter, daemon=True)
+    timer = threading.Timer(seconds, expire)
+    timer.daemon = True
+    for thread in (*readers, watcher):
         thread.start()
+    timer.start()
+    settled.wait()
+    timer.cancel()
+    with lock:
+        exited, open_, expired = state["exited"], state["open"], state["expired"]
     problem = None
-    try:
-        proc.wait(timeout=seconds)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
+    if not exited:
         problem = f"the command did not finish within {seconds} seconds"
-    for thread in threads:
-        thread.join()
-    proc.stdout.close()
-    proc.stderr.close()
+    elif open_ and expired:
+        problem = f"a process the command started kept its output open past {seconds} seconds and was stopped"
+    _stop_group(proc)
+    proc.wait()
+    for thread in (*readers, watcher):
+        thread.join(JOIN_GRACE)
+    if not any(t.is_alive() for t in readers):
+        proc.stdout.close()
+        proc.stderr.close()
     if boxes[0].get("over") or boxes[1].get("over"):
         problem = problem or f"the command printed more than {limit} bytes"
-    return Result(proc.returncode, boxes[0].get("data", b""), boxes[1].get("data", b""), problem)
+    return Result(proc.returncode, b"".join(boxes[0].get("chunks", [])), b"".join(boxes[1].get("chunks", [])), problem)
 
 
 def environment(root):

@@ -74,6 +74,11 @@ unreviewed = 5                           # the brake of section 7; a whole numbe
 - An adapter is run as the runner runs a phase command: an argument list, no shell, `stdin` closed, the time limit, at most 64 KiB printed, the working
   folder the work folder (below), the runner's small environment plus the variables `pass_env` names. The hub passes no credential: an adapter holds
   its own.
+- Every process the hub starts (an adapter, the verifier, a module's `phase` command) runs in its own session and process group. At the time limit, past the output
+  limit, or when the process has exited but something it started still holds its output open at the limit, the hub kills the whole group (SIGKILL) and the call returns
+  within about the limit plus a second. It signals only a group it made itself. What this does NOT stop: a process that leaves the group on purpose (it calls `setsid`
+  or `setpgid`, or a launcher that starts an agent as a daemon). That process is neither killed nor waited for; what the call had read is kept, and the process can go on
+  holding the output and running after the call. A launcher that must outlive its call has to do so this way and must not print through the hub's pipes afterwards.
 - Two action adapters that declare the same action, or several launchers for a shape with no `--adapter NAME` given: exit 2, nothing started.
 
 ### The verbs the hub calls
