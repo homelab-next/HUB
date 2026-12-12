@@ -4,6 +4,7 @@ nothing, and says so. This module starts no process and reads no clock.
 """
 
 import os
+import stat
 
 from .. import case as case_module, records as spine
 from ..canon import dumps
@@ -153,9 +154,16 @@ def _signature(path):
     armoured file an SSH signing tool writes (printable ASCII, BEGIN and END SSH SIGNATURE lines), kept byte for byte."""
     wrong = f"--signature is a plain file holding the armoured signature (BEGIN and END SSH SIGNATURE lines, printable ASCII) or one printable line, of at most {SIGNATURE_CAP} characters"
     try:
-        if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) > SIGNATURE_CAP + 16:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))      # one open, no link followed, a pipe does not block
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return None, wrong
+            raw = os.read(fd, SIGNATURE_CAP + 17)                                                          # at most the cap and a final line feed, and one more byte to see it is over
+        finally:
+            os.close(fd)
+        if len(raw) > SIGNATURE_CAP + 16:
             return None, wrong
-        text = open(path, "rb").read().decode("utf-8")
+        text = raw.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None, wrong
     if xr.is_armour(text):
