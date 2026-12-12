@@ -5,7 +5,7 @@ HUB: Human-agent Unified Broker. Apache-2.0. Python standard library only; the p
 **Status: built: the shared phase-document piece and its checker (slice 1), the case and the loop runner (slice 2), decisions (slice 3), the executor (slice 4, `docs/executor.md`) and the proof that a person decided (part 19, `docs/part-19.md`). Not built: any real adapter. The adapters listed in `examples/adapters/` are stand-ins that act on nothing; a real one needs a second owning account and a key register. HUB starts something only through a program the operator lists in the table of adapters.**
 
 The phase modules of the family (HUNT, CLEAR, HARDEN, ASSESS, Strat2Task, GOALS, PLANS, EVAL, LEARN and the rest) are functions: documents in,
-one Markdown document out, for an operator or an agent to act on. HUB is the interface between them and the rest of the ecosystem. Slice 1
+one Markdown document out, for an operator or an agent to act on. Today only the five modules of the main loop (Strat2Task, GOALS, PLANS, EVAL and LEARN) have the `phase` verb the runner calls; HUNT, CLEAR, HARDEN and ASSESS do not yet, and the registry lists them without one. HUB is the interface between them and the rest of the ecosystem. Slice 1
 is the one shared piece every phase module uses, and the way to test that a module uses it properly. The outline is `docs/outline.md`; the
 specification this slice is built from is part 17 of the family contract, `docs/contract-17.md` (parts 1 to 16 are `docs/contract.md`).
 Where the contract was silent or could not be built as written, the designer's rulings are in `docs/decisions.md` and the points settled are in the one table of `docs/notes.md`.
@@ -28,7 +28,8 @@ fill. Only `hub case`, `hub loop` and `hub exec` write, and only into a case fol
 
 ## Use
 
-Every command below runs from a checkout; the examples are an invented case made by running the code (`tests/make_examples.py`).
+Every command below runs from a checkout; the examples are an invented case made by running the code (`tests/make_examples.py`). `hub` is the installed command (`pip install .`);
+from a checkout without installing it, run `python3 -m hublib` in its place (`python3 -m hublib registry`).
 
 ```sh
 hub registry
