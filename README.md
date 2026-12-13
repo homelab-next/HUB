@@ -56,3 +56,6 @@ HUB is the interface between the phase modules and the rest of the ecosystem; ev
 - `docs/family.md`, `docs/testing.md`: the family, and how the tests run
 
 Tests: `python3 -m unittest discover -t . -s tests`.
+
+Before a push: `tools/check` (the privacy scan, the copies, the suite).
+Pre-push hook: `tools/install-prepush-hook.sh`.
