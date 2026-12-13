@@ -9,14 +9,22 @@ from .conformance import story
 from .support import REPO, run, tmp, write
 
 
+PAGES = ("README.md", "docs/commands.md")               # the README shows the first commands; the page holds every one
+
+
+def shown():
+    return "\n".join((REPO / name).read_text(encoding="utf-8") for name in PAGES)
+
+
 def commands():
-    text = (REPO / "README.md").read_text(encoding="utf-8")
-    for block in re.findall(r"```sh\n(.*?)```", text, re.S):
-        for line in block.splitlines():
-            if line.startswith("hub "):
-                said, _, comment = line.partition("#")
-                want = re.search(r"exit (\d)", comment)
-                yield shlex.split(said)[1:], int(want.group(1)) if want else 0
+    for page in PAGES:
+        text = (REPO / page).read_text(encoding="utf-8")
+        for block in re.findall(r"```sh\n(.*?)```", text, re.S):
+            for line in block.splitlines():
+                if line.startswith("hub "):
+                    said, _, comment = line.partition("#")
+                    want = re.search(r"exit (\d)", comment)
+                    yield shlex.split(said)[1:], int(want.group(1)) if want else 0
 
 
 class Readme(unittest.TestCase):
@@ -29,18 +37,22 @@ class Readme(unittest.TestCase):
                 self.assertEqual(code, want, err)
                 self.assertNotIn("Traceback", out + err)
 
-    def test_every_command_of_the_tool_is_in_the_readme(self):
+    def test_the_readme_shows_commands_that_run(self):
         text = (REPO / "README.md").read_text(encoding="utf-8")
+        self.assertGreaterEqual(len([1 for block in re.findall(r"```sh\n(.*?)```", text, re.S) for line in block.splitlines() if line.startswith("hub ")]), 3)
+
+    def test_every_command_of_the_tool_is_in_the_readme_or_the_commands_page(self):
+        text = shown()
         for command in describe.COMMANDS:
             self.assertIn(f"hub {command['name']}", text, command["name"])
 
     def test_it_says_what_it_is_and_that_it_acts_on_nothing(self):
-        first = " ".join((REPO / "README.md").read_text(encoding="utf-8").split("## Use")[0].split())
+        first = " ".join((REPO / "README.md").read_text(encoding="utf-8").split("## Try it")[0].split())
         for words in ("Status: built", "Not built: any real adapter", "second owning account", "docs/notes.md", "Apache-2.0"):
             self.assertIn(words, first)
 
     def test_five_steps(self):
-        text = (REPO / "README.md").read_text(encoding="utf-8").split("five steps")[1].split("## Tests")[0]
+        text = (REPO / "docs" / "adopting.md").read_text(encoding="utf-8").split("## How a library adopts the contract in five steps")[1]
         self.assertEqual(len(re.findall(r"^[1-5]\. ", text, re.M)), 5)
 
 
@@ -51,7 +63,7 @@ class Docs(unittest.TestCase):
     def test_no_file_holds_a_machine_path(self):
         for name in ("README.md",):
             self.assertIsNone(re.search("/" + "home" + "/|/" + "Users" + "/|/dev" + "/shm", (REPO / name).read_text(encoding="utf-8")))
-        for name in ("adopting.md", "testing.md", "notes.md"):
+        for name in ("adopting.md", "testing.md", "notes.md", "commands.md", "parts.md"):
             self.assertIsNone(re.search("/" + "home" + "/|/" + "Users" + "/|/dev" + "/shm", self.read(name)), name)
 
     def test_the_family_page_names_every_built_module_and_its_command(self):

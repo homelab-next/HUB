@@ -18,7 +18,7 @@ The whole suite takes about a minute. Standard library only. Set `PYTHONDONTWRIT
 | `test_lint*.py`, `lintdata.py` | the independent checker against documents built by hand from the contract, a break of each rule, and every leaf of each document changed one at a time |
 | `test_fuzz.py` | a seeded fuzz of hostile input through `parse`, `check`, the record readers, the inputs reader and the command |
 | `test_exec_*.py`, `tests/exec/` | the executor: records, table, adapters (the one module that starts a process), the pure request, the gate against an independent oracle, run, launch, telling, replay, `loop run --launch` and the example; every adapter is the stand-in of `examples/adapters/standin.py`, which acts on nothing |
-| `test_docs.py` | every README command runs with the exit it says; the docs name what they must |
+| `test_docs.py` | every command of the README and of `docs/commands.md` runs with the exit it says; the docs name what they must |
 | `test_privacy.py`, `test_tmp_hygiene.py` | no private data in any file or in the history; no test makes or removes a folder except through `tests/support.py` |
 
 **The fuzz.** `HUB_FUZZ=N` sets the number of rounds (default 10000, about ten seconds); `HUB_FUZZ_START=K` the first seed. The same seed always gives the

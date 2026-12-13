@@ -697,3 +697,15 @@ For a library's builder. Two rulings (`docs/revision-6.md`, section 11). Take HU
 2. **The one wording to change.** If your module makes the same-item gap, it now reads `these concern <ID> and may not all be wanted`, where `<ID>` is the item the rows concern (the item of your document, or the `<token>:<ID>` the lessons name when it is not one), and its `closes` is `decide which of them is wanted; deciding one does not decide the other`. `items` stays the row IDs. The kit checks the new words in `rows-about-the-same-item-are-named-beside-each-other`.
 
 Nothing else changes.
+
+## How a library adopts the contract in five steps
+
+1. Add the verb `<command> phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--json]`. A verb you already have for this
+   stays as another name.
+2. Read the inputs with `hublib.inputs.read_all(paths)`: it sorts every path into a kind of 17.4, hashes it, never raises for a bad one, and
+   lists what it could not use. Build your items from the owner's proposals and your siblings' documents, never from prose.
+3. Hand your data (a dict with the keys of 17.3) to `hublib.phasedoc.prepare` and `make`. It writes the text from the data, the hashes and the
+   block. Compute `changes` with `phasedoc.diff` and give each row a cause. Write with `phasedoc.write`; it never overwrites.
+4. Say what you are in `describe --json` under `phase` (17.7). `hublib.describe.PHASE_KEYS` lists what it must hold.
+5. Run the kit: `hublib.conformance.run(command, inputs, work, changed=...)`. Every rule must be `ok`. `docs/adopting.md` has the details and
+   the reference module the kit is proved on (`tests/conformance/refmod.py`).
